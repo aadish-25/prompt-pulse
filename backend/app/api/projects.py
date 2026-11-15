@@ -1,8 +1,12 @@
-from fastapi import APIRouter, Depends, HTTPException
+import hashlib
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 from app.db import get_db
 from app import models, schemas
+from app.config import MODEL
 from app.services.variants import generate_prompt_variants
+from app.auth import get_byok_keys_from_request
+from app.logger import logger, log_span
 
 router = APIRouter()
 
@@ -16,7 +20,7 @@ def get_project_or_404(db: Session, project_id: int):
 
 @router.get("/projects", response_model=list[schemas.ProjectOut])
 def list_projects(db: Session = Depends(get_db)):
-    return db.query(models.Project).all()
+    return db.query(models.Project).order_by(models.Project.id.asc()).all()
 
 
 @router.post("/projects", response_model=schemas.ProjectOut)
@@ -25,6 +29,7 @@ def create_project(body: schemas.ProjectCreate, db: Session = Depends(get_db)):
     db.add(project)
     db.commit()
     db.refresh(project)
+    logger.info(f"[PROJECT CREATED] ID: {project.id} | Brand: {project.brand_name}")
     return project
 
 
@@ -55,6 +60,7 @@ def delete_project(project_id: int, db: Session = Depends(get_db)):
     # 3. Delete the project
     db.delete(project)
     db.commit()
+    logger.info(f"[PROJECT DELETED] ID: {project_id} and all cascaded relations")
     return None
 
 
@@ -63,10 +69,11 @@ def add_prompt(
     project_id: int, body: schemas.PromptCreate, db: Session = Depends(get_db)
 ):
     get_project_or_404(db, project_id)
-    prompt = models.Prompt(project_id=project_id, text=body.text)
+    prompt = models.Prompt(project_id=project_id, text=body.text.strip())
     db.add(prompt)
     db.commit()
     db.refresh(prompt)
+    logger.info(f"[PROMPT ADDED] ID #{prompt.id} -> Project #{project_id}")
     return prompt
 
 
@@ -90,6 +97,7 @@ def add_prompts_bulk(
     db.commit()
     for p in prompts:
         db.refresh(p)
+    logger.info(f"[PROMPTS BULK ADDED] {len(prompts)} prompts -> Project #{project_id}")
     return prompts
 
 
@@ -136,15 +144,13 @@ def delete_prompt(prompt_id: int, db: Session = Depends(get_db)):
     return None
 
 
-from app.config import MODEL
-
-
 @router.post(
     "/projects/{project_id}/prompts/generate-variants",
     response_model=schemas.VariantGenerateResponse,
 )
 def generate_variants(
     project_id: int,
+    request: Request,
     body: schemas.VariantGenerateRequest | None = None,
     db: Session = Depends(get_db),
 ):
@@ -152,54 +158,49 @@ def generate_variants(
     count = body.count if body else 10
     selected_model = (body.model.strip() if body and body.model else None) or MODEL
     seed_topic = (body.seed_topic.strip() if body and body.seed_topic else None)
+    user_keys = get_byok_keys_from_request(request)
 
-    print("\n" + "=" * 60)
-    print(f"[VARIANT GENERATION REQUEST]")
-    print(f"  Project:    {project.brand_name} (ID: {project.id})")
-    print(f"  Model:      {selected_model}")
-    print(f"  Count:      {count}")
-    print(f"  Seed Topic: {seed_topic or 'Auto-deduce'}")
-    print("=" * 60 + "\n", flush=True)
-
-    raw_variants = generate_prompt_variants(
-        brand_name=project.brand_name,
-        count=count,
-        competitors=project.competitors,
-        aliases=project.aliases,
-        domains=project.domain,
-        seed_topic=seed_topic,
-        model=selected_model,
-    )
-
-    variants_out = [
-        schemas.PromptVariantOut(
-            text=v.text,
-            intent_category=v.intent_category,
-            rationale=v.rationale,
+    with log_span("generate_variants_endpoint", project=project.brand_name, model=selected_model):
+        raw_variants = generate_prompt_variants(
+            brand_name=project.brand_name,
+            count=count,
+            competitors=project.competitors,
+            aliases=project.aliases,
+            domains=project.domain,
+            seed_topic=seed_topic,
+            model=selected_model,
+            user_keys=user_keys,
         )
-        for v in raw_variants
-    ]
 
-    # Automatically persist newly generated draft candidates into PostgreSQL
-    candidate_dicts = [
-        {
-            "id": f"cand_{project.id}_{idx}_{v.intent_category}",
-            "prompt": v.text,
-            "topic": v.intent_category,
-            "intent": "Natural Search",
-            "rationale": v.rationale,
-        }
-        for idx, v in enumerate(variants_out)
-    ]
-    project.draft_candidates = candidate_dicts
-    db.commit()
+        variants_out = [
+            schemas.PromptVariantOut(
+                text=v.text,
+                intent_category=v.intent_category,
+                rationale=v.rationale,
+            )
+            for v in raw_variants
+        ]
 
-    return schemas.VariantGenerateResponse(
-        brand_name=project.brand_name,
-        variants=variants_out,
-        seed_topic=seed_topic,
-        model=selected_model,
-    )
+        # Automatically persist newly generated draft candidates into PostgreSQL with unique collision-resistant IDs
+        candidate_dicts = [
+            {
+                "id": f"cand_{project.id}_{idx}_{hashlib.md5(v.text.encode()).hexdigest()[:6]}",
+                "prompt": v.text,
+                "topic": v.intent_category,
+                "intent": "Natural Search",
+                "rationale": v.rationale,
+            }
+            for idx, v in enumerate(variants_out)
+        ]
+        project.draft_candidates = candidate_dicts
+        db.commit()
+
+        return schemas.VariantGenerateResponse(
+            brand_name=project.brand_name,
+            variants=variants_out,
+            seed_topic=seed_topic,
+            model=selected_model,
+        )
 
 
 @router.put("/projects/{project_id}/candidates", response_model=schemas.ProjectOut)

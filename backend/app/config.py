@@ -1,6 +1,7 @@
 import os
 from dotenv import load_dotenv
 from openai import OpenAI
+from app.logger import logger
 
 load_dotenv()
 
@@ -8,11 +9,12 @@ DATABASE_URL = os.environ.get("DATABASE_URL", "")
 ROUNDS = 1
 MAX_SEARCH_STEPS = 5
 
-# Provider API Keys
+# Server Provider API Keys (Fallbacks)
 OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "")
 AGENTROUTER_API_KEY = os.environ.get("AGENTROUTER_API_KEY", "")
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
 DEEPSEEK_API_KEY = os.environ.get("DEEPSEEK_API_KEY", "")
+TAVILY_API_KEY = os.environ.get("TAVILY_API_KEY", "")
 CUSTOM_LLM_API_KEY = os.environ.get("LLM_API_KEY", "")
 CUSTOM_LLM_BASE_URL = os.environ.get("LLM_BASE_URL", "")
 
@@ -30,9 +32,9 @@ SUPPORTED_MODELS = [
     "OR: meta-llama/llama-3.3-70b-instruct",
     "OR: openai/gpt-4o",
     # Groq (ultra-fast inference, high RPM)
-    "GROQ: openai/gpt-oss-120b",
-    "GROQ: qwen/qwen3.8-27b",
-    "GROQ: openai/gpt-oss-20b",
+    "GROQ: llama-3.3-70b-versatile",
+    "GROQ: llama-3.1-8b-instant",
+    "GROQ: mixtral-8x7b-32768",
     # DeepSeek Direct
     "DS: deepseek-chat",
     "DS: deepseek-reasoner",
@@ -41,35 +43,50 @@ SUPPORTED_MODELS = [
 DEFAULT_MODEL = "OR: openai/gpt-4o-mini"
 MODEL = DEFAULT_MODEL
 
-
-# Dictionary mapping provider prefixes to their Base URLs and API Keys
+# Provider Configuration mapping
 PROVIDER_CONFIG = {
     "OR": {
+        "name": "openrouter",
         "base_url": OPENROUTER_BASE_URL,
-        "api_key": lambda: os.environ.get("OPENROUTER_API_KEY", OPENROUTER_API_KEY) or CUSTOM_LLM_API_KEY,
+        "server_key": lambda: os.environ.get("OPENROUTER_API_KEY", OPENROUTER_API_KEY) or CUSTOM_LLM_API_KEY,
     },
     "GROQ": {
+        "name": "groq",
         "base_url": GROQ_BASE_URL,
-        "api_key": lambda: os.environ.get("GROQ_API_KEY", GROQ_API_KEY) or CUSTOM_LLM_API_KEY,
+        "server_key": lambda: os.environ.get("GROQ_API_KEY", GROQ_API_KEY) or CUSTOM_LLM_API_KEY,
     },
     "AR": {
+        "name": "agentrouter",
         "base_url": AGENTROUTER_BASE_URL,
-        "api_key": lambda: os.environ.get("AGENTROUTER_API_KEY", AGENTROUTER_API_KEY) or CUSTOM_LLM_API_KEY,
+        "server_key": lambda: os.environ.get("AGENTROUTER_API_KEY", AGENTROUTER_API_KEY) or CUSTOM_LLM_API_KEY,
     },
     "DS": {
+        "name": "deepseek",
         "base_url": DEEPSEEK_BASE_URL,
-        "api_key": lambda: os.environ.get("DEEPSEEK_API_KEY", DEEPSEEK_API_KEY) or CUSTOM_LLM_API_KEY,
+        "server_key": lambda: os.environ.get("DEEPSEEK_API_KEY", DEEPSEEK_API_KEY) or CUSTOM_LLM_API_KEY,
     },
 }
 
 
-def resolve_llm(model_name: str | None = None) -> tuple[OpenAI, str]:
+def mask_key(k: str) -> str:
+    if not k:
+        return "[empty]"
+    if len(k) <= 8:
+        return "***"
+    return f"{k[:4]}...{k[-4:]}"
+
+
+def resolve_llm(
+    model_name: str | None = None,
+    user_keys: dict[str, str] | None = None,
+) -> tuple[OpenAI, str]:
     """
-    Parses prefix from model_name (e.g. 'OR: openai/gpt-4o-mini', 'GROQ: openai/gpt-oss-120b',
-    'AR: gpt-4o-mini', 'DS: deepseek-chat') using PROVIDER_CONFIG dictionary and returns
-    an initialized OpenAI client with the matching Base URL and API Key.
+    Parses prefix from model_name and returns an initialized OpenAI client with
+    the matching Base URL and API Key.
+    Prioritizes user_keys (BYOK); falls back to server default keys.
     """
     raw = (model_name or MODEL or DEFAULT_MODEL).strip()
+    user_keys = user_keys or {}
 
     if ":" in raw:
         prefix, clean_model = raw.split(":", 1)
@@ -78,7 +95,21 @@ def resolve_llm(model_name: str | None = None) -> tuple[OpenAI, str]:
 
         cfg = PROVIDER_CONFIG.get(prefix)
         if cfg:
-            client = OpenAI(base_url=cfg["base_url"], api_key=cfg["api_key"]())
+            provider_name = cfg["name"]
+            # 1. User supplied BYOK key
+            chosen_key = user_keys.get(provider_name) or user_keys.get(prefix.lower())
+            is_byok = bool(chosen_key)
+            if not chosen_key:
+                # 2. Server key fallback
+                chosen_key = cfg["server_key"]()
+
+            logger.info(
+                f"[LLM RESOLVE] Provider: {prefix} ({clean_model}) | "
+                f"Source: {'BYOK (User Key)' if is_byok else 'Server Default'} | "
+                f"Key: {mask_key(chosen_key)}"
+            )
+
+            client = OpenAI(base_url=cfg["base_url"], api_key=chosen_key or "no-key")
             return client, clean_model
 
     # Fallback for models without prefix
@@ -86,25 +117,13 @@ def resolve_llm(model_name: str | None = None) -> tuple[OpenAI, str]:
         client = OpenAI(base_url=CUSTOM_LLM_BASE_URL, api_key=CUSTOM_LLM_API_KEY)
         return client, raw
 
-    if raw.startswith("openai/") or raw.startswith("google/") or raw.startswith("meta-llama/"):
-        client = OpenAI(base_url=OPENROUTER_BASE_URL, api_key=os.environ.get("OPENROUTER_API_KEY", OPENROUTER_API_KEY))
-        return client, raw
-
-    if GROQ_API_KEY and not OPENROUTER_API_KEY:
-        client = OpenAI(base_url=GROQ_BASE_URL, api_key=os.environ.get("GROQ_API_KEY", GROQ_API_KEY))
-        return client, raw
-
-    if AGENTROUTER_API_KEY and not OPENROUTER_API_KEY:
-        client = OpenAI(base_url=AGENTROUTER_BASE_URL, api_key=os.environ.get("AGENTROUTER_API_KEY", AGENTROUTER_API_KEY))
-        return client, raw
-
-    # Default fallback to OpenRouter
-    client = OpenAI(base_url=OPENROUTER_BASE_URL, api_key=OPENROUTER_API_KEY or CUSTOM_LLM_API_KEY)
+    fallback_key = user_keys.get("openrouter") or os.environ.get("OPENROUTER_API_KEY", OPENROUTER_API_KEY)
+    client = OpenAI(base_url=OPENROUTER_BASE_URL, api_key=fallback_key or "no-key")
     return client, raw
 
 
-def get_llm_client(model_name: str | None = None) -> OpenAI:
-    client, _ = resolve_llm(model_name)
+def get_llm_client(model_name: str | None = None, user_keys: dict[str, str] | None = None) -> OpenAI:
+    client, _ = resolve_llm(model_name, user_keys=user_keys)
     return client
 
 
