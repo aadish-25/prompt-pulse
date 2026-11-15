@@ -6,7 +6,7 @@ import {
     useNavigate,
     useLocation,
 } from "react-router-dom";
-import { Check } from "lucide-react";
+import { Check, AlertCircle } from "lucide-react";
 import Header from "./components/Header";
 import KpiCards from "./components/KpiCards";
 import NavigationTabs from "./components/NavigationTabs";
@@ -16,6 +16,7 @@ import CitationAudit from "./components/CitationAudit";
 import PromptCreator from "./components/PromptCreator";
 import LandingView from "./components/LandingView";
 import NewProjectModal from "./components/NewProjectModal";
+import SettingsModal from "./components/SettingsModal";
 import Footer from "./components/Footer";
 import {
     fetchProjects,
@@ -36,6 +37,9 @@ import {
     saveProjectCandidates,
     clearProjectResults,
     deleteExecution,
+    apiGetMe,
+    apiGetQuota,
+    getByokKeys,
     EMPTY_SUMMARY,
 } from "./api/client";
 
@@ -46,22 +50,29 @@ export default function App() {
 
     const [activeTab, setActiveTab] = useState("explorer");
     const [isModalOpen, setIsModalOpen] = useState(false);
+    const [isSettingsOpen, setIsSettingsOpen] = useState(false);
     const [focusedPromptId, setFocusedPromptId] = useState(null);
 
-    // Project state — always starts empty (no fallback data)
+    // Project state
     const [projects, setProjects] = useState([]);
+    const [isLoadingProjects, setIsLoadingProjects] = useState(true);
     const [activeProjectId, setActiveProjectId] = useState(null);
     const [activeProject, setActiveProject] = useState(null);
 
-    // Data state — always starts empty
+    // Data state
     const [prompts, setPrompts] = useState([]);
     const [summary, setSummary] = useState(EMPTY_SUMMARY);
     const [citations, setCitations] = useState([]);
     const [runs, setRuns] = useState([]);
 
-    // Prompt creator state — lifted and persisted directly in Neon DB
+    // Prompt creator state
     const [candidates, setCandidates] = useState([]);
     const [selectedIds, setSelectedIds] = useState(new Set());
+
+    // User & BYOK state
+    const [currentUser, setCurrentUser] = useState(null);
+    const [quotaInfo, setQuotaInfo] = useState(null);
+    const [hasByok, setHasByok] = useState(false);
 
     // Execution config
     const [supportedModels, setSupportedModels] = useState([
@@ -69,14 +80,39 @@ export default function App() {
         "OR: google/gemini-2.5-flash",
         "OR: meta-llama/llama-3.3-70b-instruct",
         "OR: openai/gpt-4o",
-        "GROQ: openai/gpt-oss-120b",
-        "GROQ: qwen/qwen3.8-27b",
-        "GROQ: openai/gpt-oss-20b",
+        "GROQ: llama-3.3-70b-versatile",
+        "GROQ: llama-3.1-8b-instant",
+        "GROQ: mixtral-8x7b-32768",
         "DS: deepseek-chat",
         "DS: deepseek-reasoner",
     ]);
     const [selectedModel, setSelectedModel] = useState("OR: openai/gpt-4o-mini");
     const [selectedRounds, setSelectedRounds] = useState(1);
+
+    // Status flags
+    const [isRunningBatch, setIsRunningBatch] = useState(false);
+    const [batchProgress, setBatchProgress] = useState(null);
+    const [isGeneratingVariants, setIsGeneratingVariants] = useState(false);
+    const [apiOnline, setApiOnline] = useState(true);
+    const [toastMessage, setToastMessage] = useState(null);
+
+    const showToast = (msg) => {
+        setToastMessage(msg);
+        setTimeout(() => setToastMessage(null), 4000);
+    };
+
+    // Check BYOK keys
+    const checkByokState = useCallback(() => {
+        const k = getByokKeys();
+        setHasByok(Boolean(k.openrouter || k.groq || k.deepseek || k.tavily));
+    }, []);
+
+    // Load quota info
+    const refreshQuota = useCallback(async (projId) => {
+        if (!projId) return;
+        const q = await apiGetQuota(projId);
+        if (q) setQuotaInfo(q);
+    }, []);
 
     // Sync candidates from real database (with localStorage fallback)
     useEffect(() => {
@@ -108,13 +144,10 @@ export default function App() {
         setSelectedIds(new Set());
     }, [activeProjectId, projects]);
 
-    // Save candidates to real database & state
     const handleCandidatesChange = (newCandidates) => {
         setCandidates(newCandidates);
         if (activeProjectId) {
-            // Write directly to Neon PostgreSQL database
             saveProjectCandidates(activeProjectId, newCandidates);
-            // Also keep local cache
             try {
                 if (newCandidates && newCandidates.length > 0) {
                     localStorage.setItem(
@@ -130,19 +163,7 @@ export default function App() {
         }
     };
 
-    // Status flags
-    const [isRunningBatch, setIsRunningBatch] = useState(false);
-    const [batchProgress, setBatchProgress] = useState(null);
-    const [isGeneratingVariants, setIsGeneratingVariants] = useState(false);
-    const [apiOnline, setApiOnline] = useState(true);
-    const [toastMessage, setToastMessage] = useState(null);
-
-    const showToast = (msg) => {
-        setToastMessage(msg);
-        setTimeout(() => setToastMessage(null), 4000);
-    };
-
-    // Load all data for a project
+    // Load all data for a project with background refresh
     const loadProjectData = useCallback(async (projId) => {
         if (!projId) {
             setRuns([]);
@@ -163,32 +184,37 @@ export default function App() {
             setCitations(citData || []);
             setRuns(runsData || []);
             setPrompts(promptsData || []);
+            refreshQuota(projId);
         } catch (err) {
             console.warn("Error fetching project data:", err);
         }
-    }, []);
+    }, [refreshQuota]);
 
-    // Boot — fetch projects & models, then route accordingly
+    // Boot — fetch projects, models & user profile
     useEffect(() => {
         async function init() {
+            setIsLoadingProjects(true);
             try {
-                const [projList, modelData] = await Promise.all([
+                checkByokState();
+                const [projList, modelData, user] = await Promise.all([
                     fetchProjects(),
                     fetchSupportedModels(),
+                    apiGetMe(),
                 ]);
+
+                if (user) setCurrentUser(user);
 
                 if (projList && projList.length > 0) {
                     setProjects(projList);
                     const defaultProj = projList[0];
                     setActiveProjectId(defaultProj.id);
                     setActiveProject(defaultProj);
-                    await loadProjectData(defaultProj.id);
-                    // Only push to dashboard if currently on root
+                    loadProjectData(defaultProj.id);
+                    refreshQuota(defaultProj.id);
                     if (location.pathname === "/") {
                         navigate("/dashboard", { replace: true });
                     }
                 } else {
-                    // No projects → stay on / (landing)
                     if (location.pathname !== "/") {
                         navigate("/", { replace: true });
                     }
@@ -201,26 +227,28 @@ export default function App() {
                 }
                 setApiOnline(true);
             } catch (e) {
-                console.warn("Backend unavailable:", e);
+                console.warn("Backend unavailable on boot:", e);
                 setApiOnline(false);
                 navigate("/", { replace: true });
+            } finally {
+                setIsLoadingProjects(false);
             }
         }
         init();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    // Select a different project
-    const handleSelectProject = async (proj) => {
+    // Instant optimistic project selection (0ms lag)
+    const handleSelectProject = (proj) => {
         setActiveProjectId(proj.id);
         setActiveProject(proj);
-        await loadProjectData(proj.id);
         if (location.pathname !== "/dashboard") {
             navigate("/dashboard");
         }
+        loadProjectData(proj.id);
+        refreshQuota(proj.id);
     };
 
-    // Delete a project
     const handleDeleteProject = async (projectId) => {
         try {
             await deleteProject(projectId);
@@ -228,7 +256,6 @@ export default function App() {
             setProjects(remaining);
 
             if (remaining.length === 0) {
-                // All gone → landing
                 setActiveProjectId(null);
                 setActiveProject(null);
                 setRuns([]);
@@ -237,15 +264,11 @@ export default function App() {
                 setSelectedIds(new Set());
                 setSummary(EMPTY_SUMMARY);
                 setCitations([]);
-                showToast(
-                    "Project deleted. Create a new project to get started.",
-                );
+                showToast("Project deleted. Create a new brand to get started.");
                 navigate("/");
             } else if (activeProjectId === projectId) {
-                await handleSelectProject(remaining[0]);
-                showToast(
-                    "Project deleted. Switched to the next available project.",
-                );
+                handleSelectProject(remaining[0]);
+                showToast("Project deleted. Switched to next brand.");
             } else {
                 showToast("Project deleted successfully.");
             }
@@ -269,14 +292,9 @@ export default function App() {
     };
 
     const handleDeletePrompt = (promptId) => {
-        let prevPrompts;
-        setPrompts((prev) => {
-            prevPrompts = prev;
-            return prev.filter((p) => p.id !== promptId);
-        });
+        setPrompts((prev) => prev.filter((p) => p.id !== promptId));
         deletePrompt(promptId).catch((err) => {
             console.error("Failed to delete prompt:", err);
-            if (prevPrompts) setPrompts(prevPrompts);
             showToast("Failed to delete prompt.");
         });
     };
@@ -289,6 +307,7 @@ export default function App() {
                 setRuns([]);
                 setSummary(EMPTY_SUMMARY);
                 setCitations([]);
+                refreshQuota(activeProjectId);
                 showToast("All execution test results cleared.");
             } else {
                 showToast("Failed to clear results.");
@@ -300,28 +319,18 @@ export default function App() {
     };
 
     const handleDeleteExecution = (executionId) => {
-        let previousRuns;
-        setRuns((prev) => {
-            previousRuns = prev;
-            return prev.filter((r) => r.id !== executionId);
-        });
-
+        setRuns((prev) => prev.filter((r) => r.id !== executionId));
         deleteExecution(executionId)
             .then((ok) => {
-                if (ok) {
-                    if (activeProjectId) {
-                        fetchProjectSummary(activeProjectId).then((s) => s && setSummary(s));
-                        fetchProjectCitations(activeProjectId).then((c) => c && setCitations(c));
-                    }
-                } else {
-                    if (previousRuns) setRuns(previousRuns);
-                    showToast("Failed to delete execution on server.");
+                if (ok && activeProjectId) {
+                    fetchProjectSummary(activeProjectId).then((s) => s && setSummary(s));
+                    fetchProjectCitations(activeProjectId).then((c) => c && setCitations(c));
+                    refreshQuota(activeProjectId);
                 }
             })
             .catch((err) => {
                 console.error("Failed to delete execution:", err);
-                if (previousRuns) setRuns(previousRuns);
-                showToast("Failed to delete execution on server.");
+                showToast("Failed to delete execution.");
             });
     };
 
@@ -334,9 +343,7 @@ export default function App() {
         if (isRunningBatch || !activeProjectId) return;
         const activePrompts = prompts.filter((p) => p.active);
         if (activePrompts.length === 0) {
-            showToast(
-                "No active prompts configured. Please activate at least one prompt.",
-            );
+            showToast("No active prompts configured. Please activate at least one prompt.");
             return;
         }
         setIsRunningBatch(true);
@@ -350,6 +357,9 @@ export default function App() {
                 selectedModel,
             );
             if (batch?.error) {
+                if (batch.quotaExhausted) {
+                    setIsSettingsOpen(true);
+                }
                 showToast(`Batch failed: ${batch.error}`);
                 return;
             }
@@ -364,6 +374,7 @@ export default function App() {
                 showToast(`Batch #${batch.id} completed!`);
             }
             await loadProjectData(activeProjectId);
+            refreshQuota(activeProjectId);
         } catch (err) {
             console.error("Batch run error:", err);
             showToast("Unexpected error during batch execution.");
@@ -373,22 +384,15 @@ export default function App() {
         }
     };
 
-    // Guard: only generate if a project exists
     const handleGenerateVariants = async (seedTopic = null) => {
         if (!activeProjectId) return { variants: [], model: selectedModel };
         setIsGeneratingVariants(true);
         try {
-            console.log(
-                `[App.jsx] Requesting 10 prompt variants with model: "${selectedModel}" for Project #${activeProjectId} (Topic: ${seedTopic || "Auto"})`,
-            );
             const res = await generatePromptVariants(
                 activeProjectId,
                 10,
                 selectedModel,
                 seedTopic,
-            );
-            console.log(
-                `[App.jsx] Received prompt variants from backend. Model used: "${res?.model || selectedModel}"`,
             );
             return res;
         } catch (err) {
@@ -405,6 +409,7 @@ export default function App() {
             await addPromptsBulk(activeProjectId, promptsList);
             const updated = await fetchProjectPrompts(activeProjectId);
             if (updated) setPrompts(updated);
+            showToast(`Added ${promptsList.length} prompts to tracking queue!`);
         } catch (err) {
             console.error("Add prompts error:", err);
         }
@@ -413,8 +418,12 @@ export default function App() {
     const handleCreateProject = async (newProjData) => {
         const created = await createProject(newProjData);
         if (created) {
-            setProjects((prev) => [...prev, created]);
-            await handleSelectProject(created);
+            setProjects((prev) => [created, ...prev]);
+            handleSelectProject(created);
+            showToast(`Brand "${created.brand_name}" created!`);
+            if (newProjData.schedule === "immediate") {
+                setActiveTab("generator");
+            }
         }
     };
 
@@ -423,8 +432,10 @@ export default function App() {
             <Header
                 activeProject={activeProject}
                 projects={projects}
+                isLoadingProjects={isLoadingProjects}
                 onSelectProject={handleSelectProject}
                 onOpenNewProjectModal={() => setIsModalOpen(true)}
+                onOpenSettings={() => setIsSettingsOpen(true)}
                 onDeleteProject={handleDeleteProject}
                 isDashboard={isDashboard}
                 selectedModel={selectedModel}
@@ -435,10 +446,13 @@ export default function App() {
                 onRunBatch={handleRunBatch}
                 isRunningBatch={isRunningBatch}
                 batchProgress={batchProgress}
+                quotaInfo={quotaInfo}
+                currentUser={currentUser}
+                hasByok={hasByok}
             />
 
             <Routes>
-                {/* Landing — shown when no projects or explicitly navigated */}
+                {/* Landing */}
                 <Route
                     path="/"
                     element={
@@ -448,7 +462,7 @@ export default function App() {
                     }
                 />
 
-                {/* Dashboard — project-specific view */}
+                {/* Dashboard */}
                 <Route
                     path="/dashboard"
                     element={
@@ -486,12 +500,8 @@ export default function App() {
                                     runs={runs}
                                     onToggleActive={handleTogglePromptActive}
                                     onDeletePrompt={handleDeletePrompt}
-                                    onNavigateToGrounding={
-                                        handleNavigateToGrounding
-                                    }
-                                    onNavigateToCreator={() =>
-                                        setActiveTab("generator")
-                                    }
+                                    onNavigateToGrounding={handleNavigateToGrounding}
+                                    onNavigateToCreator={() => setActiveTab("generator")}
                                     onRunBatch={handleRunBatch}
                                     isRunningBatch={isRunningBatch}
                                     batchProgress={batchProgress}
@@ -514,7 +524,6 @@ export default function App() {
                     }
                 />
 
-                {/* Catch-all → landing */}
                 <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
 
@@ -531,6 +540,13 @@ export default function App() {
                 isOpen={isModalOpen}
                 onClose={() => setIsModalOpen(false)}
                 onCreateProject={handleCreateProject}
+            />
+
+            <SettingsModal
+                isOpen={isSettingsOpen}
+                onClose={() => setIsSettingsOpen(false)}
+                onAuthChange={(user) => setCurrentUser(user)}
+                onKeysUpdated={() => checkByokState()}
             />
         </div>
     );
