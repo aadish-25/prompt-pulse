@@ -12,8 +12,12 @@ class SearchResult(BaseModel):
     raw_response: dict | None = None
 
 
-def get_tavily_client(api_key: str | None = None) -> TavilyClient:
-    key = (api_key or "").strip() or os.environ.get("TAVILY_API_KEY", "")
+def get_tavily_client(api_key: str | None = None, is_demo: bool = False) -> TavilyClient:
+    key = (api_key or "").strip()
+    if not key and is_demo:
+        key = os.environ.get("DEMO_TAVILY_API_KEY", "").strip()
+    if not key:
+        key = os.environ.get("TAVILY_API_KEY", "").strip()
     return TavilyClient(api_key=key)
 
 

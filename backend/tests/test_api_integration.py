@@ -127,3 +127,50 @@ def test_project_crud_and_cascade_lifecycle():
         # Confirm 404
         get_res = client.get(f"/api/projects/{project_id}")
         assert get_res.status_code == 404
+
+
+def test_cache_stats_api():
+    res = client.get("/api/cache/stats")
+    assert res.status_code == 200
+    data = res.json()
+    assert "hits" in data
+    assert "misses" in data
+    assert "items" in data
+
+
+def test_intent_classify_api():
+    res = client.post(
+        "/api/intent/classify",
+        json={"text": "Best CRM software vs Salesforce for enterprise"},
+    )
+    assert res.status_code == 200
+    data = res.json()
+    assert data["intent"] in ["competitor", "criteria", "persona", "transaction", "core_need"]
+    assert "display_name" in data
+    assert "confidence" in data
+    assert "signals_detected" in data
+
+
+def test_gap_analysis_api():
+    # Create project to test gap analysis endpoint
+    create_res = client.post(
+        "/api/projects",
+        json={
+            "brand_name": "GapAnalysisTestBrand",
+            "domain": ["gaptest.io"],
+            "competitors": ["RivalCo"],
+        },
+    )
+    assert create_res.status_code == 200
+    proj_id = create_res.json()["id"]
+
+    try:
+        gap_res = client.get(f"/api/projects/{proj_id}/gap-analysis")
+        assert gap_res.status_code == 200
+        data = gap_res.json()
+        assert data["project_id"] == proj_id
+        assert "win_rate_pct" in data
+        assert "recommendations" in data
+        assert len(data["recommendations"]) > 0
+    finally:
+        client.delete(f"/api/projects/{proj_id}")

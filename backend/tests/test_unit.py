@@ -192,3 +192,99 @@ def test_project_lifecycle_empty_state_and_delete():
         # Verify project is gone
         get_res = client.get(f"/projects/{proj_id}")
         assert get_res.status_code == 404
+
+
+# ── 6. Intent Classification Service Tests ────────────────────────────────────
+
+def test_intent_classification_buckets():
+    from app.services.intent import classify_prompt_intent
+
+    # Competitor intent
+    comp = classify_prompt_intent("Salesforce vs HubSpot vs PromptPulse for SaaS")
+    assert comp.intent == "competitor"
+    assert comp.confidence > 0.6
+
+    # Transaction intent
+    trans = classify_prompt_intent("What is the pricing cost of PromptPulse annual plan")
+    assert trans.intent == "transaction"
+
+    # Persona intent
+    persona = classify_prompt_intent("Best CRM tool for solo founders and pre-seed startups")
+    assert persona.intent == "persona"
+
+    # Criteria intent
+    crit = classify_prompt_intent("Top fastest SOC-2 compliant database with open API")
+    assert crit.intent == "criteria"
+
+    # Core need intent
+    core = classify_prompt_intent("How to monitor brand visibility across AI engines")
+    assert core.intent == "core_need"
+
+
+# ── 7. In-Memory Cache Unit Tests ─────────────────────────────────────────────
+
+def test_in_memory_cache_ops():
+    from app.core.cache import InMemoryCache
+    import time
+
+    cache = InMemoryCache(max_items=3, default_ttl=1.0)
+
+    # 1. Basic Set and Get
+    cache.set("key1", "val1")
+    assert cache.get("key1") == "val1"
+    assert cache.get("nonexistent") is None
+
+    # 2. LRU Eviction when threshold reached
+    cache.set("key2", "val2")
+    cache.set("key3", "val3")
+    # Cache now full with 3 items: key1, key2, key3
+    # Touch key1 so key2 is the oldest accessed
+    _ = cache.get("key1")
+    # Insert key4 -> key2 should be evicted
+    cache.set("key4", "val4")
+    assert cache.get("key1") == "val1"
+    assert cache.get("key4") == "val4"
+    assert cache.get("key2") is None
+
+    # 3. Invalidate Prefix
+    cache.set("project:1:meta", {"id": 1})
+    cache.set("project:1:summary", {"runs": 10})
+    cache.set("project:2:meta", {"id": 2})
+    invalidated = cache.invalidate_prefix("project:1:")
+    assert invalidated == 2
+    assert cache.get("project:1:meta") is None
+    assert cache.get("project:1:summary") is None
+    assert cache.get("project:2:meta") is not None
+
+    # 4. Stats
+    stats = cache.stats()
+    assert "hits" in stats
+    assert "misses" in stats
+    assert stats["items"] >= 1
+
+
+# ── 8. Gap Analysis / "Fix My Ranking" Unit Tests ──────────────────────────────
+
+def test_gap_analysis_generation_empty():
+    from app.services.gap_analysis import generate_gap_analysis
+    from app import models
+    from unittest.mock import MagicMock
+
+    mock_db = MagicMock()
+    mock_db.query.return_value.join.return_value.filter.return_value.all.return_value = []
+
+    mock_project = models.Project(
+        id=999,
+        brand_name="TestStartup",
+        domain=["teststartup.com"],
+        competitors=["BigRival"],
+        aliases=["TS"]
+    )
+
+    report = generate_gap_analysis(mock_db, mock_project)
+    assert report.project_id == 999
+    assert report.brand_name == "TestStartup"
+    assert report.total_audited_runs == 0
+    assert report.win_rate_pct == 0.0
+    assert len(report.recommendations) > 0
+

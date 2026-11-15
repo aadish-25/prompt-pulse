@@ -7,6 +7,8 @@ from app.config import MODEL
 from app.services.variants import generate_prompt_variants
 from app.auth import get_byok_keys_from_request
 from app.logger import logger, log_span
+from app.core.cache import app_cache
+from app.services.intent import classify_prompt_intent, IntentClassification
 
 router = APIRouter()
 
@@ -20,7 +22,20 @@ def get_project_or_404(db: Session, project_id: int):
 
 @router.get("/projects", response_model=list[schemas.ProjectOut])
 def list_projects(db: Session = Depends(get_db)):
-    return db.query(models.Project).order_by(models.Project.id.asc()).all()
+    cached = app_cache.get("projects:list")
+    if cached is not None:
+        return cached
+
+    projects = db.query(models.Project).order_by(models.Project.id.asc()).all()
+    # Cache project list for fast repeated retrieval
+    app_cache.set("projects:list", projects, ttl_seconds=60.0)
+    return projects
+
+
+@router.get("/cache/stats")
+def get_cache_stats():
+    """Returns real-time in-memory cache hit/miss diagnostics."""
+    return app_cache.stats()
 
 
 @router.post("/projects", response_model=schemas.ProjectOut)
@@ -29,18 +44,28 @@ def create_project(body: schemas.ProjectCreate, db: Session = Depends(get_db)):
     db.add(project)
     db.commit()
     db.refresh(project)
+    app_cache.delete("projects:list")
     logger.info(f"[PROJECT CREATED] ID: {project.id} | Brand: {project.brand_name}")
     return project
 
 
 @router.get("/projects/{project_id}", response_model=schemas.ProjectOut)
 def get_project(project_id: int, db: Session = Depends(get_db)):
-    return get_project_or_404(db, project_id)
+    cached = app_cache.get(f"project:{project_id}:entity")
+    if cached is not None:
+        return cached
+    proj = get_project_or_404(db, project_id)
+    app_cache.set(f"project:{project_id}:entity", proj, ttl_seconds=60.0)
+    return proj
 
 
 @router.delete("/projects/{project_id}", status_code=204)
 def delete_project(project_id: int, db: Session = Depends(get_db)):
     project = get_project_or_404(db, project_id)
+
+    # Invalidate cache
+    app_cache.delete("projects:list")
+    app_cache.invalidate_prefix(f"project:{project_id}")
 
     # 1. Cascade delete all prompts and associated executions
     prompts = db.query(models.Prompt).filter_by(project_id=project_id).all()
@@ -73,8 +98,17 @@ def add_prompt(
     db.add(prompt)
     db.commit()
     db.refresh(prompt)
+    app_cache.invalidate_prefix(f"project:{project_id}")
     logger.info(f"[PROMPT ADDED] ID #{prompt.id} -> Project #{project_id}")
-    return prompt
+    intent_info = classify_prompt_intent(prompt.text)
+    return schemas.PromptOut(
+        id=prompt.id,
+        project_id=prompt.project_id,
+        text=prompt.text,
+        active=prompt.active,
+        intent=intent_info.intent,
+        intent_display=intent_info.display_name,
+    )
 
 
 @router.post(
@@ -97,6 +131,7 @@ def add_prompts_bulk(
     db.commit()
     for p in prompts:
         db.refresh(p)
+    app_cache.invalidate_prefix(f"project:{project_id}")
     logger.info(f"[PROMPTS BULK ADDED] {len(prompts)} prompts -> Project #{project_id}")
     return prompts
 
@@ -104,12 +139,26 @@ def add_prompts_bulk(
 @router.get("/projects/{project_id}/prompts", response_model=list[schemas.PromptOut])
 def list_prompts(project_id: int, db: Session = Depends(get_db)):
     get_project_or_404(db, project_id)
-    return (
+    prompts = (
         db.query(models.Prompt)
         .filter_by(project_id=project_id)
         .order_by(models.Prompt.id.asc())
         .all()
     )
+    res = []
+    for p in prompts:
+        intent_info = classify_prompt_intent(p.text)
+        res.append(
+            schemas.PromptOut(
+                id=p.id,
+                project_id=p.project_id,
+                text=p.text,
+                active=p.active,
+                intent=intent_info.intent,
+                intent_display=intent_info.display_name,
+            )
+        )
+    return res
 
 
 @router.patch("/prompts/{prompt_id}", response_model=schemas.PromptOut)

@@ -11,6 +11,7 @@ from app.auth import (
     UserContext,
 )
 from app.logger import logger
+from app.core.cache import app_cache
 
 router = APIRouter()
 
@@ -45,9 +46,11 @@ def run_once(
         db, prompt.project_id, user, byok_provided=byok_provided, prompt_count_requested=1
     )
 
-    return execute_single_execution(
+    res = execute_single_execution(
         db, prompt, project, model=model, user_keys=user_keys
     )
+    app_cache.invalidate_prefix(f"project:{prompt.project_id}")
+    return res
 
 
 def _run_batch_background(
@@ -60,6 +63,7 @@ def _run_batch_background(
     db = SessionLocal()
     try:
         execute_batch(db, batch_id, project_id, rounds, model=model, user_keys=user_keys)
+        app_cache.invalidate_prefix(f"project:{project_id}")
     except Exception as exc:
         logger.error(f"[BATCH TASK ERROR] Batch #{batch_id}: {exc}", exc_info=True)
         try:

@@ -15,8 +15,10 @@ AGENTROUTER_API_KEY = os.environ.get("AGENTROUTER_API_KEY", "")
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
 DEEPSEEK_API_KEY = os.environ.get("DEEPSEEK_API_KEY", "")
 TAVILY_API_KEY = os.environ.get("TAVILY_API_KEY", "")
-CUSTOM_LLM_API_KEY = os.environ.get("LLM_API_KEY", "")
-CUSTOM_LLM_BASE_URL = os.environ.get("LLM_BASE_URL", "")
+# Dedicated Demo / Free-Tier Keys (Optional Segregation)
+DEMO_OPENROUTER_API_KEY = os.environ.get("DEMO_OPENROUTER_API_KEY", "")
+DEMO_GROQ_API_KEY = os.environ.get("DEMO_GROQ_API_KEY", "")
+DEMO_TAVILY_API_KEY = os.environ.get("DEMO_TAVILY_API_KEY", "")
 
 # Base URLs
 OPENROUTER_BASE_URL = os.environ.get("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
@@ -79,11 +81,13 @@ def mask_key(k: str) -> str:
 def resolve_llm(
     model_name: str | None = None,
     user_keys: dict[str, str] | None = None,
+    is_demo: bool = False,
 ) -> tuple[OpenAI, str]:
     """
     Parses prefix from model_name and returns an initialized OpenAI client with
     the matching Base URL and API Key.
-    Prioritizes user_keys (BYOK); falls back to server default keys.
+    Prioritizes user_keys (BYOK); falls back to dedicated demo keys (if demo user),
+    or master server default keys.
     """
     raw = (model_name or MODEL or DEFAULT_MODEL).strip()
     user_keys = user_keys or {}
@@ -99,13 +103,21 @@ def resolve_llm(
             # 1. User supplied BYOK key
             chosen_key = user_keys.get(provider_name) or user_keys.get(prefix.lower())
             is_byok = bool(chosen_key)
+
+            if not chosen_key and is_demo:
+                # 2. Check dedicated demo key segregation
+                if prefix == "OR" and DEMO_OPENROUTER_API_KEY:
+                    chosen_key = DEMO_OPENROUTER_API_KEY
+                elif prefix == "GROQ" and DEMO_GROQ_API_KEY:
+                    chosen_key = DEMO_GROQ_API_KEY
+
             if not chosen_key:
-                # 2. Server key fallback
+                # 3. Master server key fallback
                 chosen_key = cfg["server_key"]()
 
             logger.info(
                 f"[LLM RESOLVE] Provider: {prefix} ({clean_model}) | "
-                f"Source: {'BYOK (User Key)' if is_byok else 'Server Default'} | "
+                f"Source: {'BYOK (User Key)' if is_byok else ('Dedicated Demo Key' if (is_demo and chosen_key in (DEMO_OPENROUTER_API_KEY, DEMO_GROQ_API_KEY)) else 'Master Server Default')} | "
                 f"Key: {mask_key(chosen_key)}"
             )
 
@@ -113,12 +125,13 @@ def resolve_llm(
             return client, clean_model
 
     # Fallback for models without prefix
-    if CUSTOM_LLM_BASE_URL and CUSTOM_LLM_API_KEY:
-        client = OpenAI(base_url=CUSTOM_LLM_BASE_URL, api_key=CUSTOM_LLM_API_KEY)
-        return client, raw
+    chosen_key = user_keys.get("openrouter")
+    if not chosen_key and is_demo and DEMO_OPENROUTER_API_KEY:
+        chosen_key = DEMO_OPENROUTER_API_KEY
+    if not chosen_key:
+        chosen_key = os.environ.get("OPENROUTER_API_KEY", OPENROUTER_API_KEY)
 
-    fallback_key = user_keys.get("openrouter") or os.environ.get("OPENROUTER_API_KEY", OPENROUTER_API_KEY)
-    client = OpenAI(base_url=OPENROUTER_BASE_URL, api_key=fallback_key or "no-key")
+    client = OpenAI(base_url=OPENROUTER_BASE_URL, api_key=chosen_key or "no-key")
     return client, raw
 
 
