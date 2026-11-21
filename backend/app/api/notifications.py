@@ -75,16 +75,26 @@ def bulk_mark_read(
     user: UserContext = Depends(get_current_user_optional),
 ):
     """Marks all (or specific) notifications for the current user as read."""
+    if not user.is_admin and not user.user_id:
+        return {
+            "message": "Notifications marked as read",
+            "updated_count": 0,
+        }
+
     query = db.query(models.Notification)
-    if user.user_id:
-        query = query.filter(
-            or_(
-                models.Notification.user_id == user.user_id,
-                models.Notification.user_id.is_(None),
-            )
-        )
+    if not user.is_admin:
+        query = query.filter(models.Notification.user_id == user.user_id)
     else:
-        query = query.filter(models.Notification.user_id.is_(None))
+        if not (body and body.notification_ids):
+            if user.user_id:
+                query = query.filter(
+                    or_(
+                        models.Notification.user_id == user.user_id,
+                        models.Notification.user_id.is_(None),
+                    )
+                )
+            else:
+                query = query.filter(models.Notification.user_id.is_(None))
 
     if body and body.notification_ids:
         query = query.filter(models.Notification.id.in_(body.notification_ids))

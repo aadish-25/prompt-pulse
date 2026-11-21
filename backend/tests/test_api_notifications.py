@@ -7,6 +7,8 @@ import uuid
 import pytest
 from fastapi.testclient import TestClient
 from app.main import app
+from app.db import SessionLocal
+from app import models
 
 client = TestClient(app)
 
@@ -207,6 +209,21 @@ class TestNotificationPreferences:
         assert put_res.status_code == 200
         assert put_res.json()["frequency"] == "weekly"
 
+    def test_update_preferences_invalid_frequency_max_length(self):
+        """Invalid frequency string > 50 characters returns HTTP 422."""
+        _, headers = _create_user_and_headers("pref_invalid_freq")
+        too_long_frequency = "x" * 51
+        res = client.put("/api/notification-preferences", json={
+            "frequency": too_long_frequency,
+        }, headers=headers)
+        assert res.status_code == 422
+
+        # Anonymous / demo call with > 50 characters also returns 422
+        anon_res = client.put("/api/notification-preferences", json={
+            "frequency": too_long_frequency,
+        })
+        assert anon_res.status_code == 422
+
 
 class TestNotificationMultiTenantIsolation:
     """Verifies cross-tenant notification security and boundaries."""
@@ -368,4 +385,150 @@ class TestSystemNotificationAuthorizationGuards:
         # Subsequent delete returns 404
         del_missing = client.delete(f"/api/notifications/{notif_id}", headers=headers)
         assert del_missing.status_code == 404
+
+    def test_anonymous_bulk_read_does_not_mutate_broadcast_notifications(self):
+        """Anonymous calling PATCH /api/notifications/bulk-read returns updated_count: 0
+        and does NOT change is_read of broadcast notices (user_id is None)."""
+        admin_headers = _create_admin_headers()
+        res = client.post("/api/notifications", json={
+            "title": "Anon Protected Broadcast",
+            "message": "Broadcast notice that anonymous cannot mark read.",
+            "category": "system",
+            "user_id": None,
+        }, headers=admin_headers)
+        assert res.status_code == 201
+        sys_id = res.json()["id"]
+
+        # 1. Anonymous caller calls bulk-read targeting the broadcast ID
+        anon_res1 = client.patch("/api/notifications/bulk-read", json={
+            "notification_ids": [sys_id]
+        })
+        assert anon_res1.status_code == 200
+        assert anon_res1.json()["updated_count"] == 0
+
+        # Verify DB directly: is_read MUST be False
+        db = SessionLocal()
+        try:
+            notif = db.get(models.Notification, sys_id)
+            assert notif.is_read is False
+        finally:
+            db.close()
+
+        # 2. Anonymous caller calls bulk-read with {} ("mark all read")
+        anon_res2 = client.patch("/api/notifications/bulk-read", json={})
+        assert anon_res2.status_code == 200
+        assert anon_res2.json()["updated_count"] == 0
+
+        # Verify DB directly: is_read MUST remain False
+        db = SessionLocal()
+        try:
+            notif = db.get(models.Notification, sys_id)
+            assert notif.is_read is False
+        finally:
+            db.close()
+
+    def test_regular_user_bulk_read_does_not_mutate_broadcast_notifications(self):
+        """Regular user calling PATCH /api/notifications/bulk-read (either with {} or targeting
+        a broadcast ID) does NOT mutate broadcast notices (user_id is None) in the DB."""
+        admin_headers = _create_admin_headers()
+        _, user_headers = _create_user_and_headers("reg_bulk_tester")
+
+        # Admin creates broadcast notification
+        sys_res = client.post("/api/notifications", json={
+            "title": "System Broadcast for User Test",
+            "message": "Broadcast notice that regular users cannot bulk-mark read.",
+            "category": "system",
+            "user_id": None,
+        }, headers=admin_headers)
+        assert sys_res.status_code == 201
+        sys_id = sys_res.json()["id"]
+
+        # Regular user creates own notification
+        user_res = client.post("/api/notifications", json={
+            "title": "User Personal Notice",
+            "message": "Personal notice for regular user.",
+            "category": "user",
+        }, headers=user_headers)
+        assert user_res.status_code == 201
+        user_notif_id = user_res.json()["id"]
+
+        # 1. Regular user calls bulk-read targeting the broadcast ID
+        target_res = client.patch("/api/notifications/bulk-read", json={
+            "notification_ids": [sys_id]
+        }, headers=user_headers)
+        assert target_res.status_code == 200
+        assert target_res.json()["updated_count"] == 0
+
+        # Broadcast notice in DB must still be unread
+        db = SessionLocal()
+        try:
+            notif = db.get(models.Notification, sys_id)
+            assert notif.is_read is False
+        finally:
+            db.close()
+
+        # 2. Regular user calls bulk-read with {} ("mark all read")
+        all_res = client.patch("/api/notifications/bulk-read", json={}, headers=user_headers)
+        assert all_res.status_code == 200
+        assert all_res.json()["updated_count"] == 1  # only user's personal notice marked read
+
+        db = SessionLocal()
+        try:
+            # Broadcast notification in DB MUST still be is_read == False
+            sys_notif = db.get(models.Notification, sys_id)
+            assert sys_notif.is_read is False
+
+            # User personal notice in DB MUST be is_read == True
+            user_notif = db.get(models.Notification, user_notif_id)
+            assert user_notif.is_read is True
+        finally:
+            db.close()
+
+    def test_admin_can_mark_broadcast_notices_as_read_via_bulk_read(self):
+        """Admin can mark broadcast notices as read via bulk-read."""
+        admin_headers = _create_admin_headers()
+
+        # Admin creates 2 broadcast notifications
+        r1 = client.post("/api/notifications", json={
+            "title": "Admin Broadcast 1",
+            "message": "Notice 1",
+            "category": "system",
+            "user_id": None,
+        }, headers=admin_headers)
+        assert r1.status_code == 201
+        id1 = r1.json()["id"]
+
+        r2 = client.post("/api/notifications", json={
+            "title": "Admin Broadcast 2",
+            "message": "Notice 2",
+            "category": "system",
+            "user_id": None,
+        }, headers=admin_headers)
+        assert r2.status_code == 201
+        id2 = r2.json()["id"]
+
+        # Admin marks id1 via specific notification_ids
+        bulk_specific = client.patch("/api/notifications/bulk-read", json={
+            "notification_ids": [id1]
+        }, headers=admin_headers)
+        assert bulk_specific.status_code == 200
+        assert bulk_specific.json()["updated_count"] == 1
+
+        db = SessionLocal()
+        try:
+            assert db.get(models.Notification, id1).is_read is True
+            assert db.get(models.Notification, id2).is_read is False
+        finally:
+            db.close()
+
+        # Admin marks remaining broadcast notices via bulk-read with {}
+        bulk_all = client.patch("/api/notifications/bulk-read", json={}, headers=admin_headers)
+        assert bulk_all.status_code == 200
+        assert bulk_all.json()["updated_count"] >= 1
+
+        db = SessionLocal()
+        try:
+            assert db.get(models.Notification, id2).is_read is True
+        finally:
+            db.close()
 
