@@ -63,6 +63,7 @@ class TestPbkdf2Cryptography:
         assert verify_password(password, "invalid_hash_string") is False
         assert verify_password(password, "bcrypt$12$some_random_hash_string") is False
         assert verify_password(password, "pbkdf2_sha256$notanumber$salt$digest") is False
+        assert verify_password(password, f"pbkdf2_sha256${'9' * 50}$salt$digest") is False
         assert verify_password(password, "pbkdf2_sha256$310000$salt") is False
         assert verify_password(password, None) is False
 
