@@ -213,3 +213,120 @@ class TestQuotaGuardAndExecutionSecurity:
         # Attacker tries to execute owner's prompt -> 404 Not Found
         res = client.post(f"/api/prompts/{prompt_id}/run-once", headers=h2)
         assert res.status_code == 404
+
+
+class TestMultiModelCycles:
+    """Tests multi-model parallel tracking cycle orchestration, batch creation, and cycle polling."""
+
+    def test_start_multi_model_cycle_success(self):
+        _, headers = _create_user_and_headers("mm_user")
+        p_res = client.post("/api/projects", json={
+            "brand_name": "MultiModelBrand", "domain": ["mmb.io"]
+        }, headers=headers)
+        proj_id = p_res.json()["id"]
+
+        # Add 2 prompts
+        client.post(f"/api/projects/{proj_id}/prompts/bulk", json={
+            "texts": ["What is MultiModelBrand?", "How does MultiModelBrand compare?"]
+        }, headers=headers)
+
+        # Trigger multi-model run across 2 engines
+        # Provide BYOK header to avoid exhausting free quota in test
+        byok_headers = {**headers, "X-OpenRouter-Key": "sk-or-v1-test-key"}
+        cycle_res = client.post(f"/api/projects/{proj_id}/runs/multi-model", json={
+            "engines": ["openai/gpt-4o", "anthropic/claude-3-5-sonnet"],
+            "rounds": 1,
+            "options": {"temperature": 0.7}
+        }, headers=byok_headers)
+
+        assert cycle_res.status_code == 200
+        cycle_data = cycle_res.json()
+        assert "cycle_id" in cycle_data
+        assert cycle_data["status"] in ("queued", "running")
+        assert len(cycle_data["batch_ids"]) == 2
+        assert cycle_data["total_runs"] == 4  # 2 prompts * 2 engines * 1 round
+        assert cycle_data["message"] == "Multi-model cycle initiated"
+
+        cycle_id = cycle_data["cycle_id"]
+
+        # Poll cycle status via /api/cycles/{id}
+        poll_res = client.get(f"/api/cycles/{cycle_id}", headers=headers)
+        assert poll_res.status_code == 200
+        poll_data = poll_res.json()
+        assert poll_data["cycle_id"] == cycle_id
+        assert poll_data["project_id"] == proj_id
+        assert len(poll_data["batches"]) == 2
+        assert poll_data["total_runs"] == 4
+
+        # Root route /cycles/{id} also works
+        root_poll = client.get(f"/cycles/{cycle_id}", headers=headers)
+        assert root_poll.status_code == 200
+        assert root_poll.json()["cycle_id"] == cycle_id
+
+    def test_multi_model_cycle_with_prompt_ids_subset(self):
+        _, headers = _create_user_and_headers("subset_user")
+        p_res = client.post("/api/projects", json={
+            "brand_name": "SubsetBrand", "domain": ["subset.io"]
+        }, headers=headers)
+        proj_id = p_res.json()["id"]
+
+        pr1 = client.post(f"/api/projects/{proj_id}/prompts", json={"text": "Prompt 1"}, headers=headers).json()
+        pr2 = client.post(f"/api/projects/{proj_id}/prompts", json={"text": "Prompt 2"}, headers=headers).json()
+
+        byok_headers = {**headers, "X-OpenRouter-Key": "sk-or-v1-test-key"}
+        # Run only on Prompt 1
+        cycle_res = client.post(f"/api/projects/{proj_id}/runs/multi-model", json={
+            "prompt_ids": [pr1["id"]],
+            "models": ["google/gemini-2.0-flash"],
+            "rounds": 1
+        }, headers=byok_headers)
+
+        assert cycle_res.status_code == 200
+        data = cycle_res.json()
+        assert data["total_runs"] == 1  # 1 prompt * 1 engine * 1 round
+
+    def test_multi_model_cycle_validation_and_not_found(self):
+        _, headers = _create_user_and_headers("val_user")
+        p_res = client.post("/api/projects", json={
+            "brand_name": "EmptyBrand", "domain": ["empty.io"]
+        }, headers=headers)
+        proj_id = p_res.json()["id"]
+
+        byok_headers = {**headers, "X-OpenRouter-Key": "sk-or-v1-test-key"}
+        # Project has no prompts -> 400
+        res = client.post(f"/api/projects/{proj_id}/runs/multi-model", json={
+            "engines": ["gpt-4o"]
+        }, headers=byok_headers)
+        assert res.status_code == 400
+
+        # Non-existent cycle -> 404
+        missing_cycle = client.get("/api/cycles/999999", headers=headers)
+        assert missing_cycle.status_code == 404
+
+    def test_multi_model_cycle_cross_tenant_isolation(self):
+        _, h_alice = _create_user_and_headers("alice_cycle")
+        _, h_bob = _create_user_and_headers("bob_cycle")
+
+        p_res = client.post("/api/projects", json={
+            "brand_name": "AliceBrand", "domain": ["alice.io"]
+        }, headers=h_alice)
+        proj_id = p_res.json()["id"]
+        client.post(f"/api/projects/{proj_id}/prompts", json={"text": "Alice Prompt"}, headers=h_alice)
+
+        byok_alice = {**h_alice, "X-OpenRouter-Key": "sk-or-v1-test-key"}
+        cycle_res = client.post(f"/api/projects/{proj_id}/runs/multi-model", json={
+            "engines": ["gpt-4o"]
+        }, headers=byok_alice)
+        cycle_id = cycle_res.json()["cycle_id"]
+
+        # Bob attempts to start cycle on Alice's project -> 404
+        byok_bob = {**h_bob, "X-OpenRouter-Key": "sk-or-v1-test-key"}
+        attack_post = client.post(f"/api/projects/{proj_id}/runs/multi-model", json={
+            "engines": ["gpt-4o"]
+        }, headers=byok_bob)
+        assert attack_post.status_code == 404
+
+        # Bob attempts to inspect Alice's cycle -> 404
+        attack_get = client.get(f"/api/cycles/{cycle_id}", headers=h_bob)
+        assert attack_get.status_code == 404
+

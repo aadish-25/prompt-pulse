@@ -1,0 +1,230 @@
+"""
+Comprehensive API Integration Test Suite for PromptPulse Notifications & Preferences.
+Covers Notification CRUD, single/bulk read mutations, preferences management,
+and multi-tenant security boundaries.
+"""
+import uuid
+import pytest
+from fastapi.testclient import TestClient
+from app.main import app
+
+client = TestClient(app)
+
+
+def _create_user_and_headers(prefix: str = "notif_user") -> tuple[str, dict]:
+    uname = f"{prefix}_{uuid.uuid4().hex[:8]}"
+    res = client.post("/api/auth/register", json={
+        "username": uname,
+        "email": f"{uname}@testpulse.io",
+        "password": "Password@2026!"
+    })
+    token = res.json()["access_token"]
+    return uname, {"Authorization": f"Bearer {token}"}
+
+
+class TestNotificationCRUDAndReadFlow:
+    """Verifies notification creation, listing, read status toggle, bulk read, and deletion."""
+
+    def test_notification_creation_and_listing(self):
+        _, headers = _create_user_and_headers("crud")
+
+        # Create two notifications
+        res1 = client.post("/api/notifications", json={
+            "title": "Tracking Complete",
+            "message": "Tracking cycle for Brand A finished successfully.",
+            "category": "tracking",
+            "link": "/runs"
+        }, headers=headers)
+        assert res1.status_code == 201
+        data1 = res1.json()
+        assert data1["title"] == "Tracking Complete"
+        assert data1["category"] == "tracking"
+        assert data1["is_read"] is False
+        assert data1["read"] is False
+        assert data1["type"] == "tracking"
+        notif1_id = data1["id"]
+
+        res2 = client.post("/api/notifications", json={
+            "title": "New Citation Found",
+            "message": "Brand A cited by techcrunch.com",
+            "category": "citation"
+        }, headers=headers)
+        assert res2.status_code == 201
+        notif2_id = res2.json()["id"]
+
+        # List notifications via /api/notifications
+        list_res = client.get("/api/notifications", headers=headers)
+        assert list_res.status_code == 200
+        items = list_res.json()
+        ids = [item["id"] for item in items]
+        assert notif1_id in ids
+        assert notif2_id in ids
+
+        # List notifications via /notifications (root route)
+        root_res = client.get("/notifications", headers=headers)
+        assert root_res.status_code == 200
+        assert len(root_res.json()) >= 2
+
+    def test_mark_single_notification_read_and_unread(self):
+        _, headers = _create_user_and_headers("read_toggle")
+
+        create_res = client.post("/api/notifications", json={
+            "title": "Alert",
+            "message": "Test alert for read status",
+            "category": "system"
+        }, headers=headers)
+        notif_id = create_res.json()["id"]
+
+        # Mark as read via PATCH /notifications/{id}
+        patch_res = client.patch(f"/api/notifications/{notif_id}", json={"is_read": True}, headers=headers)
+        assert patch_res.status_code == 200
+        assert patch_res.json()["is_read"] is True
+        assert patch_res.json()["read"] is True
+
+        # Filter unread_only should now exclude this notification
+        unread_res = client.get("/api/notifications?unread_only=true", headers=headers)
+        assert unread_res.status_code == 200
+        assert not any(n["id"] == notif_id for n in unread_res.json())
+
+        # Toggle back to unread
+        patch_unread = client.patch(f"/api/notifications/{notif_id}", json={"is_read": False}, headers=headers)
+        assert patch_unread.status_code == 200
+        assert patch_unread.json()["is_read"] is False
+
+        # Mark read via /read sub-endpoint
+        read_sub_res = client.patch(f"/api/notifications/{notif_id}/read", headers=headers)
+        assert read_sub_res.status_code == 200
+        assert read_sub_res.json()["is_read"] is True
+
+    def test_bulk_mark_read(self):
+        _, headers = _create_user_and_headers("bulk_read")
+
+        # Create 3 notifications
+        ids = []
+        for i in range(3):
+            r = client.post("/api/notifications", json={
+                "title": f"Bulk Test {i}",
+                "message": f"Message {i}",
+                "category": "system"
+            }, headers=headers)
+            ids.append(r.json()["id"])
+
+        # Bulk read specific 2 IDs
+        bulk_res = client.patch("/api/notifications/bulk-read", json={
+            "notification_ids": ids[:2]
+        }, headers=headers)
+        assert bulk_res.status_code == 200
+        assert bulk_res.json()["updated_count"] == 2
+
+        # 3rd is still unread
+        unread_items = client.get("/api/notifications?unread_only=true", headers=headers).json()
+        assert any(n["id"] == ids[2] for n in unread_items)
+        assert not any(n["id"] == ids[0] for n in unread_items)
+
+        # Bulk read all remaining
+        bulk_all_res = client.patch("/api/notifications/bulk-read", json={}, headers=headers)
+        assert bulk_all_res.status_code == 200
+        assert bulk_all_res.json()["updated_count"] >= 1
+
+        # Now 0 unread
+        final_unread = client.get("/api/notifications?unread_only=true", headers=headers).json()
+        user_unreads = [n for n in final_unread if n["id"] in ids]
+        assert len(user_unreads) == 0
+
+    def test_delete_notification(self):
+        _, headers = _create_user_and_headers("delete_test")
+        c_res = client.post("/api/notifications", json={
+            "title": "To Delete",
+            "message": "This will be deleted.",
+            "category": "system"
+        }, headers=headers)
+        notif_id = c_res.json()["id"]
+
+        del_res = client.delete(f"/api/notifications/{notif_id}", headers=headers)
+        assert del_res.status_code == 200
+        assert del_res.json()["id"] == notif_id
+
+        # Subsequent delete -> 404
+        del_again = client.delete(f"/api/notifications/{notif_id}", headers=headers)
+        assert del_again.status_code == 404
+
+        # Non-existent notification patch -> 404
+        patch_missing = client.patch(f"/api/notifications/{notif_id}", json={"is_read": True}, headers=headers)
+        assert patch_missing.status_code == 404
+
+
+class TestNotificationPreferences:
+    """Verifies notification preference retrieval and update."""
+
+    def test_default_preferences(self):
+        _, headers = _create_user_and_headers("pref_default")
+        res = client.get("/api/notification-preferences", headers=headers)
+        assert res.status_code == 200
+        pref = res.json()
+        assert pref["email_enabled"] is True
+        assert pref["web_enabled"] is True
+        assert pref["frequency"] == "immediate"
+
+    def test_update_preferences(self):
+        _, headers = _create_user_and_headers("pref_update")
+        update_res = client.put("/api/notification-preferences", json={
+            "email_enabled": False,
+            "web_enabled": True,
+            "frequency": "daily",
+            "batch_complete": True,
+            "batch_failed": False,
+        }, headers=headers)
+        assert update_res.status_code == 200
+        updated = update_res.json()
+        assert updated["email_enabled"] is False
+        assert updated["frequency"] == "daily"
+        assert updated["batch_failed"] is False
+
+        # Verify persistence on subsequent GET
+        get_res = client.get("/api/notification-preferences", headers=headers)
+        assert get_res.status_code == 200
+        persisted = get_res.json()
+        assert persisted["email_enabled"] is False
+        assert persisted["frequency"] == "daily"
+        assert persisted["batch_failed"] is False
+
+    def test_demo_user_preferences(self):
+        # Without auth header, should still return preferences without error
+        res = client.get("/api/notification-preferences")
+        assert res.status_code == 200
+        assert res.json()["frequency"] == "immediate"
+
+        put_res = client.put("/api/notification-preferences", json={
+            "email_enabled": False,
+            "frequency": "weekly"
+        })
+        assert put_res.status_code == 200
+        assert put_res.json()["frequency"] == "weekly"
+
+
+class TestNotificationMultiTenantIsolation:
+    """Verifies cross-tenant notification security and boundaries."""
+
+    def test_cross_tenant_notification_access_forbidden(self):
+        _, h_alice = _create_user_and_headers("alice_notif")
+        _, h_bob = _create_user_and_headers("bob_notif")
+
+        # Alice creates a notification
+        a_res = client.post("/api/notifications", json={
+            "title": "Alice Confidential Notice",
+            "message": "Only Alice should see this.",
+            "category": "system"
+        }, headers=h_alice)
+        notif_id = a_res.json()["id"]
+
+        # Bob lists notifications -> should NOT contain Alice's notification
+        bob_list = client.get("/api/notifications", headers=h_bob).json()
+        assert not any(n["id"] == notif_id for n in bob_list)
+
+        # Bob attempts to patch Alice's notification -> 404
+        patch_attack = client.patch(f"/api/notifications/{notif_id}", json={"is_read": True}, headers=h_bob)
+        assert patch_attack.status_code == 404
+
+        # Bob attempts to delete Alice's notification -> 404
+        del_attack = client.delete(f"/api/notifications/{notif_id}", headers=h_bob)
+        assert del_attack.status_code == 404

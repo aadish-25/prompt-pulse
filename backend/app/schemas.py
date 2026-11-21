@@ -1,5 +1,5 @@
 from datetime import datetime
-from pydantic import BaseModel, Field, EmailStr
+from pydantic import BaseModel, Field, EmailStr, computed_field
 
 
 class ProjectCreate(BaseModel):
@@ -118,6 +118,8 @@ class TrackingBatchOut(BaseModel):
     total_runs: int
     completed_runs: int
     failed_runs: int
+    cycle_id: int | None = None
+    model: str | None = None
     model_config = {"from_attributes": True}
 
 
@@ -264,3 +266,89 @@ class PromptContentUpdate(BaseModel):
 class LoginRequest(BaseModel):
     username: str
     password: str
+
+
+class NotificationCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=255)
+    message: str = Field(min_length=1)
+    category: str = Field(default="system", max_length=50)
+    link: str | None = Field(default=None, max_length=500)
+    user_id: int | None = None
+
+
+class NotificationUpdate(BaseModel):
+    is_read: bool = True
+
+
+class NotificationBulkReadRequest(BaseModel):
+    notification_ids: list[int] | None = None
+
+
+class NotificationOut(BaseModel):
+    id: int
+    user_id: int | None = None
+    title: str
+    message: str
+    category: str = "system"
+    is_read: bool = False
+    created_at: datetime | None = None
+    link: str | None = None
+    model_config = {"from_attributes": True}
+
+    @computed_field
+    @property
+    def read(self) -> bool:
+        return self.is_read
+
+    @computed_field
+    @property
+    def type(self) -> str:
+        return self.category
+
+
+class NotificationPreferenceOut(BaseModel):
+    id: int | None = None
+    user_id: int | None = None
+    email_enabled: bool = True
+    web_enabled: bool = True
+    frequency: str = "immediate"
+    batch_complete: bool = True
+    batch_failed: bool = True
+    visibility_change: bool = True
+    model_config = {"from_attributes": True}
+
+
+class NotificationPreferenceUpdate(BaseModel):
+    email_enabled: bool | None = None
+    web_enabled: bool | None = None
+    frequency: str | None = None
+    batch_complete: bool | None = None
+    batch_failed: bool | None = None
+    visibility_change: bool | None = None
+
+
+class MultiModelRunRequest(BaseModel):
+    prompt_ids: list[int] | None = None
+    engines: list[str] = Field(default_factory=list)
+    models: list[str] = Field(default_factory=list)
+    rounds: int = Field(default=1, ge=1, le=10)
+    options: dict = Field(default_factory=dict)
+    execution_mode: str = "parallel"
+    prompt_scope: str = "active"
+
+
+class MultiModelCycleOut(BaseModel):
+    id: int
+    cycle_id: int
+    project_id: int
+    status: str
+    total_runs: int = 0
+    completed_runs: int = 0
+    failed_runs: int = 0
+    batch_ids: list[int] = Field(default_factory=list)
+    batches: list[TrackingBatchOut] = Field(default_factory=list)
+    results: list[dict] = Field(default_factory=list)
+    message: str | None = None
+    created_at: datetime | None = None
+    model_config = {"from_attributes": True}
+
