@@ -1,5 +1,5 @@
 from datetime import datetime
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, EmailStr
 
 
 class ProjectCreate(BaseModel):
@@ -221,6 +221,10 @@ class IntentClassificationOut(BaseModel):
     description: str
     signals_detected: list[str]
 
+
+
+class PasswordResetRequest(BaseModel):
+    email: EmailStr
 
 
 class RegisterRequest(BaseModel):
