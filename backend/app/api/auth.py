@@ -9,6 +9,7 @@ from app.auth import (
     DEMO_USERNAME,
     FREE_TIER_PROMPT_LIMIT,
     create_access_token,
+    get_current_user,
     get_current_user_optional,
     get_password_hash,
     verify_password,
@@ -33,7 +34,7 @@ def user_payload(user: models.User) -> dict:
 
 @router.post("/login")
 def login(creds: schemas.LoginRequest, db: Session = Depends(get_db)):
-    if creds.username == ADMIN_USERNAME and creds.password == ADMIN_PASSWORD:
+    if ADMIN_PASSWORD and creds.username == ADMIN_USERNAME and creds.password == ADMIN_PASSWORD:
         token = create_access_token({"sub": ADMIN_USERNAME, "role": "admin"})
         return {"access_token": token, "token_type": "bearer", "user": {"username": ADMIN_USERNAME, "role": "admin", "is_admin": True, "is_demo": False}}
     if creds.username == "demo" and creds.password == "demo":
@@ -74,8 +75,13 @@ def demo_login():
     return {"access_token": token, "token_type": "bearer", "user": {"username": DEMO_USERNAME, "role": "demo", "is_admin": False, "is_demo": True}}
 
 
+@router.post("/password-reset")
+def password_reset(body: schemas.PasswordResetRequest, db: Session = Depends(get_db)):
+    return {"message": "If this email is registered, password reset instructions have been sent."}
+
+
 @router.get("/me")
-def get_profile(db: Session = Depends(get_db), user: UserContext = Depends(get_current_user_optional)):
+def get_profile(db: Session = Depends(get_db), user: UserContext = Depends(get_current_user)):
     if user.user_id:
         record = db.get(models.User, user.user_id)
         if not record:
@@ -88,7 +94,7 @@ def get_profile(db: Session = Depends(get_db), user: UserContext = Depends(get_c
 
 
 @router.patch("/me")
-def update_profile(body: schemas.ProfileUpdate, db: Session = Depends(get_db), user: UserContext = Depends(get_current_user_optional)):
+def update_profile(body: schemas.ProfileUpdate, db: Session = Depends(get_db), user: UserContext = Depends(get_current_user)):
     if not user.user_id:
         raise HTTPException(403, "Demo and administrator profiles cannot be edited here")
     record = db.get(models.User, user.user_id)
@@ -117,7 +123,7 @@ def update_profile(body: schemas.ProfileUpdate, db: Session = Depends(get_db), u
 
 
 @router.post("/change-password")
-def change_password(body: schemas.PasswordChange, db: Session = Depends(get_db), user: UserContext = Depends(get_current_user_optional)):
+def change_password(body: schemas.PasswordChange, db: Session = Depends(get_db), user: UserContext = Depends(get_current_user)):
     if not user.user_id:
         raise HTTPException(403, "Password changes are unavailable for demo and administrator profiles")
     record = db.get(models.User, user.user_id)
@@ -132,5 +138,25 @@ def change_password(body: schemas.PasswordChange, db: Session = Depends(get_db),
 def get_project_quota(project_id: int, db: Session = Depends(get_db), user: UserContext = Depends(get_current_user_optional)):
     from app.api.projects import get_project_or_404
     get_project_or_404(db, project_id, user)
-    total_runs = db.query(models.PromptExecution).join(models.Prompt).filter(models.Prompt.project_id == project_id).count()
-    return {"project_id": project_id, "used_prompts": total_runs, "limit": FREE_TIER_PROMPT_LIMIT, "remaining": max(0, FREE_TIER_PROMPT_LIMIT - total_runs) if not user.is_admin else 999999, "is_unlimited": user.is_admin}
+    user_free_runs = 0
+    if user.user_id:
+        user_record = db.get(models.User, user.user_id)
+        if user_record and isinstance(getattr(user_record, "free_runs_used", None), (int, float)):
+            user_free_runs = int(user_record.free_runs_used)
+        total_runs = (
+            db.query(models.PromptExecution)
+            .join(models.Prompt)
+            .join(models.Project)
+            .filter(models.Project.owner_id == user.user_id)
+            .count()
+        )
+    else:
+        total_runs = db.query(models.PromptExecution).join(models.Prompt).filter(models.Prompt.project_id == project_id).count()
+    used_runs = max(user_free_runs, total_runs)
+    return {
+        "project_id": project_id,
+        "used_prompts": used_runs,
+        "limit": FREE_TIER_PROMPT_LIMIT,
+        "remaining": max(0, FREE_TIER_PROMPT_LIMIT - used_runs) if not user.is_admin else 999999,
+        "is_unlimited": user.is_admin,
+    }
