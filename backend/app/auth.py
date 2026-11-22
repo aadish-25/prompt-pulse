@@ -42,13 +42,15 @@ class UserContext(BaseModel):
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
+    if not hashed_password or not plain_password or not isinstance(hashed_password, str) or not isinstance(plain_password, str):
+        return False
     try:
         scheme, rounds, salt, digest = hashed_password.split("$", 3)
         if scheme != "pbkdf2_sha256":
             return False
         calculated = hashlib.pbkdf2_hmac("sha256", plain_password.encode(), salt.encode(), int(rounds)).hex()
         return hmac.compare_digest(calculated, digest)
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, AttributeError):
         return False
 
 
@@ -132,15 +134,29 @@ def require_admin_user(
 
 def get_byok_keys_from_request(request: Request) -> dict[str, str]:
     """Extract user-provided API keys from HTTP headers."""
+    raw_headers = getattr(request, "headers", {})
+    headers_lower = {}
+    if hasattr(raw_headers, "items"):
+        headers_lower = {str(k).lower(): v for k, v in raw_headers.items()}
+    elif hasattr(raw_headers, "get"):
+        for header_name in ["x-openrouter-key", "x-groq-key", "x-deepseek-key", "x-tavily-key"]:
+            val = raw_headers.get(header_name)
+            if val is not None:
+                headers_lower[header_name] = val
+
     keys = {}
-    if openrouter := request.headers.get("X-OpenRouter-Key"):
-        keys["openrouter"] = openrouter.strip()
-    if groq := request.headers.get("X-Groq-Key"):
-        keys["groq"] = groq.strip()
-    if deepseek := request.headers.get("X-DeepSeek-Key"):
-        keys["deepseek"] = deepseek.strip()
-    if tavily := request.headers.get("X-Tavily-Key"):
-        keys["tavily"] = tavily.strip()
+    if openrouter := headers_lower.get("x-openrouter-key"):
+        if isinstance(openrouter, str) and openrouter.strip():
+            keys["openrouter"] = openrouter.strip()
+    if groq := headers_lower.get("x-groq-key"):
+        if isinstance(groq, str) and groq.strip():
+            keys["groq"] = groq.strip()
+    if deepseek := headers_lower.get("x-deepseek-key"):
+        if isinstance(deepseek, str) and deepseek.strip():
+            keys["deepseek"] = deepseek.strip()
+    if tavily := headers_lower.get("x-tavily-key"):
+        if isinstance(tavily, str) and tavily.strip():
+            keys["tavily"] = tavily.strip()
     return keys
 
 
