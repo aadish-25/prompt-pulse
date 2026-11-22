@@ -97,6 +97,27 @@ def payload_user_id(token: str) -> int | None:
         return None
 
 
+def get_current_user(
+    auth_header: Optional[HTTPAuthorizationCredentials] = Security(security_bearer),
+) -> UserContext:
+    """Strict dependency for protected routes. Raises 401 if unauthenticated."""
+    if not auth_header or not auth_header.credentials:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    token_data = decode_token(auth_header.credentials)
+    is_admin = (token_data.username == ADMIN_USERNAME and token_data.role == "admin")
+    return UserContext(
+        username=token_data.username,
+        role=token_data.role,
+        is_admin=is_admin,
+        is_demo=(token_data.role == "demo"),
+        user_id=payload_user_id(auth_header.credentials),
+    )
+
+
 def get_current_user_optional(
     auth_header: Optional[HTTPAuthorizationCredentials] = Security(security_bearer),
 ) -> UserContext:
@@ -176,8 +197,11 @@ def enforce_free_tier_prompt_quota(
     if user.is_admin or byok_provided:
         return
 
-    # Count executions across project using server credentials
+    user_free_runs = 0
     if user.user_id:
+        user_record = db.get(models.User, user.user_id)
+        if user_record and isinstance(getattr(user_record, "free_runs_used", None), (int, float)):
+            user_free_runs = int(user_record.free_runs_used)
         total_server_runs = (
             db.query(models.PromptExecution)
             .join(models.Prompt)
@@ -193,9 +217,10 @@ def enforce_free_tier_prompt_quota(
             .count()
         )
 
-    if (total_server_runs + prompt_count_requested) > FREE_TIER_PROMPT_LIMIT:
+    effective_runs = max(user_free_runs, total_server_runs)
+    if (effective_runs + prompt_count_requested) > FREE_TIER_PROMPT_LIMIT:
         logger.warning(
-            f"Free tier limit exceeded for project {project_id}: currently {total_server_runs} runs. "
+            f"Free tier limit exceeded for project {project_id}: currently {effective_runs} runs. "
             f"Requested {prompt_count_requested}. Limit: {FREE_TIER_PROMPT_LIMIT}"
         )
         raise HTTPException(
@@ -206,8 +231,17 @@ def enforce_free_tier_prompt_quota(
                     f"Free trial limit reached ({FREE_TIER_PROMPT_LIMIT} prompts total). "
                     "To continue tracking unlimited prompts, please provide your own API key in Settings (Bring Your Own Key)."
                 ),
-                "current_usage": total_server_runs,
+                "current_usage": effective_runs,
                 "limit": FREE_TIER_PROMPT_LIMIT,
                 "requires_byok": True,
             },
         )
+
+
+def increment_free_tier_usage(db: Session, user: UserContext, count: int = 1) -> None:
+    """Increments the persistent free_runs_used counter on the user account."""
+    if user and user.user_id:
+        user_record = db.get(models.User, user.user_id)
+        if user_record:
+            user_record.free_runs_used = (user_record.free_runs_used or 0) + count
+            db.commit()
