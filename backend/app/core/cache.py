@@ -59,8 +59,9 @@ class InMemoryCache:
             self._hits += 1
             return entry.value
 
-    def set(self, key: str, value: Any, ttl_seconds: Optional[float] = None) -> None:
-        ttl = self._default_ttl if ttl_seconds is None else ttl_seconds
+    def set(self, key: str, value: Any, ttl_seconds: Optional[float] = None, ttl: Optional[float] = None) -> None:
+        effective_ttl = ttl if ttl is not None else ttl_seconds
+        ttl_val = self._default_ttl if effective_ttl is None else effective_ttl
         now = time.monotonic()
         with self._lock:
             if len(self._cache) >= self._max_items and key not in self._cache:
@@ -72,7 +73,7 @@ class InMemoryCache:
                     oldest_key = min(self._cache.keys(), key=lambda k: self._cache[k].last_accessed)
                     del self._cache[oldest_key]
 
-            self._cache[key] = CacheEntry(value, ttl)
+            self._cache[key] = CacheEntry(value, ttl_val)
 
     def delete(self, key: str) -> bool:
         with self._lock:
@@ -99,13 +100,16 @@ class InMemoryCache:
             total = self._hits + self._misses
             ratio = (self._hits / total * 100.0) if total > 0 else 0.0
             return {
-                "backend": "in-memory (thread-safe LRU)",
+                "backend": "memory",
                 "items": len(self._cache),
+                "size": len(self._cache),
                 "max_items": self._max_items,
                 "hits": self._hits,
                 "misses": self._misses,
                 "hit_ratio_pct": round(ratio, 2),
             }
+
+    get_stats = stats
 
 
 class RedisCache:
@@ -148,17 +152,18 @@ class RedisCache:
             logger.warning(f"[CACHE:REDIS] Error reading key '{key}': {exc}; trying fallback")
             return self._fallback.get(key)
 
-    def set(self, key: str, value: Any, ttl_seconds: Optional[float] = None) -> None:
-        ttl = int(self.default_ttl if ttl_seconds is None else ttl_seconds)
+    def set(self, key: str, value: Any, ttl_seconds: Optional[float] = None, ttl: Optional[float] = None) -> None:
+        effective_ttl = ttl if ttl is not None else ttl_seconds
+        ttl_val = int(self.default_ttl if effective_ttl is None else effective_ttl)
         if not self._client:
-            self._fallback.set(key, value, ttl_seconds)
+            self._fallback.set(key, value, ttl_seconds=effective_ttl)
             return
         try:
             serialized = pickle.dumps(value)
-            self._client.setex(key, ttl, serialized)
+            self._client.setex(key, ttl_val, serialized)
         except Exception as exc:
             logger.warning(f"[CACHE:REDIS] Error setting key '{key}': {exc}; using fallback")
-            self._fallback.set(key, value, ttl_seconds)
+            self._fallback.set(key, value, ttl_seconds=effective_ttl)
 
     def delete(self, key: str) -> bool:
         deleted = False
@@ -208,6 +213,11 @@ class RedisCache:
             except Exception:
                 pass
         return self._fallback.stats()
+
+    get_stats = stats
+
+
+UpstashRedisCache = RedisCache
 
 
 # Auto-configure cache engine
