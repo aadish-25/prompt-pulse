@@ -139,20 +139,28 @@ def execute_batch(
     rounds: int,
     model: str | None = None,
     user_keys: dict[str, str] | None = None,
+    prompt_ids: list[int] | None = None,
 ):
     with log_span("execute_batch", batch_id=batch_id, project_id=project_id, rounds=rounds):
         project = db.get(models.Project, project_id)
-        prompts = (
-            db.query(models.Prompt).filter_by(project_id=project_id, active=True).all()
-        )
+        if prompt_ids:
+            prompts = (
+                db.query(models.Prompt)
+                .filter(models.Prompt.project_id == project_id, models.Prompt.id.in_(prompt_ids))
+                .all()
+            )
+        else:
+            prompts = (
+                db.query(models.Prompt).filter_by(project_id=project_id, active=True).all()
+            )
 
         batch = db.get(models.TrackingBatch, batch_id)
         if batch:
             batch.status = "running"
             db.commit()
 
-        prompt_ids = [p.id for p in prompts]
-        logger.info(f"[BATCH START] Processing {len(prompt_ids)} prompts over {rounds} round(s)")
+        target_prompt_ids = [p.id for p in prompts]
+        logger.info(f"[BATCH START] Processing {len(target_prompt_ids)} prompts over {rounds} round(s)")
 
         for round_num in range(1, rounds + 1):
             with ThreadPoolExecutor(max_workers=max(CONCURRENT_WORKERS, 1)) as executor:
@@ -166,7 +174,7 @@ def execute_batch(
                         model,
                         user_keys,
                     ): pid
-                    for pid in prompt_ids
+                    for pid in target_prompt_ids
                 }
                 for future in as_completed(futures):
                     try:

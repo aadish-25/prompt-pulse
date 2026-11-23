@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from app.db import engine, Base, get_db
 from app import models
-from app.api import projects, runs, results, auth
+from app.api import projects, runs, results, auth, notifications
 from app.logger import logger
 
 app = FastAPI(title="PromptPulse API", version="1.0.0")
@@ -64,11 +64,13 @@ app.include_router(auth.router, prefix="/api")
 app.include_router(projects.router, prefix="/api")
 app.include_router(runs.router, prefix="/api")
 app.include_router(results.router, prefix="/api")
+app.include_router(notifications.router, prefix="/api")
 
 app.include_router(auth.router)
 app.include_router(projects.router)
 app.include_router(runs.router)
 app.include_router(results.router)
+app.include_router(notifications.router)
 
 
 if engine:
@@ -80,6 +82,13 @@ if engine:
             if "owner_id" not in project_columns:
                 connection.execute(text("ALTER TABLE projects ADD COLUMN owner_id INTEGER REFERENCES users(id)"))
             connection.execute(text("CREATE INDEX IF NOT EXISTS ix_projects_owner_id ON projects (owner_id)"))
+
+        batch_columns = {column["name"] for column in inspect(engine).get_columns("tracking_batches")}
+        with engine.begin() as connection:
+            if "cycle_id" not in batch_columns:
+                connection.execute(text("ALTER TABLE tracking_batches ADD COLUMN cycle_id INTEGER REFERENCES tracking_cycles(id)"))
+            if "model" not in batch_columns:
+                connection.execute(text("ALTER TABLE tracking_batches ADD COLUMN model VARCHAR(100)"))
     except Exception as e:
         logger.warning(f"Database initialization warning: {e}")
 
