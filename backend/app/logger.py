@@ -8,7 +8,6 @@ from contextlib import contextmanager
 # Determine base directory
 BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 LOGS_DIR = os.path.join(BASE_DIR, "logs")
-os.makedirs(LOGS_DIR, exist_ok=True)
 LOG_FILE_PATH = os.path.join(LOGS_DIR, "promptpulse.log")
 
 LOG_FORMAT = "[%(asctime)s] [%(levelname)s] [%(name)s:%(lineno)d] %(message)s"
@@ -27,17 +26,21 @@ if not logger.handlers:
     console_handler.setFormatter(console_formatter)
     logger.addHandler(console_handler)
 
-    # Rotating file handler
-    file_handler = RotatingFileHandler(
-        LOG_FILE_PATH,
-        maxBytes=10 * 1024 * 1024,  # 10 MB
-        backupCount=5,
-        encoding="utf-8"
-    )
-    file_handler.setLevel(logging.DEBUG)
-    file_formatter = logging.Formatter(LOG_FORMAT, datefmt=DATE_FORMAT)
-    file_handler.setFormatter(file_formatter)
-    logger.addHandler(file_handler)
+    # Rotating file handler (guarded for serverless / read-only filesystems)
+    try:
+        os.makedirs(LOGS_DIR, exist_ok=True)
+        file_handler = RotatingFileHandler(
+            LOG_FILE_PATH,
+            maxBytes=10 * 1024 * 1024,  # 10 MB
+            backupCount=5,
+            encoding="utf-8"
+        )
+        file_handler.setLevel(logging.DEBUG)
+        file_formatter = logging.Formatter(LOG_FORMAT, datefmt=DATE_FORMAT)
+        file_handler.setFormatter(file_formatter)
+        logger.addHandler(file_handler)
+    except OSError as e:
+        logger.warning(f"File logging disabled (read-only filesystem or unwritable log dir): {e}")
 
 
 @contextmanager
