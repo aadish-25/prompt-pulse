@@ -50,7 +50,7 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
             return False
         calculated = hashlib.pbkdf2_hmac("sha256", plain_password.encode(), salt.encode(), int(rounds)).hex()
         return hmac.compare_digest(calculated, digest)
-    except (ValueError, TypeError, AttributeError):
+    except (ValueError, TypeError, AttributeError, OverflowError):
         return False
 
 
