@@ -15,6 +15,9 @@ class User(Base):
     free_runs_used: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[DateTime] = mapped_column(DateTime, server_default=func.now())
 
+    notifications: Mapped[list["Notification"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    notification_preference: Mapped["NotificationPreference | None"] = relationship(back_populates="user", uselist=False, cascade="all, delete-orphan")
+
 
 
 class ProjectSettings(Base):
@@ -135,6 +138,10 @@ class TrackingBatch(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"))
+    cycle_id: Mapped[int | None] = mapped_column(
+        ForeignKey("tracking_cycles.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    model: Mapped[str | None] = mapped_column(String(100), nullable=True)
     rounds: Mapped[int] = mapped_column(Integer)
     status: Mapped[str] = mapped_column(
         String(20), default="queued"
@@ -143,3 +150,55 @@ class TrackingBatch(Base):
     completed_runs: Mapped[int] = mapped_column(Integer, default=0)
     failed_runs: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[DateTime] = mapped_column(DateTime, server_default=func.now())
+
+    cycle: Mapped["TrackingCycle | None"] = relationship(back_populates="batches")
+
+
+class TrackingCycle(Base):
+    __tablename__ = "tracking_cycles"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    status: Mapped[str] = mapped_column(String(20), default="queued")  # queued -> running -> completed / failed
+    total_runs: Mapped[int] = mapped_column(Integer, default=0)
+    completed_runs: Mapped[int] = mapped_column(Integer, default=0)
+    failed_runs: Mapped[int] = mapped_column(Integer, default=0)
+    engines: Mapped[list] = mapped_column(JSON, default=list)
+    options: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[DateTime] = mapped_column(DateTime, server_default=func.now())
+
+    batches: Mapped[list["TrackingBatch"]] = relationship(back_populates="cycle", cascade="all, delete-orphan")
+
+
+class Notification(Base):
+    __tablename__ = "notifications"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    title: Mapped[str] = mapped_column(String(255))
+    message: Mapped[str] = mapped_column(Text)
+    category: Mapped[str] = mapped_column(String(50), default="system")
+    is_read: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[DateTime] = mapped_column(DateTime, server_default=func.now())
+    link: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
+    user: Mapped["User | None"] = relationship(back_populates="notifications")
+
+
+class NotificationPreference(Base):
+    __tablename__ = "notification_preferences"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), unique=True, index=True
+    )
+    email_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    web_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    frequency: Mapped[str] = mapped_column(String(50), default="immediate")
+    batch_complete: Mapped[bool] = mapped_column(Boolean, default=True)
+    batch_failed: Mapped[bool] = mapped_column(Boolean, default=True)
+    visibility_change: Mapped[bool] = mapped_column(Boolean, default=True)
+
+    user: Mapped["User"] = relationship(back_populates="notification_preference")
