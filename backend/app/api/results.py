@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 from app.db import get_db
 from app import models, schemas
 from app.core.cache import app_cache
@@ -18,7 +18,18 @@ def list_batch_runs(batch_id: int, db: Session = Depends(get_db), user: UserCont
     if not batch:
         raise HTTPException(404, "Batch not found")
     get_project_or_404(db, batch.project_id, user)
-    return db.query(models.PromptExecution).filter_by(batch_id=batch_id).all()
+    return (
+        db.query(models.PromptExecution)
+        .options(
+            selectinload(models.PromptExecution.brand_mentions),
+            selectinload(models.PromptExecution.web_search_results),
+            selectinload(models.PromptExecution.search_queries),
+            selectinload(models.PromptExecution.analysis),
+            selectinload(models.PromptExecution.prompt),
+        )
+        .filter_by(batch_id=batch_id)
+        .all()
+    )
 
 
 @router.get("/projects/{project_id}/results", response_model=list[schemas.PromptExecutionOut])
@@ -28,6 +39,13 @@ def project_results(
     get_project_or_404(db, project_id, user)
     q = (
         db.query(models.PromptExecution)
+        .options(
+            selectinload(models.PromptExecution.brand_mentions),
+            selectinload(models.PromptExecution.web_search_results),
+            selectinload(models.PromptExecution.search_queries),
+            selectinload(models.PromptExecution.analysis),
+            selectinload(models.PromptExecution.prompt),
+        )
         .join(models.Prompt)
         .filter(models.Prompt.project_id == project_id)
     )
@@ -106,6 +124,13 @@ def project_summary(project_id: int, db: Session = Depends(get_db), user: UserCo
 
     executions = (
         db.query(models.PromptExecution)
+        .options(
+            selectinload(models.PromptExecution.brand_mentions),
+            selectinload(models.PromptExecution.web_search_results),
+            selectinload(models.PromptExecution.search_queries),
+            selectinload(models.PromptExecution.analysis),
+            selectinload(models.PromptExecution.prompt),
+        )
         .join(models.Prompt)
         .filter(models.Prompt.project_id == project_id, models.PromptExecution.status == "done")
         .all()
@@ -241,12 +266,11 @@ def compare_models(
     prompt_text = ""
     prompt_id = payload.prompt_id
 
-    if prompt_id:
+    if prompt_id is not None:
         p = db.get(models.Prompt, prompt_id)
-        if p and p.project_id == project_id:
-            prompt_text = p.text
-        elif p:
-            raise HTTPException(404, "Prompt not found in this project")
+        if not p or p.project_id != project_id:
+            raise HTTPException(404, detail="Prompt not found in this project")
+        prompt_text = p.text
     if not prompt_text and payload.prompt_text:
         prompt_text = payload.prompt_text.strip()
 

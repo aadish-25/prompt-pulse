@@ -190,7 +190,20 @@ def add_prompts_bulk(
         db.refresh(p)
     app_cache.invalidate_prefix(f"project:{project_id}")
     logger.info(f"[PROMPTS BULK ADDED] {len(prompts)} prompts -> Project #{project_id}")
-    return prompts
+    res = []
+    for p in prompts:
+        intent_info = classify_prompt_intent(p.text)
+        res.append(
+            schemas.PromptOut(
+                id=p.id,
+                project_id=p.project_id,
+                text=p.text,
+                active=p.active,
+                intent=intent_info.intent,
+                intent_display=intent_info.display_name,
+            )
+        )
+    return res
 
 
 @router.get("/projects/{project_id}/prompts", response_model=list[schemas.PromptOut])
@@ -243,7 +256,7 @@ def update_prompt_content(prompt_id: int, body: schemas.PromptContentUpdate, db:
     return schemas.PromptOut(id=prompt.id, project_id=prompt.project_id, text=prompt.text, active=prompt.active, intent=intent_info.intent, intent_display=intent_info.display_name)
 
 
-@router.delete("/prompts/{prompt_id}", status_code=204)
+@router.delete("/prompts/{prompt_id}", status_code=200)
 def delete_prompt(prompt_id: int, db: Session = Depends(get_db), user: UserContext = Depends(get_current_user_optional)):
     prompt = get_prompt_or_404(db, prompt_id, user)
 
@@ -259,7 +272,7 @@ def delete_prompt(prompt_id: int, db: Session = Depends(get_db), user: UserConte
     db.delete(prompt)
     db.commit()
     app_cache.invalidate_prefix(f"project:{project_id}")
-    return None
+    return {"message": "Prompt deleted successfully", "deleted_id": prompt_id}
 
 
 @router.post(
@@ -311,7 +324,14 @@ def generate_variants(
             }
             for idx, v in enumerate(variants_out)
         ]
-        project.draft_candidates = candidate_dicts
+        # Merge new draft candidates with existing candidates instead of overwriting
+        existing_candidates = list(project.draft_candidates or [])
+        existing_prompts = {c.get("prompt") for c in existing_candidates if isinstance(c, dict)}
+        for c in candidate_dicts:
+            if c.get("prompt") not in existing_prompts:
+                existing_candidates.append(c)
+                existing_prompts.add(c.get("prompt"))
+        project.draft_candidates = existing_candidates
         db.commit()
 
         return schemas.VariantGenerateResponse(
