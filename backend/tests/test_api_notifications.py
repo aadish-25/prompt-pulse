@@ -22,6 +22,12 @@ def _create_user_and_headers(prefix: str = "notif_user") -> tuple[str, dict]:
     return uname, {"Authorization": f"Bearer {token}"}
 
 
+def _create_admin_headers() -> dict:
+    from app.auth import ADMIN_USERNAME, create_access_token
+    token = create_access_token({"sub": ADMIN_USERNAME, "role": "admin"})
+    return {"Authorization": f"Bearer {token}"}
+
+
 class TestNotificationCRUDAndReadFlow:
     """Verifies notification creation, listing, read status toggle, bulk read, and deletion."""
 
@@ -228,3 +234,138 @@ class TestNotificationMultiTenantIsolation:
         # Bob attempts to delete Alice's notification -> 404
         del_attack = client.delete(f"/api/notifications/{notif_id}", headers=h_bob)
         assert del_attack.status_code == 404
+
+
+class TestSystemNotificationAuthorizationGuards:
+    """Verifies authorization guards for system/broadcast notifications and creation."""
+
+    def test_unauthenticated_notification_creation_rejected_401(self):
+        """Unauthenticated caller POST /api/notifications returns 401."""
+        res = client.post("/api/notifications", json={
+            "title": "Anonymous Notice",
+            "message": "Attempting unauthenticated notification creation.",
+            "category": "system",
+        })
+        assert res.status_code == 401
+        assert "Authentication required to create notifications" in res.json()["detail"]
+
+    def test_admin_can_create_broadcast_notification(self):
+        """Only administrators can create broadcast notifications with user_id = None."""
+        admin_headers = _create_admin_headers()
+        res = client.post("/api/notifications", json={
+            "title": "System Broadcast",
+            "message": "Scheduled maintenance at midnight.",
+            "category": "system",
+            "user_id": None,
+        }, headers=admin_headers)
+        assert res.status_code == 201
+        data = res.json()
+        assert data["user_id"] is None
+        assert data["title"] == "System Broadcast"
+
+    def test_regular_user_cannot_create_broadcast_notification(self):
+        """For regular users, target_user_id is forced to user.user_id even if user_id=None."""
+        _, headers = _create_user_and_headers("regular_creator")
+        res = client.post("/api/notifications", json={
+            "title": "User Notification",
+            "message": "My personal notification.",
+            "category": "user",
+            "user_id": None,
+        }, headers=headers)
+        assert res.status_code == 201
+        data = res.json()
+        assert data["user_id"] is not None
+        assert isinstance(data["user_id"], int)
+
+    def test_non_admin_cannot_mutate_or_delete_system_notification(self):
+        """Non-admin and anonymous callers cannot mutate or delete system notifications (user_id is None)."""
+        admin_headers = _create_admin_headers()
+        _, user_headers = _create_user_and_headers("non_admin_user")
+
+        # Admin creates broadcast notification
+        sys_res = client.post("/api/notifications", json={
+            "title": "System Protected Alert",
+            "message": "Critical system announcement.",
+            "category": "system",
+        }, headers=admin_headers)
+        assert sys_res.status_code == 201
+        sys_id = sys_res.json()["id"]
+        assert sys_res.json()["user_id"] is None
+
+        # Regular user attempts PATCH -> 404
+        patch_res = client.patch(f"/api/notifications/{sys_id}", json={"is_read": True}, headers=user_headers)
+        assert patch_res.status_code == 404
+
+        # Regular user attempts PATCH /read -> 404
+        read_res = client.patch(f"/api/notifications/{sys_id}/read", headers=user_headers)
+        assert read_res.status_code == 404
+
+        # Regular user attempts DELETE -> 404
+        del_res = client.delete(f"/api/notifications/{sys_id}", headers=user_headers)
+        assert del_res.status_code == 404
+
+        # Anonymous caller attempts PATCH -> 404
+        anon_patch = client.patch(f"/api/notifications/{sys_id}", json={"is_read": True})
+        assert anon_patch.status_code == 404
+
+        # Anonymous caller attempts PATCH /read -> 404
+        anon_read = client.patch(f"/api/notifications/{sys_id}/read")
+        assert anon_read.status_code == 404
+
+        # Anonymous caller attempts DELETE -> 404
+        anon_del = client.delete(f"/api/notifications/{sys_id}")
+        assert anon_del.status_code == 404
+
+    def test_admin_can_mutate_and_delete_system_notification(self):
+        """Admin user can update, mark read, and delete system notifications."""
+        admin_headers = _create_admin_headers()
+
+        # Admin creates broadcast notification
+        sys_res = client.post("/api/notifications", json={
+            "title": "Admin Notice to Delete",
+            "message": "Temporary system message.",
+            "category": "system",
+        }, headers=admin_headers)
+        assert sys_res.status_code == 201
+        sys_id = sys_res.json()["id"]
+
+        # Admin marks as read
+        patch_res = client.patch(f"/api/notifications/{sys_id}", json={"is_read": True}, headers=admin_headers)
+        assert patch_res.status_code == 200
+        assert patch_res.json()["is_read"] is True
+
+        # Admin deletes system notification
+        del_res = client.delete(f"/api/notifications/{sys_id}", headers=admin_headers)
+        assert del_res.status_code == 200
+        assert del_res.json()["id"] == sys_id
+
+        # Subsequent delete returns 404
+        del_again = client.delete(f"/api/notifications/{sys_id}", headers=admin_headers)
+        assert del_again.status_code == 404
+
+    def test_regular_user_can_manage_own_notifications(self):
+        """Regular user can create, update, and delete their own notifications."""
+        _, headers = _create_user_and_headers("own_notif_user")
+
+        create_res = client.post("/api/notifications", json={
+            "title": "Own Task Complete",
+            "message": "Task completed successfully.",
+            "category": "tasks",
+        }, headers=headers)
+        assert create_res.status_code == 201
+        notif_id = create_res.json()["id"]
+
+        # Mark as read
+        read_res = client.patch(f"/api/notifications/{notif_id}/read", headers=headers)
+        assert read_res.status_code == 200
+        assert read_res.json()["is_read"] is True
+
+        # Delete own notification
+        del_res = client.delete(f"/api/notifications/{notif_id}", headers=headers)
+        assert del_res.status_code == 200
+        assert del_res.json()["id"] == notif_id
+
+        # Subsequent delete returns 404
+        del_missing = client.delete(f"/api/notifications/{notif_id}", headers=headers)
+        assert del_missing.status_code == 404
+
