@@ -97,7 +97,7 @@ describe('Modular Page Rendering & Role Guarding', () => {
     expect(screen.queryByText(/Local notification centre.*Preview/i)).not.toBeInTheDocument();
   });
 
-  it('ensures admin users are not locked out in ProfilePage', () => {
+  it('renders prominent configuration banner and disables edits for environment-backed admin accounts', () => {
     const handleSave = vi.fn();
     const handlePasswordChange = vi.fn();
 
@@ -116,15 +116,121 @@ describe('Modular Page Rendering & Role Guarding', () => {
       />
     );
 
+    // Prominent admin banner must be rendered
+    const banner = screen.getByTestId('admin-profile-banner');
+    expect(banner).toBeInTheDocument();
+    expect(banner).toHaveTextContent(/system administrator account/i);
+    expect(banner).toHaveTextContent(/ADMIN_USERNAME/);
+    expect(banner).toHaveTextContent(/ADMIN_PASSWORD/);
+    expect(banner).toHaveTextContent(/deployment configuration level/i);
+
+    // Save profile and update password buttons are disabled with explanatory titles
+    const saveBtn = screen.getByRole('button', { name: /save profile/i });
+    const updatePassBtn = screen.getByRole('button', { name: /update password/i });
+    expect(saveBtn).toBeDisabled();
+    expect(updatePassBtn).toBeDisabled();
+    expect(saveBtn).toHaveAttribute('title', expect.stringMatching(/system administrator/i));
+    expect(updatePassBtn).toHaveAttribute('title', expect.stringMatching(/system administrator/i));
+
+    // Form inputs must be disabled
+    expect(screen.getByDisplayValue('admin')).toBeDisabled();
+    expect(screen.getByDisplayValue('admin@promptpulse.local')).toBeDisabled();
+
+    // Must not claim it's a demo account
+    expect(screen.queryByText(/demo accounts cannot change/i)).not.toBeInTheDocument();
+  });
+
+  it('allows profile updating and password changing for database users', () => {
+    const handleSave = vi.fn();
+    const handlePasswordChange = vi.fn();
+
+    render(
+      <ProfilePage
+        profile={{ id: 42, username: 'regular_user', email: 'user@example.com', is_admin: false, is_demo: false }}
+        profileEdit={{ username: 'regular_user', email: 'user@example.com' }}
+        setProfileEdit={vi.fn()}
+        passwordChange={{ current_password: 'oldpassword123', new_password: 'newpassword123' }}
+        setPasswordChange={vi.fn()}
+        keys={{}}
+        setKeys={vi.fn()}
+        onSave={handleSave}
+        onChangePassword={handlePasswordChange}
+        onSaveKeys={vi.fn()}
+      />
+    );
+
+    // Admin banner must NOT be rendered for regular database users
+    expect(screen.queryByTestId('admin-profile-banner')).not.toBeInTheDocument();
+
     const saveBtn = screen.getByRole('button', { name: /save profile/i });
     const updatePassBtn = screen.getByRole('button', { name: /update password/i });
 
-    // Buttons must NOT be disabled for admin
+    // Buttons must be enabled
     expect(saveBtn).not.toBeDisabled();
     expect(updatePassBtn).not.toBeDisabled();
 
-    // Copy must not claim it's a demo account
-    expect(screen.queryByText(/demo accounts cannot change/i)).not.toBeInTheDocument();
-    expect(screen.getByText(/administrator account/i)).toBeInTheDocument();
+    // Form inputs must be enabled
+    expect(screen.getByDisplayValue('regular_user')).not.toBeDisabled();
+    expect(screen.getByDisplayValue('user@example.com')).not.toBeDisabled();
+
+    // Clicking buttons triggers handlers
+    fireEvent.click(saveBtn);
+    expect(handleSave).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(updatePassBtn);
+    expect(handlePasswordChange).toHaveBeenCalledTimes(1);
+
+    expect(screen.getByText(/your profile changes are saved to your account/i)).toBeInTheDocument();
+  });
+
+  it('handles profile update and password change errors gracefully via try/catch', async () => {
+    let capturedError = '';
+    const mockSetError = vi.fn((err) => {
+      capturedError = err;
+    });
+    const mockNotify = vi.fn();
+
+    // Replicate App.jsx onSave handler logic
+    const handleSave = async () => {
+      try {
+        mockSetError('');
+        throw new Error('Demo and administrator profiles cannot be edited here');
+      } catch (err) {
+        mockSetError(err.message || 'Action failed');
+      }
+    };
+
+    // Replicate App.jsx onChangePassword handler logic
+    const handlePasswordChange = async () => {
+      try {
+        mockSetError('');
+        throw new Error('Password changes are unavailable for demo and administrator profiles');
+      } catch (err) {
+        mockSetError(err.message || 'Action failed');
+      }
+    };
+
+    render(
+      <ProfilePage
+        profile={{ id: 1, username: 'testuser', email: 'test@example.com', is_admin: false, is_demo: false }}
+        profileEdit={{ username: 'testuser', email: 'test@example.com' }}
+        setProfileEdit={vi.fn()}
+        passwordChange={{ current_password: 'oldpass123', new_password: 'newpassword123' }}
+        setPasswordChange={vi.fn()}
+        keys={{}}
+        setKeys={vi.fn()}
+        onSave={handleSave}
+        onChangePassword={handlePasswordChange}
+        onSaveKeys={vi.fn()}
+      />
+    );
+
+    const saveBtn = screen.getByRole('button', { name: /save profile/i });
+    await fireEvent.click(saveBtn);
+    expect(capturedError).toBe('Demo and administrator profiles cannot be edited here');
+
+    const updatePassBtn = screen.getByRole('button', { name: /update password/i });
+    await fireEvent.click(updatePassBtn);
+    expect(capturedError).toBe('Password changes are unavailable for demo and administrator profiles');
   });
 });
