@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ShieldCheck } from 'lucide-react';
 import { SectionHeading } from '../components/common/SectionHeading';
 import { Button } from '../components/common/Button';
 
@@ -37,8 +38,9 @@ export function ProfilePage({
     reader.readAsDataURL(file);
   };
 
-  const isDemo = !!profile.is_demo;
-  const isAdmin = !!profile.is_admin;
+  const isDemo = !!profile?.is_demo;
+  const isAdmin = !!profile?.is_admin;
+  const isEnvAdmin = Boolean(isAdmin && !profile?.id && !profile?.user_id);
 
   return (
     <>
@@ -47,6 +49,25 @@ export function ProfilePage({
         title="My Profile"
         description="Manage the personal details and sign-in credentials for your PromptPulse account."
       />
+
+      {isEnvAdmin && (
+        <div
+          className="profile-admin-banner"
+          role="status"
+          data-testid="admin-profile-banner"
+        >
+          <div className="profile-admin-banner-icon">
+            <ShieldCheck size={22} aria-hidden="true" />
+          </div>
+          <div className="profile-admin-banner-content">
+            <h3>System Administrator Account</h3>
+            <p>
+              This account is configured via deployment environment variables (<code>ADMIN_USERNAME</code> / <code>ADMIN_PASSWORD</code>).
+              Account credentials and administrative profiles are managed directly at the deployment configuration level and cannot be modified from the web console.
+            </p>
+          </div>
+        </div>
+      )}
 
       <div className="profile-page-grid">
         <section className="panel profile-page-card">
@@ -65,12 +86,13 @@ export function ProfilePage({
                 (profile.username || 'U').slice(0, 1).toUpperCase()
               )}
             </span>
-            <label className="button button-secondary button-small">
+            <label className={`button button-secondary button-small ${isEnvAdmin || isDemo ? 'disabled' : ''}`}>
               Upload photo
               <input
                 type="file"
                 accept="image/png,image/jpeg,image/webp"
                 onChange={(e) => handleAvatar(e.target.files?.[0])}
+                disabled={isEnvAdmin || isDemo}
                 hidden
               />
             </label>
@@ -90,6 +112,7 @@ export function ProfilePage({
                 minLength={3}
                 maxLength={80}
                 placeholder="3–80 characters; letters, numbers, . _ -"
+                disabled={isEnvAdmin}
               />
             </label>
             <label>
@@ -101,18 +124,32 @@ export function ProfilePage({
                   setProfileEdit((old) => ({ ...old, email: e.target.value }))
                 }
                 placeholder="you@company.com"
+                disabled={isEnvAdmin}
               />
             </label>
             <Button
               onClick={onSave}
               disabled={
                 isDemo ||
+                isEnvAdmin ||
                 !profileEdit.username?.trim() ||
                 !profileEdit.email?.trim()
+              }
+              title={
+                isEnvAdmin
+                  ? 'System administrator profile is managed via deployment environment variables'
+                  : isDemo
+                  ? 'Demo accounts cannot edit profiles'
+                  : undefined
               }
             >
               Save profile
             </Button>
+            {isEnvAdmin && (
+              <small className="field-note" style={{ display: 'block', marginTop: '6px', color: 'var(--muted)', fontSize: '11px' }}>
+                System administrator profile is managed via deployment configuration.
+              </small>
+            )}
           </div>
         </section>
 
@@ -137,6 +174,7 @@ export function ProfilePage({
                     current_password: e.target.value,
                   }))
                 }
+                disabled={isEnvAdmin}
               />
             </label>
             <label>
@@ -152,6 +190,7 @@ export function ProfilePage({
                     new_password: e.target.value,
                   }))
                 }
+                disabled={isEnvAdmin}
               />
             </label>
             <Button
@@ -159,17 +198,32 @@ export function ProfilePage({
               onClick={onChangePassword}
               disabled={
                 isDemo ||
+                isEnvAdmin ||
                 !passwordChange.current_password ||
                 passwordChange.new_password.length < 8
+              }
+              title={
+                isEnvAdmin
+                  ? 'System administrator password is managed via deployment environment variables'
+                  : isDemo
+                  ? 'Demo accounts cannot change passwords'
+                  : undefined
               }
             >
               Update password
             </Button>
+            {isEnvAdmin && (
+              <small className="field-note" style={{ display: 'block', marginTop: '6px', color: 'var(--muted)', fontSize: '11px' }}>
+                Administrator credentials are configured via the <code>ADMIN_PASSWORD</code> environment variable.
+              </small>
+            )}
           </div>
 
           <div className="profile-access-note">
             {isDemo
               ? 'Demo accounts cannot change account details or passwords. Create an account to use these settings.'
+              : isEnvAdmin
+              ? 'System administrator account: credentials and profile details are configured via deployment environment variables (ADMIN_USERNAME / ADMIN_PASSWORD).'
               : isAdmin
               ? 'Administrator account: credentials and profile details are active across the system.'
               : 'Your profile changes are saved to your account.'}

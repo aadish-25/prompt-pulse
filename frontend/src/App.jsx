@@ -151,7 +151,40 @@ function AppContent() {
       {project && page === 'intent' && <IntentPage prompts={prompts} classifications={ws.intentDetails} onClassify={ws.handleClassifyPrompts} loading={ws.intentLoading} />}
       {project && page === 'diagnostics' && <DiagnosticsPage cacheStats={ws.cacheStats} cacheLoading={ws.cacheLoading} onRefresh={ws.loadDiagnostics} keys={providerKeys} apiHealth={ws.apiHealth} profile={profile} />}
       {project && page === 'notifications' && <NotificationsPage items={ws.notifications} onRead={(id) => api(`/notifications/${id}/read`, { method: 'PATCH' }).then(() => ws.setNotifications(old => old.map(n => n.id === id ? { ...n, read: true } : n))).catch(() => {})} onReadAll={() => api('/notifications/bulk-read', { method: 'PATCH' }).then(() => ws.setNotifications(old => old.map(n => ({ ...n, read: true })))).catch(() => {})} onDismiss={(id) => api(`/notifications/${id}`, { method: 'DELETE' }).then(() => ws.setNotifications(old => old.filter(n => n.id !== id))).catch(() => {})} onSavePreferences={(p) => api('/notification-preferences', { method: 'PUT', body: JSON.stringify(p) })} />}
-      {page === 'profile' && <ProfilePage profile={profile} profileEdit={profileEdit} setProfileEdit={setProfileEdit} passwordChange={passwordChange} setPasswordChange={setPasswordChange} keys={providerKeys} setKeys={setKeys} onSave={async () => { await updateProfile(profileEdit); ws.notify('Profile updated.'); }} onChangePassword={async () => { await changePassword(passwordChange); ws.notify('Password changed.'); setPasswordChange({ current_password: '', new_password: '' }); }} onSaveKeys={() => { setProviderKeys(providerKeys); ws.notify('Provider keys updated.'); }} />}
+      {page === 'profile' && (
+        <ProfilePage
+          profile={profile}
+          profileEdit={profileEdit}
+          setProfileEdit={setProfileEdit}
+          passwordChange={passwordChange}
+          setPasswordChange={setPasswordChange}
+          keys={providerKeys}
+          setKeys={setKeys}
+          onSave={async () => {
+            try {
+              ws.setError('');
+              await updateProfile(profileEdit);
+              ws.notify('Profile updated.');
+            } catch (err) {
+              ws.setError(err.message || 'Action failed');
+            }
+          }}
+          onChangePassword={async () => {
+            try {
+              ws.setError('');
+              await changePassword(passwordChange);
+              ws.notify('Password changed.');
+              setPasswordChange({ current_password: '', new_password: '' });
+            } catch (err) {
+              ws.setError(err.message || 'Action failed');
+            }
+          }}
+          onSaveKeys={() => {
+            setProviderKeys(providerKeys);
+            ws.notify('Provider keys updated.');
+          }}
+        />
+      )}
       {project && page === 'settings' && <SettingsPage project={project} canViewDiagnostics={profile?.is_admin} projectConfig={projectConfig} setProjectConfig={setProjectConfig} onSaveProjectConfig={async () => { await saveProjectConfig(); ws.notify('Settings saved.'); }} onDeleteProject={ws.handleDeleteProject} onEditProject={() => ws.setModal('edit-project')} onNavigate={go} />}
 
       {ws.confirmDialog && <ConfirmDialog config={ws.confirmDialog} onClose={() => ws.setConfirmDialog(null)} onConfirm={async () => { const a = ws.confirmDialog.onConfirm; ws.setConfirmDialog(null); if (a) await a(); }} />}
