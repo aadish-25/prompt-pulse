@@ -19,7 +19,11 @@ from app.logger import logger
 try:
     import redis
 except ImportError:
-    redis = None
+    class _RedisStub:
+        @staticmethod
+        def from_url(*args, **kwargs):
+            raise ImportError("redis package is not installed")
+    redis = _RedisStub()
 
 
 class CacheEntry:
@@ -43,6 +47,7 @@ class InMemoryCache:
         self._lock = threading.RLock()
         self._hits = 0
         self._misses = 0
+        self._access_counter = 0
 
     def get(self, key: str) -> Optional[Any]:
         now = time.monotonic()
@@ -55,7 +60,8 @@ class InMemoryCache:
                 del self._cache[key]
                 self._misses += 1
                 return None
-            entry.last_accessed = now
+            self._access_counter += 1
+            entry.last_accessed = self._access_counter
             self._hits += 1
             return entry.value
 
@@ -73,7 +79,10 @@ class InMemoryCache:
                     oldest_key = min(self._cache.keys(), key=lambda k: self._cache[k].last_accessed)
                     del self._cache[oldest_key]
 
-            self._cache[key] = CacheEntry(value, ttl_val)
+            self._access_counter += 1
+            entry = CacheEntry(value, ttl_val)
+            entry.last_accessed = self._access_counter
+            self._cache[key] = entry
 
     def delete(self, key: str) -> bool:
         with self._lock:

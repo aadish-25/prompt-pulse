@@ -226,7 +226,7 @@ class IntentClassificationOut(BaseModel):
 
 
 class PasswordResetRequest(BaseModel):
-    email: EmailStr
+    email: str = Field(min_length=5, max_length=255)
 
 
 class RegisterRequest(BaseModel):
