@@ -321,7 +321,7 @@ class NotificationPreferenceOut(BaseModel):
 class NotificationPreferenceUpdate(BaseModel):
     email_enabled: bool | None = None
     web_enabled: bool | None = None
-    frequency: str | None = None
+    frequency: str | None = Field(default=None, max_length=50)
     batch_complete: bool | None = None
     batch_failed: bool | None = None
     visibility_change: bool | None = None
