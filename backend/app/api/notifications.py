@@ -48,6 +48,12 @@ def create_notification(
     user: UserContext = Depends(get_current_user_optional),
 ):
     """Creates a notification for the current user or system-wide (admin)."""
+    if not user.is_admin and not user.user_id:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required to create notifications",
+        )
+
     target_user_id = body.user_id if user.is_admin else user.user_id
     notification = models.Notification(
         user_id=target_user_id,
@@ -104,11 +110,11 @@ def update_notification(
     """Marks a single notification as read or unread."""
     notification = db.get(models.Notification, notification_id)
     if not notification:
-        raise HTTPException(status_code=404, detail="Notification not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Notification not found")
 
-    if notification.user_id is not None and not user.is_admin:
-        if notification.user_id != user.user_id:
-            raise HTTPException(status_code=404, detail="Notification not found")
+    if not user.is_admin:
+        if notification.user_id is None or notification.user_id != user.user_id:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Notification not found")
 
     is_read = body.is_read if body is not None else True
     notification.is_read = is_read
@@ -141,11 +147,11 @@ def delete_notification(
     """Deletes a notification."""
     notification = db.get(models.Notification, notification_id)
     if not notification:
-        raise HTTPException(status_code=404, detail="Notification not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Notification not found")
 
-    if notification.user_id is not None and not user.is_admin:
-        if notification.user_id != user.user_id:
-            raise HTTPException(status_code=404, detail="Notification not found")
+    if not user.is_admin:
+        if notification.user_id is None or notification.user_id != user.user_id:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Notification not found")
 
     db.delete(notification)
     db.commit()
