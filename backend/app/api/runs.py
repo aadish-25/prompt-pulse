@@ -8,6 +8,8 @@ from app.auth import (
     get_current_user_optional,
     get_byok_keys_from_request,
     enforce_free_tier_prompt_quota,
+    byok_covers,
+    ensure_models_allowed,
     UserContext,
 )
 from app.logger import logger
@@ -40,7 +42,8 @@ def run_once(
 
     project = get_project_or_404(db, prompt.project_id, user)
     user_keys = get_byok_keys_from_request(request)
-    byok_provided = bool(user_keys)
+    byok_provided = byok_covers([model], user_keys)
+    ensure_models_allowed([model], byok_provided)
 
     # Free-tier quota guard
     enforce_free_tier_prompt_quota(
@@ -71,7 +74,7 @@ def _run_batch_background(
     db = SessionLocal()
     try:
         execute_batch(db, batch_id, project_id, rounds, model=model, user_keys=user_keys)
-        if not user_keys and user_id and total_runs_requested > 0:
+        if user_id and total_runs_requested > 0:
             user_rec = db.get(models.User, user_id)
             if user_rec and user_rec.role != "admin":
                 user_rec.free_runs_used = (user_rec.free_runs_used or 0) + total_runs_requested
@@ -104,7 +107,10 @@ def start_batch(
     # Guard against concurrent duplicate batches on the same project
     active_batch = (
         db.query(models.TrackingBatch)
-        .filter_by(project_id=project_id, status="running")
+        .filter(
+            models.TrackingBatch.project_id == project_id,
+            models.TrackingBatch.status.in_(("queued", "running")),
+        )
         .first()
     )
     if active_batch:
@@ -120,7 +126,8 @@ def start_batch(
         raise HTTPException(400, "Project has no active prompts")
 
     user_keys = get_byok_keys_from_request(request)
-    byok_provided = bool(user_keys)
+    byok_provided = byok_covers([body.model], user_keys)
+    ensure_models_allowed([body.model], byok_provided)
     total_requested_runs = prompt_count * body.rounds
 
     # Free-tier quota guard
@@ -143,7 +150,14 @@ def start_batch(
     )
 
     background_tasks.add_task(
-        _run_batch_background, batch.id, project_id, body.rounds, body.model, user_keys, user.user_id, total_requested_runs
+        _run_batch_background,
+        batch.id,
+        project_id,
+        body.rounds,
+        body.model,
+        user_keys,
+        user.user_id,
+        0 if byok_provided else total_requested_runs,
     )
     return batch
 
@@ -196,16 +210,20 @@ def _run_cycle_background(
             cycle.status = "completed" if failed == 0 or completed > 0 else "failed"
             db.commit()
 
-            notif = models.Notification(
-                user_id=user_id,
-                title="Tracking Cycle Completed",
-                message=f"Multi-engine cycle #{cycle_id} completed: {completed} executed, {failed} failed.",
-                category="tracking",
-            )
-            db.add(notif)
-            db.commit()
+            # user_id=None means "system-wide" to the notifications API, so a demo
+            # cycle must not create one: every account would see it.
+            if user_id:
+                db.add(
+                    models.Notification(
+                        user_id=user_id,
+                        title="Tracking cycle completed",
+                        message=f"Cycle #{cycle_id}: {completed} completed, {failed} failed.",
+                        category="tracking",
+                    )
+                )
+                db.commit()
 
-        if not user_keys and user_id and total_runs_requested > 0:
+        if user_id and total_runs_requested > 0:
             user_rec = db.get(models.User, user_id)
             if user_rec and user_rec.role != "admin":
                 user_rec.free_runs_used = (user_rec.free_runs_used or 0) + total_runs_requested
@@ -240,7 +258,10 @@ def start_multi_model_cycle(
     # Concurrency check
     active_cycle = (
         db.query(models.TrackingCycle)
-        .filter_by(project_id=project_id, status="running")
+        .filter(
+            models.TrackingCycle.project_id == project_id,
+            models.TrackingCycle.status.in_(("queued", "running")),
+        )
         .first()
     )
     if active_cycle:
@@ -278,7 +299,8 @@ def start_multi_model_cycle(
     total_requested_runs = len(prompt_ids) * len(engines) * rounds
 
     user_keys = get_byok_keys_from_request(request)
-    byok_provided = bool(user_keys)
+    byok_provided = byok_covers(engines, user_keys)
+    ensure_models_allowed(engines, byok_provided)
 
     # Free-tier quota guard
     enforce_free_tier_prompt_quota(
@@ -340,7 +362,7 @@ def start_multi_model_cycle(
         batch_specs,
         user_keys,
         user.user_id,
-        total_requested_runs,
+        0 if byok_provided else total_requested_runs,
     )
 
     return schemas.MultiModelCycleOut(

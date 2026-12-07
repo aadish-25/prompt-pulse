@@ -181,6 +181,63 @@ def get_byok_keys_from_request(request: Request) -> dict[str, str]:
     return keys
 
 
+def _shared_demo_run_count(db: Session) -> int:
+    """
+    The demo account has no user row, so its allowance is shared across every ownerless
+    (demo) project. Counting per project let anyone reset the quota by creating a project.
+    """
+    return (
+        db.query(models.PromptExecution)
+        .join(models.Prompt)
+        .join(models.Project)
+        .filter(models.Project.owner_id.is_(None))
+        .count()
+    )
+
+
+def provider_for_model(model_name: str | None) -> str:
+    """Returns the BYOK provider key name ('openrouter', 'groq', ...) a model id is billed to."""
+    from app.config import MODEL, PROVIDER_CONFIG
+
+    raw = (model_name or MODEL).strip()
+    if ":" in raw:
+        prefix = raw.split(":", 1)[0].strip().upper()
+        cfg = PROVIDER_CONFIG.get(prefix)
+        if cfg:
+            return cfg["name"]
+    # Unprefixed ids are routed to OpenRouter by resolve_llm.
+    return "openrouter"
+
+
+def byok_covers(model_names: list[str | None], user_keys: dict[str, str]) -> bool:
+    """
+    True only when the caller supplied a key for every provider these models bill to.
+
+    A partial set of BYOK headers must not lift the free-tier quota: resolve_llm falls
+    back to the server key for any provider the user did not cover, so the server pays.
+    """
+    if not user_keys or not model_names:
+        return False
+    return all(provider_for_model(m) in user_keys for m in model_names)
+
+
+def ensure_models_allowed(model_names: list[str | None], byok_provided: bool) -> None:
+    """Server-funded runs are limited to the curated model list; full-BYOK runs may use any model."""
+    if byok_provided:
+        return
+    from app.config import MODEL, SUPPORTED_MODELS
+
+    unsupported = sorted({(m or MODEL).strip() for m in model_names} - set(SUPPORTED_MODELS))
+    if unsupported:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=(
+                f"Unsupported model(s) for server-funded runs: {', '.join(unsupported)}. "
+                "Add your own provider API key to use other models."
+            ),
+        )
+
+
 def enforce_free_tier_prompt_quota(
     db: Session,
     project_id: int,
@@ -210,12 +267,7 @@ def enforce_free_tier_prompt_quota(
             .count()
         )
     else:
-        total_server_runs = (
-            db.query(models.PromptExecution)
-            .join(models.Prompt)
-            .filter(models.Prompt.project_id == project_id)
-            .count()
-        )
+        total_server_runs = _shared_demo_run_count(db)
 
     effective_runs = max(user_free_runs, total_server_runs)
     if (effective_runs + prompt_count_requested) > FREE_TIER_PROMPT_LIMIT:
@@ -236,6 +288,33 @@ def enforce_free_tier_prompt_quota(
                 "requires_byok": True,
             },
         )
+
+
+def charge_untracked_llm_calls(
+    db: Session,
+    project_id: int,
+    user: UserContext,
+    byok_provided: bool,
+    call_count: int,
+) -> None:
+    """
+    Quota gate for endpoints that call LLMs without creating execution rows
+    (model comparison, prompt generation). Registered users spend free runs; the shared
+    demo account has no counter to spend from, so it must bring its own keys.
+    """
+    if user.is_admin or byok_provided:
+        return
+    if not user.user_id:
+        raise HTTPException(
+            status_code=status.HTTP_402_PAYMENT_REQUIRED,
+            detail={
+                "code": "BYOK_REQUIRED",
+                "message": "The demo workspace needs your own provider API key for this feature. Add one under My Profile.",
+                "requires_byok": True,
+            },
+        )
+    enforce_free_tier_prompt_quota(db, project_id, user, byok_provided=False, prompt_count_requested=call_count)
+    increment_free_tier_usage(db, user, call_count)
 
 
 def increment_free_tier_usage(db: Session, user: UserContext, count: int = 1) -> None:

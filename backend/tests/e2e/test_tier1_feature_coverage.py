@@ -191,8 +191,10 @@ class TestFeature3LandingPageAndControls:
         assert isinstance(data["supported_models"], list)
         assert len(data["supported_models"]) >= 3
 
-    def test_f3_04_cache_stats_endpoint_returns_telemetry(self, client):
-        res = client.get("/api/cache/stats")
+    def test_f3_04_cache_stats_endpoint_returns_telemetry(self, client, admin_headers, demo_headers):
+        assert client.get("/api/cache/stats").status_code == 403
+        assert client.get("/api/cache/stats", headers=demo_headers).status_code == 403
+        res = client.get("/api/cache/stats", headers=admin_headers)
         assert res.status_code == 200
         data = res.json()
         assert "backend" in data

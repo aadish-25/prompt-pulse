@@ -50,10 +50,15 @@ else:
         "http://127.0.0.1:3000",
     ]
 
+# The deployed frontend calls /api on its own origin, so production needs no CORS grant.
+# The old default regex accepted every *.vercel.app site; previews can opt in with
+# ALLOWED_ORIGIN_REGEX (e.g. r"https://prompt-pulse-[a-z0-9-]+\.vercel\.app").
+origin_regex = os.environ.get("ALLOWED_ORIGIN_REGEX") or r"https?://(localhost|127\.0\.0\.1)(:\d+)?"
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
-    allow_origin_regex=r"https?://.*(vercel\.app|localhost|127\.0\.0\.1)(:\d+)?",
+    allow_origin_regex=origin_regex,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

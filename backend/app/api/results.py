@@ -3,13 +3,34 @@ from sqlalchemy.orm import Session, selectinload
 from app.db import get_db
 from app import models, schemas
 from app.core.cache import app_cache
-from app.auth import get_byok_keys_from_request, get_current_user_optional, UserContext
+from app.auth import (
+    get_byok_keys_from_request,
+    get_current_user_optional,
+    UserContext,
+    byok_covers,
+    charge_untracked_llm_calls,
+)
 from app.api.projects import get_project_or_404
 from app.services.gap_analysis import generate_gap_analysis
-from app.services.multi_llm import compare_prompt_across_models
+from app.services.multi_llm import COMPARISON_PRESETS, compare_prompt_across_models
 from app.services.intent import classify_prompt_intent
 
 router = APIRouter()
+
+
+def _normalize_domain(value: str) -> str:
+    value = (value or "").strip().lower()
+    for prefix in ("https://", "http://"):
+        if value.startswith(prefix):
+            value = value[len(prefix):]
+    value = value.split("/", 1)[0]
+    return value[4:] if value.startswith("www.") else value
+
+
+def _is_own_domain(source_domain: str, target_domains: set[str]) -> bool:
+    """Exact or subdomain match. A substring test counted 'panda.com' as 'a.com'."""
+    source = _normalize_domain(source_domain)
+    return any(source == t or source.endswith("." + t) for t in target_domains if t)
 
 
 @router.get("/batches/{batch_id}/runs", response_model=list[schemas.PromptExecutionOut])
@@ -52,8 +73,8 @@ def project_results(
     if round is not None:
         q = q.filter(models.PromptExecution.round == round)
     results = q.all()
-    # Sort latest batch first (descending batch_id), then execution order within batch (ascending id)
-    results.sort(key=lambda x: (-(x.batch_id or 0), x.id))
+    # Newest first. Sorting by batch_id pushed single runs (batch_id NULL) to the end.
+    results.sort(key=lambda x: (x.created_at is not None, x.created_at, x.id), reverse=True)
     return results
 
 
@@ -119,7 +140,7 @@ def project_summary(project_id: int, db: Session = Depends(get_db), user: UserCo
 
     project = db.get(models.Project, project_id)
     target_domains = (
-        {d.lower().strip() for d in (project.domain or [])} if project else set()
+        {_normalize_domain(d) for d in (project.domain or [])} if project else set()
     )
 
     executions = (
@@ -158,8 +179,7 @@ def project_summary(project_id: int, db: Session = Depends(get_db), user: UserCo
         has_retrieved = False
         has_cited = False
         for s in e.web_search_results:
-            domain_clean = s.domain.lower().strip()
-            if any(td in domain_clean for td in target_domains):
+            if _is_own_domain(s.domain, target_domains):
                 has_retrieved = True
                 if s.cited:
                     has_cited = True
@@ -284,6 +304,10 @@ def compare_models(
             raise HTTPException(400, "No prompt text or prompt_id provided, and project has no prompts.")
 
     user_keys = get_byok_keys_from_request(request)
+    preset_models = [p["model_id"] for p in COMPARISON_PRESETS]
+    charge_untracked_llm_calls(
+        db, project_id, user, byok_covers(preset_models, user_keys), len(preset_models)
+    )
 
     return compare_prompt_across_models(
         prompt_text=prompt_text,

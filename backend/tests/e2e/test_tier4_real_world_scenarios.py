@@ -84,7 +84,8 @@ class TestTier4RealWorldApplicationScenarios:
         variant_res = client.post(
             f"/api/projects/{proj_id}/prompts/generate-variants",
             json={"count": 3, "seed_topic": "product analytics alternatives"},
-            headers=headers
+            # Own key: idea generation is otherwise a server-funded call that spends a free run.
+            headers={**headers, "X-OpenRouter-Key": "sk-or-v1-user-key"},
         )
         assert variant_res.status_code == 200
         variant_data = variant_res.json()
@@ -173,8 +174,9 @@ class TestTier4RealWorldApplicationScenarios:
         assert any(p["id"] == m_proj["id"] for p in admin_all_projects)
 
         # Admin can view cache telemetry
-        stats_res = client.get("/api/cache/stats")
+        stats_res = client.get("/api/cache/stats", headers=admin_headers)
         assert stats_res.status_code == 200
+        assert client.get("/api/cache/stats", headers=member["headers"]).status_code == 403
 
         # Role 3: Demo Guest Restrictions
         demo_profile = client.get("/api/auth/me", headers=demo_headers).json()

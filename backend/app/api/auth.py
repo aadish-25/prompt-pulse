@@ -1,5 +1,7 @@
+import hmac
 import re
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from app.db import get_db
 from app import models, schemas
@@ -14,6 +16,7 @@ from app.auth import (
     get_password_hash,
     verify_password,
     UserContext,
+    _shared_demo_run_count,
 )
 from app.logger import logger
 
@@ -34,7 +37,11 @@ def user_payload(user: models.User) -> dict:
 
 @router.post("/login")
 def login(creds: schemas.LoginRequest, db: Session = Depends(get_db)):
-    if ADMIN_PASSWORD and creds.username == ADMIN_USERNAME and creds.password == ADMIN_PASSWORD:
+    if (
+        ADMIN_PASSWORD
+        and creds.username == ADMIN_USERNAME
+        and hmac.compare_digest(creds.password.encode(), ADMIN_PASSWORD.encode())
+    ):
         token = create_access_token({"sub": ADMIN_USERNAME, "role": "admin"})
         return {"access_token": token, "token_type": "bearer", "user": {"username": ADMIN_USERNAME, "role": "admin", "is_admin": True, "is_demo": False}}
     if creds.username == "demo" and creds.password == "demo":
@@ -56,7 +63,7 @@ def register(body: schemas.RegisterRequest, db: Session = Depends(get_db)):
         raise HTTPException(422, "Enter a valid email address")
     if body.username.strip().lower() in {ADMIN_USERNAME.lower(), DEMO_USERNAME.lower()}:
         raise HTTPException(409, "That username is reserved")
-    if db.query(models.User).filter(models.User.username.ilike(body.username)).first():
+    if db.query(models.User).filter(func.lower(models.User.username) == body.username.strip().lower()).first():
         raise HTTPException(409, "That username is already in use")
     if db.query(models.User).filter(models.User.email == email).first():
         raise HTTPException(409, "An account already exists for that email")
@@ -105,7 +112,7 @@ def update_profile(body: schemas.ProfileUpdate, db: Session = Depends(get_db), u
         raise HTTPException(422, "Enter a valid email address")
     if body.username.strip().lower() in {ADMIN_USERNAME.lower(), DEMO_USERNAME.lower()}:
         raise HTTPException(409, "That username is reserved")
-    username_conflict = db.query(models.User).filter(models.User.username.ilike(body.username), models.User.id != record.id).first()
+    username_conflict = db.query(models.User).filter(func.lower(models.User.username) == body.username.strip().lower(), models.User.id != record.id).first()
     email_conflict = db.query(models.User).filter(models.User.email == email, models.User.id != record.id).first()
     if username_conflict:
         raise HTTPException(409, "That username is already in use")
@@ -151,7 +158,7 @@ def get_project_quota(project_id: int, db: Session = Depends(get_db), user: User
             .count()
         )
     else:
-        total_runs = db.query(models.PromptExecution).join(models.Prompt).filter(models.Prompt.project_id == project_id).count()
+        total_runs = _shared_demo_run_count(db)
     used_runs = max(user_free_runs, total_runs)
     return {
         "project_id": project_id,
