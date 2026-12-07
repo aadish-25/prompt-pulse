@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Direction 05 — Signal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=Space+Mono:wght@400;700&display=swap" />
+<style>
+  /* Signal: neo-brutalist. Thick black borders, hard offset shadows, acid-lime highlight, one engine per column. */
+  :root { --bg: #f2f0e9; --ink: #111; --paper: #fff; --lime: #d4ff3a; --pink: #ff5fa2; --mute: #77756d; --f: 'Space Grotesk', system-ui, sans-serif; --m: 'Space Mono', monospace; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 var(--f); }
+  .frame { max-width: 1240px; margin: 0 auto; padding: 24px 32px 64px; }
+  header { display: flex; align-items: center; gap: 16px; border: 2.5px solid var(--ink); background: var(--paper); padding: 12px 16px; box-shadow: 5px 5px 0 var(--ink); }
+  .logo { font: 700 20px var(--f); letter-spacing: -0.03em; }
+  .logo span { background: var(--lime); padding: 0 4px; border: 2px solid var(--ink); }
+  nav { display: flex; gap: 6px; margin-left: 16px; }
+  nav a { font: 700 13px var(--m); color: var(--ink); text-decoration: none; padding: 6px 10px; border: 2px solid transparent; }
+  nav a.on { border-color: var(--ink); background: var(--lime); }
+  header button { margin-left: auto; font: 700 14px var(--f); background: var(--ink); color: var(--lime); border: 2.5px solid var(--ink); padding: 10px 16px; cursor: pointer; box-shadow: 3px 3px 0 var(--pink); }
+  .box { border: 2.5px solid var(--ink); background: var(--paper); box-shadow: 5px 5px 0 var(--ink); padding: 18px; min-width: 0; }
+  h2 { margin: 0 0 14px; font: 700 13px var(--m); text-transform: uppercase; letter-spacing: 0.04em; }
+  .row { display: grid; gap: 22px; margin-top: 26px; }
+  .r1 { grid-template-columns: 1.3fr 1fr 1fr; } .r2 { grid-template-columns: 2fr 1fr; } .r3 { grid-template-columns: 1fr 1fr; }
+  .huge { font: 700 120px/0.9 var(--f); letter-spacing: -0.06em; }
+  .huge.lime { background: var(--lime); display: inline-block; padding: 0 8px; border: 2.5px solid var(--ink); }
+  .cap { font: 13px var(--m); color: var(--mute); margin-top: 12px; }
+  .mid { font: 700 64px/1 var(--f); letter-spacing: -0.04em; }
+  .engines { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; border: 2.5px solid var(--ink); }
+  svg { overflow: visible; }
+  .engines div { padding: 10px; min-width: 0; border-right: 2.5px solid var(--ink); }
+  .engines div:last-child { border-right: 0; }
+  .engines b { display: block; font: 700 13px var(--m); }
+  .engines strong { font: 700 clamp(22px, 2.4vw, 34px)/1.1 var(--f); letter-spacing: -0.03em; }
+  .engines b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .engines .col { display: flex; height: 80px; border: 2px solid var(--ink); margin-top: 8px; display: flex; align-items: flex-end; background: repeating-linear-gradient(45deg, transparent 0 6px, #eee 6px 8px); }
+  .engines .col i { display: block; width: 100%; background: var(--ink); }
+  .engines div:first-child .col i { background: var(--pink); }
+  svg text { font: 11px var(--m); fill: var(--ink); }
+  .feed { display: grid; gap: 10px; }
+  .feed div { display: grid; grid-template-columns: 52px 1fr auto; gap: 12px; align-items: center; border: 2px solid var(--ink); padding: 8px 10px; }
+  .tag { font: 700 11px var(--m); text-align: center; padding: 3px 0; border: 2px solid var(--ink); }
+  .tag.y { background: var(--lime); } .tag.n { background: var(--paper); color: var(--mute); }
+  .feed small { font: 12px var(--m); color: var(--mute); }
+  .stack { display: grid; gap: 8px; }
+  .stack div { display: grid; grid-template-columns: 140px 1fr 56px; gap: 10px; align-items: center; font-weight: 500; }
+  .stack i { height: 18px; border: 2px solid var(--ink); display: block; position: relative; }
+  .stack i b { position: absolute; inset: 0 auto 0 0; background: var(--ink); }
+  .stack .own i b { background: var(--pink); }
+  .stack span:last-child { font: 700 13px var(--m); text-align: right; }
+</style>
+</head>
+<body>
+<div class="frame">
+  <header>
+    <div class="logo">prompt<span>pulse</span></div>
+    <nav><a class="on" href="#">OVERVIEW</a><a href="#">PROMPTS</a><a href="#">RUNS</a><a href="#">SOURCES</a></nav>
+    <button>RUN TRACKING →</button>
+  </header>
+
+  <div class="row r1">
+    <div class="box"><h2>Northstar Audio · mention rate</h2><div class="huge lime">60.4%</div><div class="cap">29 of 48 answers · Nov 25 – Dec 7</div></div>
+    <div class="box"><h2>Your site cited</h2><div class="mid">33.3%</div><div class="cap">16 answers link to northstaraudio.com</div></div>
+    <div class="box"><h2>Runs</h2><div class="mid">48<span style="color:var(--pink)">/52</span></div><div class="cap">4 failed · 7 prompts active</div></div>
+  </div>
+
+  <div class="row r2">
+    <div class="box"><h2>Daily mention rate</h2><svg id="chart" viewBox="0 0 720 200" width="100%"></svg></div>
+    <div class="box"><h2>By engine</h2><div class="engines" id="eng"></div></div>
+  </div>
+
+  <div class="row r3">
+    <div class="box"><h2>Latest answers</h2><div class="feed" id="runs"></div></div>
+    <div class="box"><h2>Sources · cited</h2><div class="stack" id="src"></div><h2 style="margin-top:24px">Also named</h2><div class="stack" id="comp"></div></div>
+  </div>
+</div>
+<script src="data.js"></script>
+<script>
+  const D = window.PP_DATA;
+  const svg = document.getElementById('chart'), W = 720, H = 200, p = { l: 34, r: 6, t: 8, b: 24 };
+  const x = (i) => p.l + (i * (W - p.l - p.r)) / (D.trend.length - 1), y = (v) => p.t + (1 - v / 100) * (H - p.t - p.b);
+  let s = '';
+  [0, 50, 100].forEach((v) => (s += `<line x1="${p.l}" x2="${W - p.r}" y1="${y(v)}" y2="${y(v)}" stroke="#111" stroke-width="${v ? 1 : 2.5}" ${v ? 'stroke-dasharray="1 5"' : ''}/><text x="0" y="${y(v) + 4}">${v}%</text>`));
+  s += `<polyline fill="none" stroke="#111" stroke-width="4" stroke-linejoin="miter" points="${D.trend.map((d, i) => `${x(i)},${y(d.v)}`).join(' ')}"/>`;
+  D.trend.forEach((d, i) => { s += `<rect x="${x(i) - 6}" y="${y(d.v) - 6}" width="12" height="12" fill="${d.v >= 75 ? '#d4ff3a' : '#fff'}" stroke="#111" stroke-width="2.5"/>`; if (i % 3 === 0) s += `<text x="${x(i)}" y="${H - 4}" text-anchor="middle">${d.d}</text>`; });
+  svg.innerHTML = s;
+  document.getElementById('eng').innerHTML = D.engines.map((e) => `<div><b>${e.name}</b><strong>${e.rate}%</strong><span class="col"><i style="height:${e.rate}%"></i></span></div>`).join('');
+  document.getElementById('runs').innerHTML = D.runs.map((r) => `<div><span class="tag ${r.mentioned ? 'y' : 'n'}">${r.mentioned ? 'HIT' : 'MISS'}</span><span>${r.q}</span><small>${r.engine}</small></div>`).join('');
+  document.getElementById('src').innerHTML = D.sources.map((x) => `<div class="${x.own ? 'own' : ''}"><span>${x.domain}</span><i><b style="width:${(x.cited / 19) * 100}%"></b></i><span>${x.cited}</span></div>`).join('');
+  document.getElementById('comp').innerHTML = D.competitors.slice(0, 4).map((c) => `<div><span>${c.brand}</span><i><b style="width:${(c.count / 29) * 100}%;background:#77756d"></b></i><span>${c.count}</span></div>`).join('');
+</script>
+</body>
+</html>

@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Direction 01 — Ledger</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" />
+<style>
+  /* Ledger: an editorial research report. Paper, ink, one vermilion accent, rules instead of cards. */
+  :root {
+    --paper: #f4efe6; --paper-2: #ebe4d6; --ink: #1d1a16; --ink-2: #5b544a; --ink-3: #8c8478;
+    --rule: #cfc6b5; --accent: #c8432b; --accent-soft: #f1d9cf;
+    --serif: 'Newsreader', Georgia, serif; --sans: 'IBM Plex Sans', system-ui, sans-serif; --mono: 'IBM Plex Mono', monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.55 var(--sans); }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 40px 80px; }
+  header.mast { display: flex; align-items: baseline; justify-content: space-between; padding: 22px 0 14px; border-bottom: 3px double var(--ink); }
+  .logo { font: 600 26px/1 var(--serif); letter-spacing: -0.01em; }
+  .logo em { color: var(--accent); font-style: italic; }
+  nav { display: flex; gap: 22px; font-size: 13px; }
+  nav a { color: var(--ink-2); text-decoration: none; }
+  nav a.on { color: var(--ink); font-weight: 600; border-bottom: 2px solid var(--accent); padding-bottom: 2px; }
+  .dateline { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--rule); font: 12px var(--mono); color: var(--ink-3); }
+  .lead { display: grid; grid-template-columns: 1.35fr 1fr; gap: 48px; padding: 36px 0 28px; border-bottom: 1px solid var(--rule); }
+  h1 { margin: 0; font: 500 52px/1.04 var(--serif); letter-spacing: -0.02em; }
+  h1 b { font-weight: 600; color: var(--accent); }
+  .lead p { font: 19px/1.5 var(--serif); color: var(--ink-2); margin: 18px 0 0; max-width: 34em; }
+  .figures { display: grid; grid-template-columns: 1fr 1fr; border-left: 1px solid var(--rule); }
+  .fig { padding: 4px 0 18px 24px; border-bottom: 1px solid var(--rule); }
+  .fig:nth-child(n+3) { border-bottom: 0; padding-top: 18px; }
+  .fig span { font-size: 12px; color: var(--ink-3); }
+  .fig strong { display: block; font: 500 44px/1.1 var(--serif); font-variant-numeric: tabular-nums; }
+  .fig small { font: 12px var(--mono); color: var(--ink-2); }
+  .cols { display: grid; grid-template-columns: 1.6fr 1fr; gap: 48px; padding-top: 28px; }
+  h2 { font: 600 13px var(--sans); text-transform: none; margin: 0 0 4px; }
+  h2 + .sub { font: italic 15px var(--serif); color: var(--ink-3); margin: 0 0 16px; }
+  section + section { margin-top: 36px; }
+  svg text { font: 11px var(--mono); fill: var(--ink-3); }
+  svg { overflow: visible; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; font: 500 11px var(--mono); color: var(--ink-3); padding: 8px 0; border-bottom: 1px solid var(--ink); }
+  td { padding: 11px 14px 11px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  td.q { font: 16px/1.35 var(--serif); padding-right: 16px; }
+  .yes { color: var(--accent); font-weight: 600; }
+  .no { color: var(--ink-3); }
+  ol.src { list-style: none; margin: 0; padding: 0; counter-reset: s; }
+  ol.src li { counter-increment: s; display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; padding: 9px 0; border-bottom: 1px solid var(--rule); align-items: baseline; }
+  ol.src li::before { content: counter(s); font: 12px var(--mono); color: var(--ink-3); }
+  ol.src li.own { background: linear-gradient(90deg, var(--accent-soft), transparent); }
+  ol.src .bar { grid-column: 2 / 4; height: 3px; background: var(--paper-2); }
+  ol.src .bar i { display: block; height: 100%; background: var(--ink); }
+  ol.src li.own .bar i { background: var(--accent); }
+  .mono { font: 13px var(--mono); }
+  blockquote { margin: 0; padding: 14px 0 14px 18px; border-left: 3px solid var(--accent); font: italic 18px/1.5 var(--serif); }
+  blockquote cite { display: block; margin-top: 8px; font: normal 12px var(--mono); color: var(--ink-3); }
+  .comp { display: grid; grid-template-columns: 1fr 50px; gap: 6px 12px; font-size: 14px; }
+  .comp b { font-weight: 500; }
+  .comp span { text-align: right; font: 13px var(--mono); }
+  button.run { font: 600 13px var(--sans); background: var(--ink); color: var(--paper); border: 0; padding: 9px 14px; cursor: pointer; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="mast">
+    <div class="logo">Prompt<em>pulse</em></div>
+    <nav><a class="on" href="#">Overview</a><a href="#">Prompts</a><a href="#">Runs</a><a href="#">Sources</a><a href="#">Competitors</a></nav>
+    <button class="run">Run tracking</button>
+  </header>
+  <div class="dateline"><span>NORTHSTAR AUDIO · northstaraudio.com</span><span>48 answers · 4 engines · Nov 25 – Dec 7</span></div>
+
+  <div class="lead">
+    <div>
+      <h1>AI engines mention Northstar in <b>six of ten</b> answers.</h1>
+      <p>Mentions doubled on Dec 4 and Dec 6, driven by battery-life questions. Sony and Bose still appear in almost every answer where you don’t.</p>
+    </div>
+    <div class="figures">
+      <div class="fig"><span>Mention rate</span><strong>60.4%</strong><small>29 of 48</small></div>
+      <div class="fig"><span>Your site cited</span><strong>33.3%</strong><small>16 answers</small></div>
+      <div class="fig"><span>Completed runs</span><strong>48</strong><small>4 failed</small></div>
+      <div class="fig"><span>Active prompts</span><strong>7</strong><small>of 8</small></div>
+    </div>
+  </div>
+
+  <div class="cols">
+    <div>
+      <section>
+        <h2>Mention rate, by day</h2>
+        <p class="sub">Share of completed answers naming your brand.</p>
+        <svg id="chart" viewBox="0 0 640 200" width="100%" role="img" aria-label="Mention rate by day"></svg>
+      </section>
+      <section>
+        <h2>Latest answers</h2>
+        <p class="sub">Newest first.</p>
+        <table>
+          <thead><tr><th>Prompt</th><th>Engine</th><th>Named you</th><th class="n">Date</th></tr></thead>
+          <tbody id="runs"></tbody>
+        </table>
+      </section>
+    </div>
+    <aside>
+      <section>
+        <h2>Most-read sources</h2>
+        <p class="sub">Retrieved by engines; bar shows share cited.</p>
+        <ol class="src" id="src"></ol>
+      </section>
+      <section>
+        <h2>Quoted this week</h2>
+        <blockquote>“For frequent flyers, the Northstar Voyager is the better value: 60-hour battery and a lighter frame.”<cite>ChatGPT · best headphones for travel</cite></blockquote>
+      </section>
+      <section>
+        <h2>Named alongside you</h2>
+        <p class="sub">Answers mentioning each brand.</p>
+        <div class="comp" id="comp"></div>
+      </section>
+    </aside>
+  </div>
+</div>
+<script src="data.js"></script>
+<script>
+  const D = window.PP_DATA;
+  // Chart: thin ink line, vermilion dots for days above 75%.
+  const svg = document.getElementById('chart'), W = 640, H = 200, p = { l: 34, r: 8, t: 10, b: 26 };
+  const x = (i) => p.l + (i * (W - p.l - p.r)) / (D.trend.length - 1), y = (v) => p.t + (1 - v / 100) * (H - p.t - p.b);
+  let s = '';
+  [0, 50, 100].forEach((v) => (s += `<line x1="${p.l}" x2="${W - p.r}" y1="${y(v)}" y2="${y(v)}" stroke="#cfc6b5" ${v ? 'stroke-dasharray="2 4"' : ''}/><text x="0" y="${y(v) + 4}">${v}%</text>`));
+  s += `<polyline fill="none" stroke="#1d1a16" stroke-width="1.5" points="${D.trend.map((d, i) => `${x(i)},${y(d.v)}`).join(' ')}"/>`;
+  D.trend.forEach((d, i) => { s += `<circle cx="${x(i)}" cy="${y(d.v)}" r="${d.v > 75 ? 4 : 2.5}" fill="${d.v > 75 ? '#c8432b' : '#1d1a16'}"/>`; if (i % 3 === 0) s += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${d.d}</text>`; });
+  svg.innerHTML = s;
+  document.getElementById('runs').innerHTML = D.runs.map((r) => `<tr><td class="q">${r.q}</td><td class="mono">${r.engine}</td><td class="${r.mentioned ? 'yes' : 'no'}">${r.mentioned ? 'Yes' : 'No'}</td><td class="n mono">${r.date}</td></tr>`).join('');
+  document.getElementById('src').innerHTML = D.sources.map((s) => `<li class="${s.own ? 'own' : ''}"><span>${s.domain}${s.own ? ' — yours' : ''}</span><span class="mono">${s.cited}/${s.retrieved}</span><span class="bar"><i style="width:${(s.cited / s.retrieved) * 100}%"></i></span></li>`).join('');
+  document.getElementById('comp').innerHTML = D.competitors.map((c) => `<b>${c.brand}</b><span>${c.count}</span>`).join('');
+</script>
+</body>
+</html>
