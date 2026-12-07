@@ -95,8 +95,7 @@ describe('ThemeToggle & ThemeContext', () => {
     );
 
     const iconBtn = screen.getByRole('button', { name: /switch to dark mode/i });
-    expect(iconBtn).toHaveClass('top-icon');
-    expect(iconBtn).toHaveClass('theme-toggle');
+    expect(iconBtn).toHaveClass('icon-btn');
 
     fireEvent.click(iconBtn);
     expect(screen.getByRole('button', { name: /switch to light mode/i })).toBeInTheDocument();

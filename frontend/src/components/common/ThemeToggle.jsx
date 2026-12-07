@@ -1,34 +1,24 @@
-import { Sun, Moon } from 'lucide-react';
+import { Moon, Sun } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import { cx } from '../../utils/formatters';
 
-export function ThemeToggle({ variant = 'pill', className = '' }) {
-  const { theme, toggleTheme, isDark } = useTheme();
+export function ThemeToggle({ variant = 'pill', className }) {
+  const { toggleTheme, isDark } = useTheme();
+  const label = `Switch to ${isDark ? 'light' : 'dark'} mode`;
+  const Icon = isDark ? Sun : Moon;
+  const icon = <Icon size={16} data-testid={isDark ? 'sun-icon' : 'moon-icon'} aria-hidden />;
 
   if (variant === 'icon') {
     return (
-      <button
-        type="button"
-        className={cx('top-icon theme-toggle', className)}
-        onClick={toggleTheme}
-        aria-label={`Switch to ${isDark ? 'light' : 'dark'} mode`}
-        title={`Switch to ${isDark ? 'light' : 'dark'} mode`}
-      >
-        {isDark ? <Sun size={17} data-testid="sun-icon" /> : <Moon size={17} data-testid="moon-icon" />}
+      <button type="button" className={cx('icon-btn', className)} onClick={toggleTheme} aria-label={label} title={label}>
+        {icon}
       </button>
     );
   }
-
   return (
-    <button
-      type="button"
-      className={cx('public-theme', className)}
-      onClick={toggleTheme}
-      aria-label={`Switch to ${isDark ? 'light' : 'dark'} mode`}
-      title={`Switch to ${isDark ? 'light' : 'dark'} mode`}
-    >
-      {isDark ? <Sun size={15} data-testid="sun-icon" /> : <Moon size={15} data-testid="moon-icon" />}
-      <span>{isDark ? 'Light mode' : 'Dark mode'}</span>
+    <button type="button" className={cx('btn btn-ghost btn-sm', className)} onClick={toggleTheme} aria-label={label} title={label}>
+      {icon}
+      <span>{isDark ? 'Light' : 'Dark'}</span>
     </button>
   );
 }

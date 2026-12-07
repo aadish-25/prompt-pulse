@@ -1,102 +1,70 @@
 import { useMemo } from 'react';
-import { Activity } from 'lucide-react';
+import { pct } from '../../utils/formatters';
 
+const W = 640;
+const H = 200;
+const PAD = { left: 36, right: 12, top: 12, bottom: 28 };
+
+/** Daily brand-mention rate across completed runs (last 14 days with data). */
 export function VisibilityChart({ results = [] }) {
   const series = useMemo(() => {
-    const done = results
+    const days = new Map();
+    results
       .filter((r) => r.status === 'done' && r.created_at)
-      .slice()
-      .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
-    if (!done.length) return [];
-    const groups = new Map();
-    done.forEach((run) => {
-      const key = new Date(run.created_at).toLocaleDateString(undefined, {
-        month: 'short',
-        day: 'numeric',
+      .forEach((r) => {
+        const d = new Date(r.created_at);
+        const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+        const entry = days.get(key) || { date: new Date(d.getFullYear(), d.getMonth(), d.getDate()), total: 0, hits: 0 };
+        entry.total += 1;
+        if (r.brand_mentions?.length) entry.hits += 1;
+        days.set(key, entry);
       });
-      const entry = groups.get(key) || { label: key, total: 0, mentioned: 0 };
-      entry.total += 1;
-      if ((run.brand_mentions || []).length) entry.mentioned += 1;
-      groups.set(key, entry);
-    });
-    return [...groups.values()]
-      .slice(-10)
-      .map((d) => ({ ...d, value: d.total ? (d.mentioned / d.total) * 100 : 0 }));
+    return [...days.values()]
+      .sort((a, b) => a.date - b.date)
+      .slice(-14)
+      .map((d) => ({ ...d, value: (d.hits / d.total) * 100 }));
   }, [results]);
 
-  if (!series.length)
-    return (
-      <div className="chart-empty">
-        <Activity size={22} />
-        <span>Visibility history will appear after your first tracking run.</span>
-      </div>
-    );
+  if (!series.length) {
+    return <p className="chart-empty">The trend appears after your first completed run.</p>;
+  }
 
-  const width = 640;
-  const height = 208;
-  const left = 28;
-  const right = 14;
-  const top = 16;
-  const bottom = 34;
-
-  const points = series.map((d, i) => ({
-    ...d,
-    x:
-      left +
-      (series.length === 1
-        ? (width - left - right) / 2
-        : (i * (width - left - right)) / (series.length - 1)),
-    y: top + ((100 - d.value) / 100) * (height - top - bottom),
-  }));
-
-  const path = points.map((p, i) => `${i ? 'L' : 'M'} ${p.x} ${p.y}`).join(' ');
-  const area = `${path} L ${points.at(-1).x} ${height - bottom} L ${points[0].x} ${
-    height - bottom
-  } Z`;
+  const innerW = W - PAD.left - PAD.right;
+  const innerH = H - PAD.top - PAD.bottom;
+  const x = (i) => PAD.left + (series.length === 1 ? innerW / 2 : (i * innerW) / (series.length - 1));
+  const y = (v) => PAD.top + ((100 - v) / 100) * innerH;
+  const points = series.map((d, i) => ({ ...d, x: x(i), y: y(d.value) }));
+  const line = points.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  const area = `${line} L${points.at(-1).x},${PAD.top + innerH} L${points[0].x},${PAD.top + innerH} Z`;
+  const labelEvery = Math.ceil(series.length / 7);
+  const fmt = (d) => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
   return (
-    <div className="chart-wrap">
-      <div className="chart-legend">
-        <span>
-          <i className="legend-dot" /> Brand mention rate
-        </span>
-        <span className="chart-period">Observed across completed runs</span>
-      </div>
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        role="img"
-        aria-label="Brand mention rate across completed runs"
-      >
-        <defs>
-          <linearGradient id="visibility-fill" x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stopColor="#2c756b" stopOpacity=".18" />
-            <stop offset="100%" stopColor="#2c756b" stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        {[0, 25, 50, 75, 100].map((v) => {
-          const y = top + ((100 - v) / 100) * (height - top - bottom);
-          return (
-            <g key={v}>
-              <line x1={left} x2={width - right} y1={y} y2={y} className="chart-grid" />
-              <text x="0" y={y + 4} className="chart-axis">
-                {v}%
-              </text>
-            </g>
-          );
-        })}
-        <path d={area} fill="url(#visibility-fill)" />
-        <path d={path} className="chart-line" />
-        {points.map((p, i) => (
-          <g key={`${p.label}-${i}`}>
-            <circle cx={p.x} cy={p.y} r="4" className="chart-point" />
-            <text x={p.x} y={height - 10} textAnchor="middle" className="chart-axis">
-              {p.label}
+    <figure className="chart">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Brand mention rate by day, ${series.length} days. Latest: ${pct(series.at(-1).value)}.`}>
+        {[0, 50, 100].map((v) => (
+          <g key={v}>
+            <line className="chart-grid" x1={PAD.left} x2={W - PAD.right} y1={y(v)} y2={y(v)} />
+            <text className="chart-axis" x={PAD.left - 8} y={y(v) + 4} textAnchor="end">
+              {v}%
             </text>
           </g>
         ))}
+        <path className="chart-area" d={area} />
+        <path className="chart-line" d={line} />
+        {points.map((p, i) => (
+          <g key={p.date.toISOString()}>
+            <circle className="chart-dot" cx={p.x} cy={p.y} r="3.5">
+              <title>{`${fmt(p.date)}: ${pct(p.value)} (${p.hits} of ${p.total} answers)`}</title>
+            </circle>
+            {(i % labelEvery === 0 || i === points.length - 1) && (
+              <text className="chart-axis" x={p.x} y={H - 8} textAnchor="middle">
+                {fmt(p.date)}
+              </text>
+            )}
+          </g>
+        ))}
       </svg>
-    </div>
+    </figure>
   );
 }
-
-export default VisibilityChart;

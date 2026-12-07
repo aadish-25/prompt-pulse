@@ -45,6 +45,11 @@ describe('Unified API Client & Storage Contract', () => {
     const updated = getByokKeys();
     expect(updated.deepseek).toBe('sk-ds-test');
     expect(updated.tavily).toBe('tvly-test');
+
+    // Keys are session-only: nothing about them may reach persistent storage.
+    const stored = JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage });
+    expect(stored).not.toContain('sk-ds-test');
+    expect(stored).not.toContain('tvly-test');
   });
 
   it('automatically injects Authorization and BYOK headers into fetch requests', async () => {

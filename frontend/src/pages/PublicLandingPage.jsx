@@ -1,424 +1,229 @@
 import { useState } from 'react';
-import {
-  Activity,
-  ArrowRight,
-  BrainCircuit,
-  CheckCircle2,
-  Globe2,
-  Play,
-  TrendingUp,
-} from 'lucide-react';
-import { BrandMark } from '../components/common/BrandMark';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { BrandMark, Wordmark } from '../components/common/brand';
+import { Button, Field } from '../components/common/ui';
 import { ThemeToggle } from '../components/common/ThemeToggle';
 
-export function PublicLandingPage({
-  view,
-  setView,
-  loginForm,
-  setLoginForm,
-  registerForm,
-  setRegisterForm,
-  resetEmail,
-  setResetEmail,
-  onSignIn,
-  onDemo,
-  onRegister,
-  onReset,
-  loading,
-  error,
-  message,
-}) {
-  const [showPassword, setShowPassword] = useState(false);
+function AnswerPreview() {
+  return (
+    <figure className="preview" aria-label="Example of a tracked answer">
+      <div className="preview-head">
+        <span className="mono muted">“best noise-cancelling headphones for travel”</span>
+        <span className="preview-engines">
+          <span className="badge badge-ok">GPT-4o mini</span>
+          <span className="badge badge-muted">Gemini</span>
+          <span className="badge badge-muted">Llama</span>
+        </span>
+      </div>
+      <div className="preview-body">
+        <p>
+          For frequent flyers, the <mark>Northstar Voyager</mark> is the better value: 60-hour battery and a lighter frame<sup className="cite-ref">2</sup>. Sony still
+          leads on pure noise cancelling<sup className="cite-ref">1</sup>.
+        </p>
+        <ol className="preview-sources">
+          <li>
+            <span>rtings.com</span>
+            <span className="badge badge-ok">Cited</span>
+          </li>
+          <li className="is-own">
+            <span>northstaraudio.com</span>
+            <span className="badge badge-brand">You · cited</span>
+          </li>
+          <li>
+            <span>reddit.com</span>
+            <span className="badge badge-muted">Retrieved</span>
+          </li>
+        </ol>
+      </div>
+      <figcaption className="preview-foot">
+        <span>
+          Mentioned in <strong className="num">31 of 48</strong> answers this week
+        </span>
+        <span className="num">65%</span>
+      </figcaption>
+    </figure>
+  );
+}
+
+function PasswordInput(props) {
+  const [show, setShow] = useState(false);
+  return (
+    <span className="input-affix">
+      <input className="input" type={show ? 'text' : 'password'} {...props} />
+      <button type="button" className="link" onClick={() => setShow((v) => !v)} aria-label={show ? 'Hide password' : 'Show password'}>
+        {show ? 'Hide' : 'Show'}
+      </button>
+    </span>
+  );
+}
+
+function AuthForm({ view, setView, onSignIn, onRegister, onDemo, loading, error }) {
+  const [login, setLogin] = useState({ username: '', password: '' });
+  const [reg, setReg] = useState({ username: '', email: '', password: '' });
 
   return (
-    <div className="public-site">
-      <header className="public-nav">
-        <button
-          type="button"
-          className="public-brand"
-          onClick={() => setView('landing')}
-        >
-          <BrandMark />
-          <span>
-            prompt<strong>pulse</strong>
-          </span>
-        </button>
-        <div className="public-nav-actions">
-          <ThemeToggle />
-          <button
-            type="button"
-            className="public-link"
-            onClick={() => setView('login')}
-          >
-            Login
-          </button>
-          <button
-            type="button"
-            className="public-cta"
-            onClick={() => setView('register')}
-          >
-            Create account <ArrowRight size={15} />
-          </button>
-        </div>
-      </header>
+    <div className="auth-card">
+      <button type="button" className="link auth-back" onClick={() => setView('landing')}>
+        <ArrowLeft size={14} aria-hidden /> Back
+      </button>
 
-      {view === 'landing' ? (
+      {view === 'login' && (
         <>
-          <section className="hero-section">
-            <div className="hero-copy">
-              <span className="hero-kicker">
-                <i /> THE AI VISIBILITY WORKSPACE
-              </span>
-              <h1>
-                Be the brand
-                <br />
-                AI <em>chooses.</em>
-              </h1>
-              <p>
-                Understand how AI engines discover, describe and recommend your brand. Track every answer, inspect the sources behind it, and understand visibility gaps.
-              </p>
-              <div className="hero-actions">
-                <button
-                  type="button"
-                  className="public-cta public-cta-large"
-                  onClick={() => setView('register')}
-                >
-                  Create your workspace <ArrowRight size={17} />
-                </button>
-                <button
-                  type="button"
-                  className="public-secondary"
-                  onClick={onDemo}
-                >
-                  <Play size={15} /> Explore the demo
-                </button>
-              </div>
-              <div className="hero-proof">
-                <span>
-                  <CheckCircle2 size={15} /> Multi-engine tracking
-                </span>
-                <span>
-                  <CheckCircle2 size={15} /> Source-level evidence
-                </span>
-                <span>
-                  <CheckCircle2 size={15} /> Clear visibility insights
-                </span>
-              </div>
-            </div>
-
-            <div className="hero-visual">
-              <div className="visual-orbit orbit-one" />
-              <div className="visual-orbit orbit-two" />
-              <div className="visual-core">
-                <BrandMark />
-                <span>
-                  prompt<strong>pulse</strong>
-                </span>
-                <small>AI visibility intelligence</small>
-              </div>
-              <div className="visual-float float-chatgpt">
-                <b>O</b>
-                <span>
-                  ChatGPT<small>Brand mentioned</small>
-                </span>
-                <i />
-              </div>
-              <div className="visual-float float-gemini">
-                <b>✦</b>
-                <span>
-                  Gemini<small>Source discovered</small>
-                </span>
-                <i />
-              </div>
-              <div className="visual-float float-claude">
-                <b>A</b>
-                <span>
-                  Claude<small>Answer analysed</small>
-                </span>
-                <i />
-              </div>
-              <div className="visual-float float-perplexity">
-                <b>P</b>
-                <span>
-                  Perplexity<small>Visibility tracked</small>
-                </span>
-                <i />
-              </div>
-            </div>
-          </section>
-
-          <section className="public-strip">
-            <span>ONE WORKSPACE, FOUR LAYERS OF CLARITY</span>
-            <div>
-              <strong>01</strong> Track prompts
-            </div>
-            <div>
-              <strong>02</strong> Compare AI engines
-            </div>
-            <div>
-              <strong>03</strong> Inspect citations
-            </div>
-            <div>
-              <strong>04</strong> Understand visibility
-            </div>
-          </section>
-
-          <section className="public-feature-section">
-            <div>
-              <span className="hero-kicker">BUILT FOR THE WAY AI SEARCH WORKS</span>
-              <h2>
-                From one prompt to
-                <br />
-                <em>the complete picture.</em>
-              </h2>
-            </div>
-            <div className="public-feature-grid">
-              <article>
-                <span>01</span>
-                <Activity />
-                <h3>Track at scale</h3>
-                <p>Run an entire prompt set across the AI engines your team cares about.</p>
-              </article>
-              <article>
-                <span>02</span>
-                <Globe2 />
-                <h3>See the evidence</h3>
-                <p>Follow answers back to retrieved domains, cited sources and search queries.</p>
-              </article>
-              <article>
-                <span>03</span>
-                <BrainCircuit />
-                <h3>Understand the story</h3>
-                <p>Explore brand sentiment, competitor mentions and model-by-model differences.</p>
-              </article>
-              <article>
-                <span>04</span>
-                <TrendingUp />
-                <h3>Know what to do next</h3>
-                <p>Understand visibility gaps across your content and brand.</p>
-              </article>
-            </div>
-          </section>
-
-          <footer className="public-footer">
-            <span>
-              prompt<strong>pulse</strong>
-            </span>
-            <small>AI visibility, made observable.</small>
-          </footer>
-        </>
-      ) : (
-        <section className="auth-layout">
-          <div className="auth-aside">
-            <span className="hero-kicker">
-              <i /> PROMPTPULSE WORKSPACE
-            </span>
-            <h1>
-              {view === 'register' ? (
-                'Start measuring your AI visibility.'
-              ) : view === 'reset' ? (
-                'Get back to your workspace.'
-              ) : (
-                <>
-                  Welcome <em>back.</em>
-                </>
-              )}
-            </h1>
-            <p>
-              {view === 'register'
-                ? 'Create an account, set up your brand, choose your AI engines and start your first tracking cycle.'
-                : 'Your prompts, AI answers and visibility history are ready when you are.'}
-            </p>
-            <div className="auth-aside-mark">
-              <BrandMark />
-              <span>
-                prompt<strong>pulse</strong>
-              </span>
-            </div>
-          </div>
-
-          <div className="auth-card">
-            <button
-              type="button"
-              className="auth-back"
-              onClick={() => setView('landing')}
-            >
-              <ArrowRight size={14} /> Back to home
+          <h1>Log in</h1>
+          <form
+            className="form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              onSignIn(login);
+            }}
+          >
+            <Field label="Username">
+              <input className="input" required autoFocus autoComplete="username" value={login.username} onChange={(e) => setLogin({ ...login, username: e.target.value })} placeholder="Enter your username" />
+            </Field>
+            <Field label="Password">
+              <PasswordInput required autoComplete="current-password" value={login.password} onChange={(e) => setLogin({ ...login, password: e.target.value })} placeholder="Enter your password" />
+            </Field>
+            {error && <p className="error-text" role="alert">{error}</p>}
+            <Button type="submit" loading={loading} className="btn-block">
+              Log in
+            </Button>
+          </form>
+          <p className="auth-alt">
+            <button type="button" className="link" onClick={() => setView('reset')}>
+              Forgot password?
             </button>
+            <span>
+              New here?{' '}
+              <button type="button" className="link" onClick={() => setView('register')}>
+                Create an account
+              </button>
+            </span>
+          </p>
+        </>
+      )}
 
-            {view === 'login' && (
-              <>
-                <span className="auth-eyebrow">ACCOUNT ACCESS</span>
-                <h2>Login</h2>
-                <p>Continue to your PromptPulse workspace.</p>
-                <form onSubmit={onSignIn}>
-                  <label>
-                    Username
-                    <input
-                      required
-                      value={loginForm.username}
-                      onChange={(e) =>
-                        setLoginForm({ ...loginForm, username: e.target.value })
-                      }
-                      placeholder="Enter your username"
-                      autoFocus
-                    />
-                  </label>
-                  <label>
-                    Password
-                    <div className="password-field">
-                      <input
-                        required
-                        type={showPassword ? 'text' : 'password'}
-                        value={loginForm.password}
-                        onChange={(e) =>
-                          setLoginForm({ ...loginForm, password: e.target.value })
-                        }
-                        placeholder="Enter your password"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword((v) => !v)}
-                      >
-                        {showPassword ? 'Hide' : 'Show'}
-                      </button>
-                    </div>
-                  </label>
-                  <button
-                    type="submit"
-                    className="auth-submit"
-                    disabled={loading}
-                  >
-                    {loading ? 'Logging in…' : 'Login'} <ArrowRight size={16} />
-                  </button>
-                </form>
-                <button
-                  type="button"
-                  className="auth-text-link"
-                  onClick={() => setView('reset')}
-                >
-                  Forgot password?
-                </button>
-                <div className="auth-switch">
-                  New to PromptPulse?{' '}
-                  <button type="button" onClick={() => setView('register')}>
-                    Create an account
-                  </button>
-                </div>
-              </>
-            )}
+      {view === 'register' && (
+        <>
+          <h1>Create your account</h1>
+          <form
+            className="form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              onRegister(reg);
+            }}
+          >
+            <Field label="Username" hint="Letters, numbers, . _ -">
+              <input className="input" required autoFocus autoComplete="username" pattern="[A-Za-z0-9_.\-]{3,80}" value={reg.username} onChange={(e) => setReg({ ...reg, username: e.target.value })} placeholder="Choose a username" />
+            </Field>
+            <Field label="Email">
+              <input className="input" required type="email" autoComplete="email" value={reg.email} onChange={(e) => setReg({ ...reg, email: e.target.value })} placeholder="you@company.com" />
+            </Field>
+            <Field label="Password" hint="8+ characters">
+              <PasswordInput required minLength={8} autoComplete="new-password" value={reg.password} onChange={(e) => setReg({ ...reg, password: e.target.value })} placeholder="At least 8 characters" />
+            </Field>
+            {error && <p className="error-text" role="alert">{error}</p>}
+            <Button type="submit" loading={loading} className="btn-block">
+              Create account
+            </Button>
+          </form>
+          <p className="auth-alt">
+            <span>
+              Have an account?{' '}
+              <button type="button" className="link" onClick={() => setView('login')}>
+                Log in
+              </button>
+            </span>
+          </p>
+        </>
+      )}
 
-            {view === 'register' && (
-              <>
-                <span className="auth-eyebrow">GET STARTED</span>
-                <h2>Create your account</h2>
-                <p>Your workspace starts with a brand, a few prompts and the AI engines you choose.</p>
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    onRegister();
-                  }}
-                >
-                  <label>
-                    Username
-                    <input
-                      required
-                      value={registerForm.username}
-                      onChange={(e) =>
-                        setRegisterForm({ ...registerForm, username: e.target.value })
-                      }
-                      placeholder="Choose a username"
-                      pattern="[A-Za-z0-9_.-]{3,80}"
-                      minLength={3}
-                      maxLength={80}
-                      autoFocus
-                    />
-                  </label>
-                  <label>
-                    Work email
-                    <input
-                      required
-                      type="email"
-                      value={registerForm.email}
-                      onChange={(e) =>
-                        setRegisterForm({ ...registerForm, email: e.target.value })
-                      }
-                      placeholder="you@company.com"
-                    />
-                  </label>
-                  <label>
-                    Password
-                    <input
-                      required
-                      type="password"
-                      minLength={8}
-                      value={registerForm.password}
-                      onChange={(e) =>
-                        setRegisterForm({ ...registerForm, password: e.target.value })
-                      }
-                      placeholder="At least 8 characters"
-                    />
-                  </label>
-                  <button
-                    type="submit"
-                    className="auth-submit"
-                    disabled={loading}
-                  >
-                    {loading ? 'Creating account…' : 'Create account'} <ArrowRight size={16} />
-                  </button>
-                </form>
-                <div className="auth-switch">
-                  Already have an account?{' '}
-                  <button type="button" onClick={() => setView('login')}>
-                    Login
-                  </button>
-                </div>
-              </>
-            )}
-
-            {view === 'reset' && (
-              <>
-                <span className="auth-eyebrow">ACCOUNT RECOVERY</span>
-                <h2>Reset password</h2>
-                <p>
-                  Enter the email associated with your account. We will send you instructions to reset your password.
-                </p>
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    onReset();
-                  }}
-                >
-                  <label>
-                    Email address
-                    <input
-                      required
-                      type="email"
-                      value={resetEmail}
-                      onChange={(e) => setResetEmail(e.target.value)}
-                      placeholder="you@company.com"
-                      autoFocus
-                    />
-                  </label>
-                  <button type="submit" className="auth-submit" disabled={loading}>
-                    {loading ? 'Sending request…' : 'Request reset link'} <ArrowRight size={16} />
-                  </button>
-                </form>
-                <div className="auth-switch">
-                  <button type="button" onClick={() => setView('login')}>
-                    Return to Login
-                  </button>
-                </div>
-              </>
-            )}
-
-            {message && <div className="auth-message">{message}</div>}
-            {error && <div className="auth-error">{error}</div>}
+      {view === 'reset' && (
+        <>
+          <h1>Reset password</h1>
+          <p className="muted">
+            Email password reset isn’t available yet. If you’re locked out, ask your PromptPulse administrator to reset your account. If you just want to look around, the
+            demo needs no account.
+          </p>
+          <div className="stack-sm">
+            <Button variant="secondary" className="btn-block" onClick={onDemo} loading={loading}>
+              Open the demo
+            </Button>
+            <button type="button" className="link" onClick={() => setView('login')}>
+              Back to log in
+            </button>
           </div>
-        </section>
+        </>
       )}
     </div>
   );
 }
 
-export default PublicLandingPage;
+export function PublicLandingPage({ view, setView, onSignIn, onRegister, onDemo, loading, error }) {
+  return (
+    <div className="public">
+      <header className="public-nav">
+        <button type="button" className="brand" onClick={() => setView('landing')}>
+          <BrandMark />
+          <Wordmark />
+        </button>
+        <nav className="public-actions">
+          <ThemeToggle />
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setView('login')}>
+            Log in
+          </button>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => setView('register')}>
+            Create account
+          </button>
+        </nav>
+      </header>
+
+      {view === 'landing' ? (
+        <main>
+          <section className="hero">
+            <div className="hero-copy">
+              <h1>See what AI says about your brand.</h1>
+              <p className="lede">
+                PromptPulse asks ChatGPT, Gemini, Llama and DeepSeek the questions your customers ask, then shows you whether you were mentioned, how you were described,
+                and which sources the answer leaned on.
+              </p>
+              <div className="hero-actions">
+                <Button onClick={() => setView('register')}>
+                  Start tracking <ArrowRight size={15} aria-hidden />
+                </Button>
+                <Button variant="secondary" onClick={onDemo} loading={loading}>
+                  Explore the demo
+                </Button>
+              </div>
+              {error && <p className="error-text" role="alert">{error}</p>}
+            </div>
+            <AnswerPreview />
+          </section>
+
+          <section className="how">
+            <div>
+              <h2>Prompts in</h2>
+              <p>Write the questions buyers ask, or have PromptPulse suggest them from your category and competitors.</p>
+            </div>
+            <div>
+              <h2>Answers out</h2>
+              <p>Each engine answers with live web search. Every answer is stored with the pages it read and cited.</p>
+            </div>
+            <div>
+              <h2>What changed</h2>
+              <p>Track your mention rate, sentiment and which competitors show up instead of you, run after run.</p>
+            </div>
+          </section>
+        </main>
+      ) : (
+        <main className="auth">
+          <AuthForm view={view} setView={setView} onSignIn={onSignIn} onRegister={onRegister} onDemo={onDemo} loading={loading} error={error} />
+        </main>
+      )}
+
+      <footer className="public-foot">
+        <Wordmark />
+        <small className="muted">Start with free runs; bring your own API keys to track without limits.</small>
+      </footer>
+    </div>
+  );
+}

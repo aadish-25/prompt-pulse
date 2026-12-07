@@ -1,168 +1,100 @@
-import { useState } from 'react';
-import { AlertCircle, Search, Sparkles } from 'lucide-react';
-import { SectionHeading } from '../components/common/SectionHeading';
-import { EmptyState } from '../components/common/EmptyState';
-import { pct } from '../utils/formatters';
+import { useMemo, useState } from 'react';
+import { ListTree, Sparkles } from 'lucide-react';
+import { Badge, Button, Card, EmptyState, Field, PageHeader, SearchField } from '../components/common/ui';
+import { includesText, pct } from '../utils/formatters';
 
-export function IntentPage({
-  prompts = [],
-  onClassify,
-  classifications = {},
-  loading,
-}) {
+export function IntentPage({ prompts = [], classifications = {}, onClassify, loading }) {
   const [search, setSearch] = useState('');
-  const [selected, setSelected] = useState('all');
+  const [category, setCategory] = useState('all');
+  const label = (p) => p.intent_display || p.intent || 'Unclassified';
 
-  const rows = prompts.map((p) => ({
-    ...p,
-    detail: classifications[p.id] || null,
-  }));
+  const breakdown = useMemo(() => {
+    const counts = new Map();
+    prompts.forEach((p) => counts.set(label(p), (counts.get(label(p)) || 0) + 1));
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  }, [prompts]);
 
-  const categories = [
-    'all',
-    ...new Set(
-      rows.map((p) => p.intent_display || p.intent || 'Unclassified')
-    ),
-  ];
+  const rows = prompts.filter((p) => (category === 'all' || label(p) === category) && includesText(p.text, search));
 
-  const filtered = rows.filter(
-    (p) =>
-      (selected === 'all' ||
-        (p.intent_display || p.intent || 'Unclassified') === selected) &&
-      p.text.toLowerCase().includes(search.toLowerCase())
-  );
-
-  const ready = rows.filter((p) => p.detail).length;
+  if (!prompts.length) {
+    return (
+      <>
+        <PageHeader title="Prompt intent" />
+        <EmptyState icon={ListTree} title="No prompts to classify" description="Add prompts first, then see what kind of question each one is." />
+      </>
+    );
+  }
 
   return (
     <>
-      <SectionHeading
-        eyebrow="QUERY UNDERSTANDING"
+      <PageHeader
         title="Prompt intent"
-        description="Inspect the intent behind every tracked question, including confidence, language signals and classification rationale."
-        action={
-          <button
-            type="button"
-            className="wp-primary"
-            onClick={() => onClassify()}
-            disabled={loading || !prompts.length}
-          >
-            <Sparkles size={15} />
-            {loading ? 'Classifying…' : 'Classify all prompts'}
-          </button>
+        description="What kind of question each prompt is. A balanced mix gives a fairer read on visibility."
+        actions={
+          <Button variant="secondary" icon={Sparkles} onClick={onClassify} loading={loading}>
+            Explain classifications
+          </Button>
         }
       />
 
-      <div className="wp-kpis">
-        <div>
-          <span>Tracked prompts</span>
-          <strong>{prompts.length}</strong>
-        </div>
-        <div>
-          <span>Classified details</span>
-          <strong>{ready}</strong>
-        </div>
-        <div>
-          <span>Intent categories</span>
-          <strong>{Math.max(0, categories.length - 1)}</strong>
-        </div>
-        <div>
-          <span>Awaiting detail</span>
-          <strong>{prompts.length - ready}</strong>
-        </div>
-      </div>
+      <Card title="Mix" description={`${prompts.length} prompts`}>
+        <ul className="mix">
+          {breakdown.map(([name, count]) => (
+            <li key={name}>
+              <button type="button" className="mix-item" aria-pressed={category === name} onClick={() => setCategory(category === name ? 'all' : name)}>
+                <span>{name}</span>
+                <span className="bar bar-thin">
+                  <span className="bar-retrieved" style={{ width: `${(count / prompts.length) * 100}%` }} />
+                </span>
+                <span className="num">{count}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Card>
 
-      <section className="wp-panel">
-        <header>
-          <div>
-            <h2>Intent classification</h2>
-            <p>
-              Detailed confidence and signal analysis for each tracked prompt.
-            </p>
-          </div>
-        </header>
-
-        <div className="wp-toolbar">
-          <label className="wp-search">
-            <Search size={15} />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Find a customer question"
-            />
-          </label>
-          <select
-            value={selected}
-            onChange={(e) => setSelected(e.target.value)}
-          >
-            <option value="all">All intent types</option>
-            {categories.slice(1).map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-          <span>{filtered.length} prompts</span>
+      <Card flush>
+        <div className="toolbar">
+          <Field label="Intent" className="field-inline">
+            <select className="input input-sm" value={category} onChange={(e) => setCategory(e.target.value)}>
+              <option value="all">All</option>
+              {breakdown.map(([name]) => (
+                <option key={name}>{name}</option>
+              ))}
+            </select>
+          </Field>
+          <SearchField value={search} onChange={setSearch} placeholder="Search prompts" className="toolbar-search" />
         </div>
-
-        {filtered.length ? (
-          <div className="wp-intents">
-            {filtered.map((p) => (
-              <article key={p.id}>
-                <div className="wp-intent-title">
-                  <strong>{p.text}</strong>
-                  <span className="wp-badge wp-blue">
-                    {p.intent_display || p.intent || 'Unclassified'}
-                  </span>
+        <ul className="intent-list">
+          {rows.map((p) => {
+            const d = classifications[p.id];
+            return (
+              <li key={p.id}>
+                <div className="intent-head">
+                  <p>{p.text}</p>
+                  <Badge>{label(p)}</Badge>
                 </div>
-                {p.detail ? (
-                  <>
-                    <div className="wp-confidence">
-                      <div>
-                        <span>Classification confidence</span>
-                        <strong>
-                          {pct((p.detail.confidence || 0) * 100)}
-                        </strong>
-                      </div>
-                      <div className="wp-meter">
-                        <i
-                          style={{
-                            width: `${Math.max(
-                              0,
-                              Math.min(100, (p.detail.confidence || 0) * 100)
-                            )}%`,
-                          }}
-                        />
-                      </div>
-                    </div>
-                    <p className="wp-explain">
-                      {p.detail.description || 'No classifier description returned.'}
-                    </p>
-                    <div className="wp-tags">
-                      {(p.detail.signals_detected || []).map((s) => (
-                        <span className="wp-badge" key={s}>
-                          {s}
-                        </span>
-                      ))}
-                    </div>
-                  </>
-                ) : (
-                  <div className="wp-pending">
-                    <AlertCircle size={14} /> Detailed classification has not been requested for this prompt.
+                {d && (
+                  <div className="intent-detail">
+                    <span className="muted small">
+                      Confidence <strong className="num">{pct((d.confidence || 0) * 100)}</strong>
+                    </span>
+                    {d.description && <p className="small">{d.description}</p>}
+                    {d.signals_detected?.length > 0 && (
+                      <ul className="chips chips-sm">
+                        {d.signals_detected.map((s) => (
+                          <li key={s}>{s}</li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
                 )}
-              </article>
-            ))}
-          </div>
-        ) : (
-          <EmptyState
-            title="No prompts match"
-            description="Try another search or category."
-          />
-        )}
-      </section>
+              </li>
+            );
+          })}
+          {!rows.length && <li className="muted rail-empty">No prompts match.</li>}
+        </ul>
+      </Card>
     </>
   );
 }
-
-export default IntentPage;

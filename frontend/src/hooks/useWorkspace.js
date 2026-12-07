@@ -1,48 +1,60 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  api,
-  apiCreateProject,
-  apiUpdateProject,
-  apiDeleteProject,
   apiBulkCreatePrompts,
-  apiUpdatePrompt,
-  apiUpdatePromptContent,
-  apiDeletePrompt,
-  apiRunPromptOnce,
-  apiGenerateVariants,
-  apiStartBatchRun,
-  apiStartMultiModelRun,
-  apiDeleteExecution,
+  apiClassifyIntent,
   apiClearProjectResults,
   apiCompareModels,
-  apiClassifyIntent,
-  apiGetNotifications,
-  apiMarkNotificationRead,
-  apiMarkAllNotificationsRead,
+  apiCreateProject,
+  apiDeleteExecution,
   apiDeleteNotification,
-  apiSaveNotificationPreferences,
+  apiDeletePrompt,
+  apiDeleteProject,
+  apiGenerateVariants,
   apiGetCacheStats,
+  apiGetCycle,
   apiGetHealth,
+  apiGetNotifications,
+  apiMarkAllNotificationsRead,
+  apiMarkNotificationRead,
+  apiRunPromptOnce,
+  apiStartMultiModelRun,
+  apiUpdateProject,
+  apiUpdateProjectSettings,
+  apiUpdatePrompt,
+  apiUpdatePromptContent,
 } from '../services/api';
-import { useProject } from '../context/ProjectContext';
+import { settingsPayload, useProject } from '../context/ProjectContext';
+import { useAuth } from '../context/AuthContext';
+import { splitList } from '../utils/formatters';
+
+const POLL_MS = 3500;
+const TERMINAL = ['done', 'completed', 'failed', 'cancelled'];
+const LOCAL_PREFIX = 'local_';
+
+function starterPrompts(brand, industry, competitor) {
+  const year = new Date().getFullYear();
+  return [
+    industry ? `What are the best ${industry} brands in ${year}?` : `What are the best alternatives to ${brand}?`,
+    `How does ${brand} compare to its competitors?`,
+    competitor ? `Is ${brand} better than ${competitor}?` : `Is ${brand} worth it?`,
+  ];
+}
 
 export function useWorkspace() {
+  const { isAuthenticated, profile } = useAuth();
+  const hasAccount = Boolean(profile?.id);
   const {
     projectId,
     project,
     setProject,
-    loadProjects,
+    refreshProjects,
     loadProjectData,
     prompts,
     setPrompts,
-    results,
-    activeBatch,
-    setActiveBatch,
-    selectedModel,
-    selectedModels,
-    setSelectedModels,
+    activeCycle,
+    setActiveCycle,
     projectConfig,
-    setProjectConfig,
+    saveProjectConfig,
   } = useProject();
 
   const [modal, setModal] = useState('');
@@ -51,9 +63,9 @@ export function useWorkspace() {
   const [activeAnalysisRunId, setActiveAnalysisRunId] = useState(null);
   const [toast, setToast] = useState('');
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   const [confirmDialog, setConfirmDialog] = useState(null);
   const [notifications, setNotifications] = useState([]);
+  const [runningPromptIds, setRunningPromptIds] = useState([]);
   const [variantData, setVariantData] = useState(null);
   const [variantLoading, setVariantLoading] = useState(false);
   const [compareReport, setCompareReport] = useState(null);
@@ -61,447 +73,365 @@ export function useWorkspace() {
   const [intentDetails, setIntentDetails] = useState({});
   const [intentLoading, setIntentLoading] = useState(false);
   const [cacheStats, setCacheStats] = useState(null);
-  const [cacheLoading, setCacheLoading] = useState(false);
   const [apiHealth, setApiHealth] = useState(null);
-  const [queuedModels, setQueuedModels] = useState([]);
-  const [completedProviderRuns, setCompletedProviderRuns] = useState(0);
+  const [diagnosticsLoading, setDiagnosticsLoading] = useState(false);
 
+  const toastTimer = useRef(0);
   const notify = useCallback((message) => {
+    window.clearTimeout(toastTimer.current);
     setToast(message);
-    window.setTimeout(() => setToast(''), 3200);
+    toastTimer.current = window.setTimeout(() => setToast(''), 3200);
+  }, []);
+  useEffect(() => () => window.clearTimeout(toastTimer.current), []);
+
+  /** Runs an action and surfaces its error instead of leaving an unhandled rejection. */
+  const attempt = useCallback(async (fn) => {
+    try {
+      setError('');
+      return await fn();
+    } catch (e) {
+      if (!e?.isAuthExpired) setError(e?.message || 'Something went wrong.');
+      return undefined;
+    }
   }, []);
 
-  const requestConfirm = useCallback((config) => {
-    setConfirmDialog(config);
+  /** attempt() plus a success toast. Resolves true on success so forms can reset. */
+  const runAction = useCallback(
+    async (fn, message) => {
+      let ok = false;
+      await attempt(async () => {
+        await fn();
+        ok = true;
+        if (message) notify(message);
+      });
+      return ok;
+    },
+    [attempt, notify]
+  );
+
+  const requestConfirm = useCallback(
+    (config) =>
+      setConfirmDialog({
+        ...config,
+        onConfirm: () => attempt(config.onConfirm),
+      }),
+    [attempt]
+  );
+
+  // Project-scoped transient state must not leak across projects.
+  useEffect(() => {
+    setVariantData(null);
+    setCompareReport(null);
+    setIntentDetails({});
+    setActiveAnalysisRunId(null);
+    setRunningPromptIds([]);
+  }, [projectId]);
+
+  // ── Notifications ───────────────────────────────────────────────────────────
+
+  const loadNotifications = useCallback(() => {
+    apiGetNotifications()
+      .then((list) => {
+        if (!Array.isArray(list)) return;
+        setNotifications((old) => [...old.filter((n) => String(n.id).startsWith(LOCAL_PREFIX)), ...list]);
+      })
+      .catch(() => {});
   }, []);
 
-  const addNotification = useCallback((title, message, type = 'info') => {
+  useEffect(() => {
+    if (isAuthenticated) loadNotifications();
+    else setNotifications([]);
+  }, [isAuthenticated, loadNotifications]);
+
+  const addLocalNotification = useCallback((title, message, tone = 'info') => {
     setNotifications((old) =>
       [
-        {
-          id: `n_${Date.now()}`,
-          title,
-          message,
-          type,
-          read: false,
-          created_at: new Date().toISOString(),
-        },
+        { id: `${LOCAL_PREFIX}${Date.now()}`, title, message, tone, read: false, created_at: new Date().toISOString() },
         ...old,
       ].slice(0, 50)
     );
   }, []);
 
-  // Notifications loader
-  useEffect(() => {
-    apiGetNotifications()
-      .then((data) => Array.isArray(data) && setNotifications(data))
-      .catch(() => {});
-  }, [projectId]);
+  const isLocal = (id) => String(id).startsWith(LOCAL_PREFIX);
 
-  // Batch / Multi-model cycle polling
+  const markNotificationRead = useCallback(async (id) => {
+    if (!isLocal(id)) await apiMarkNotificationRead(id).catch(() => {});
+    setNotifications((old) => old.map((n) => (n.id === id ? { ...n, read: true } : n)));
+  }, []);
+
+  const markAllNotificationsRead = useCallback(async () => {
+    await apiMarkAllNotificationsRead().catch(() => {});
+    setNotifications((old) => old.map((n) => ({ ...n, read: true })));
+  }, []);
+
+  const dismissNotification = useCallback(async (id) => {
+    if (!isLocal(id)) await apiDeleteNotification(id).catch(() => {});
+    setNotifications((old) => old.filter((n) => n.id !== id));
+  }, []);
+
+  // ── Tracking cycle polling ──────────────────────────────────────────────────
+
+  const lastProgress = useRef(-1);
   useEffect(() => {
-    if (!activeBatch || !projectId) return undefined;
+    if (!activeCycle?.id || !projectId) return undefined;
     let cancelled = false;
+    lastProgress.current = -1;
 
     const poll = async () => {
+      let cycle;
       try {
-        const batch = await api(
-          activeBatch.is_multi ? `/cycles/${activeBatch.id}` : `/batches/${activeBatch.id}`
-        );
-        if (cancelled) return;
-        setActiveBatch((old) => ({ ...(old || {}), ...batch }));
-
-        const terminal = ['done', 'failed', 'completed', 'cancelled'].includes(batch.status);
-        if (terminal) {
-          await loadProjectData(projectId, true);
-          const succeeded = ['done', 'completed'].includes(batch.status);
-          if (!activeBatch.is_multi) {
-            setCompletedProviderRuns((old) => old + (batch.completed_runs || 0));
-          }
-          const cycleFinished = activeBatch.is_multi || queuedModels.length === 0;
-          addNotification(
-            cycleFinished
-              ? succeeded
-                ? 'Tracking cycle completed'
-                : 'Tracking cycle failed'
-              : succeeded
-              ? 'Provider batch completed'
-              : 'Provider batch failed',
-            `${activeBatch.is_multi ? `Cycle ${activeBatch.id}` : `Batch #${batch.id}`} · ${
-              batch.completed_runs || 0
-            } completed, ${batch.failed_runs || 0} failed executions.`,
-            succeeded ? 'success' : 'warning'
-          );
-
-          if (!activeBatch.is_multi && queuedModels.length) {
-            const [nextModel, ...remaining] = queuedModels;
-            try {
-              const nextBatch = await apiStartBatchRun(projectId, 1, nextModel);
-              setQueuedModels(remaining);
-              setActiveBatch({
-                ...nextBatch,
-                current_model: nextModel,
-                model_queue: remaining,
-                total_runs: activeBatch.total_runs,
-                completed_runs: 0,
-                is_multi: false,
-              });
-              notify(`Next provider started: ${nextModel}`);
-            } catch (queueError) {
-              setQueuedModels([]);
-              setActiveBatch(null);
-              setError(`Could not continue provider queue: ${queueError.message}`);
-            }
-          } else {
-            setActiveBatch(null);
-            notify('All selected provider runs have finished.');
-          }
-        } else {
-          await loadProjectData(projectId, true);
-        }
+        cycle = await apiGetCycle(activeCycle.id);
       } catch (e) {
-        if (!cancelled && !e.isAuthExpired) setError(e.message);
+        if (!cancelled && !e.isAuthExpired) setError(`Lost track of cycle #${activeCycle.id}: ${e.message}`);
+        return;
       }
+      if (cancelled) return;
+      setActiveCycle((old) => (old ? { ...old, ...cycle } : old));
+
+      const progress = (cycle.completed_runs || 0) + (cycle.failed_runs || 0);
+      const finished = TERMINAL.includes(cycle.status);
+      if (progress !== lastProgress.current || finished) {
+        lastProgress.current = progress;
+        await loadProjectData(projectId, { quiet: true });
+      }
+      if (!finished || cancelled) return;
+
+      const ok = cycle.status !== 'failed';
+      const summary = `${cycle.completed_runs || 0} completed, ${cycle.failed_runs || 0} failed.`;
+      notify(ok ? `Tracking cycle finished: ${summary}` : `Tracking cycle failed: ${summary}`);
+      // Registered accounts get a server-side notification for the cycle; the shared
+      // demo session doesn't, so it gets a local one instead.
+      if (hasAccount) loadNotifications();
+      else addLocalNotification(ok ? 'Tracking cycle finished' : 'Tracking cycle failed', `Cycle #${cycle.id}: ${summary}`, ok ? 'success' : 'warning');
+      setActiveCycle(null);
     };
 
-    const timer = window.setInterval(poll, 3500);
+    const timer = window.setInterval(poll, POLL_MS);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [
-    activeBatch?.id,
-    activeBatch?.current_model,
-    queuedModels,
-    projectId,
-    loadProjectData,
-    notify,
-    addNotification,
-    setActiveBatch,
-  ]);
+  }, [activeCycle?.id, projectId, hasAccount, loadProjectData, loadNotifications, notify, addLocalNotification, setActiveCycle]);
 
-  // Project Creation
-  const handleCreateProject = async ({ form, config }) => {
-    if (!form.brand_name.trim()) return;
-    const list = (s) => (s ? s.split(',').map((x) => x.trim()).filter(Boolean) : []);
-    try {
+  // ── Projects ────────────────────────────────────────────────────────────────
+
+  const handleCreateProject = ({ form, config }) =>
+    attempt(async () => {
+      const brand = form.brand_name.trim();
+      const competitors = splitList(form.competitors);
       const created = await apiCreateProject({
-        brand_name: form.brand_name.trim(),
-        domain: list(form.domain),
-        aliases: list(form.aliases),
-        competitors: list(form.competitors),
+        brand_name: brand,
+        domain: splitList(form.domain),
+        aliases: splitList(form.aliases),
+        competitors,
       });
-
-      const finalConfig = {
-        ...projectConfig,
-        models: config.models,
-        frequency: config.frequency,
-        scheduleTime: config.scheduleTime,
-        brandContext: {
-          description: form.description,
-          industry: form.industry,
-          market: form.market,
-          audience: form.audience,
-          topics: list(form.topics),
-        },
-      };
-
-      try {
-        await api(`/projects/${created.id}/settings`, {
-          method: 'PUT',
-          body: JSON.stringify({
-            models: finalConfig.models,
-            brand_context: finalConfig.brandContext,
-            schedule: {
-              frequency: finalConfig.frequency,
-              enabled: finalConfig.frequency !== 'manual',
-              timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
-              time: finalConfig.scheduleTime || '09:00',
+      const followUps = await Promise.allSettled([
+        apiUpdateProjectSettings(
+          created.id,
+          settingsPayload({
+            models: config.models,
+            frequency: config.frequency,
+            scheduleTime: config.scheduleTime,
+            brandContext: {
+              description: form.description,
+              industry: form.industry,
+              market: form.market,
+              audience: form.audience,
+              topics: splitList(form.topics),
             },
-          }),
-        });
-      } catch (_) {}
-
-      // Starter prompts
-      const firstComp = list(form.competitors)[0];
-      const starterTexts = [
-        `What are the best ${form.industry || 'recommended'} solutions in 2026?`,
-        `How does ${form.brand_name.trim()} compare to alternatives?`,
-        firstComp
-          ? `Is ${form.brand_name.trim()} better than ${firstComp}?`
-          : `Top features and reviews of ${form.brand_name.trim()}`,
-      ];
-      try {
-        await apiBulkCreatePrompts(created.id, starterTexts);
-      } catch (_) {}
-
-      await loadProjects();
-      await loadProjectData(created.id, true);
+          })
+        ),
+        apiBulkCreatePrompts(created.id, starterPrompts(brand, form.industry.trim(), competitors[0])),
+      ]);
+      await refreshProjects(created.id);
       setModal('');
-      notify('Project created and onboarding preferences saved.');
-    } catch (e) {
-      setError(e.message);
-    }
-  };
-
-  // Tracking cycle
-  const handleStartBatch = async ({ rounds, model }) => {
-    if (!projectId || !prompts.length) return;
-    const activePrompts = prompts.filter((p) => p.active);
-    if (!activePrompts.length) return;
-    const modelsToRun = selectedModels.length ? selectedModels : [model || selectedModel];
-
-    try {
-      try {
-        const cycle = await apiStartMultiModelRun(projectId, {
-          rounds: Number(rounds),
-          models: modelsToRun,
-          prompt_scope: 'active',
-        });
-        const cycleId = cycle.cycle_id || cycle.id;
-        setQueuedModels([]);
-        setActiveBatch({
-          id: cycleId,
-          status: cycle.status || 'queued',
-          total_runs:
-            cycle.total_runs || activePrompts.length * Number(rounds) * modelsToRun.length,
-          completed_runs: cycle.completed_runs || 0,
-          failed_runs: cycle.failed_runs || 0,
-          is_multi: true,
-        });
-        setModal('');
-        notify(`Multi-engine tracking cycle started across ${modelsToRun.length} AI engines.`);
-        await loadProjectData(projectId, true);
-        return;
-      } catch (multiError) {
-        if (![404, 405].includes(multiError.status)) throw multiError;
-      }
-
-      // Sequential fallback
-      const [first, ...rest] = modelsToRun;
-      const batch = await apiStartBatchRun(projectId, rounds, first);
-      setQueuedModels(rest);
-      setActiveBatch({
-        ...batch,
-        current_model: first,
-        model_queue: rest,
-        total_runs: activePrompts.length * Number(rounds) * modelsToRun.length,
-        is_multi: false,
-      });
-      setModal('');
-      notify(`Tracking started across ${modelsToRun.length} selected AI engines.`);
-      await loadProjectData(projectId, true);
-    } catch (e) {
-      setError(e.message);
-    }
-  };
-
-  const handleRunSingle = async (prompt) => {
-    try {
-      notify(`Running prompt #${prompt.id}…`);
-      const result = await apiRunPromptOnce(prompt.id, selectedModel);
-      setSelectedRun(result);
-      setModal('run-detail');
-      await loadProjectData(projectId, true);
-    } catch (e) {
-      setError(e.message);
-    }
-  };
-
-  const handleAddBulkPrompts = async (texts) => {
-    try {
-      await apiBulkCreatePrompts(projectId, texts);
-      setModal('');
-      await loadProjectData(projectId, true);
-      notify(`${texts.length} prompts added.`);
-    } catch (e) {
-      setError(e.message);
-    }
-  };
-
-  const handleTogglePrompt = async (prompt) => {
-    const nextActive = !prompt.active;
-    setPrompts((old) =>
-      old.map((p) => (p.id === prompt.id ? { ...p, active: nextActive } : p))
-    );
-    try {
-      await apiUpdatePrompt(prompt.id, { active: nextActive });
-      await loadProjectData(projectId, true);
-    } catch (e) {
-      setPrompts((old) =>
-        old.map((p) => (p.id === prompt.id ? { ...p, active: prompt.active } : p))
-      );
-      setError(e.message);
-    }
-  };
-
-  const handleDeletePrompt = (prompt) => {
-    requestConfirm({
-      title: 'Delete prompt?',
-      description:
-        'This also removes the execution history associated with this prompt. This action cannot be undone.',
-      confirmLabel: 'Delete prompt',
-      danger: true,
-      onConfirm: async () => {
-        await apiDeletePrompt(prompt.id);
-        setPrompts((old) => old.filter((p) => p.id !== prompt.id));
-        notify('Prompt deleted.');
-      },
+      const partial = followUps.some((r) => r.status === 'rejected');
+      notify(partial ? `${brand} created. Some setup steps failed; check Settings.` : `${brand} is ready, with 3 starter prompts.`);
     });
-  };
 
-  const handleDeleteExecution = (id) => {
-    requestConfirm({
-      title: 'Delete execution?',
-      description: `Execution #${id} and its stored analysis will be permanently deleted.`,
-      confirmLabel: 'Delete execution',
-      danger: true,
-      onConfirm: async () => {
-        await apiDeleteExecution(id);
-        await loadProjectData(projectId, true);
-        notify('Execution deleted.');
-      },
-    });
-  };
-
-  const handleClearResults = () => {
-    requestConfirm({
-      title: 'Clear tracking history?',
-      description:
-        'All executions and their associated source and analysis records for this project will be deleted. This cannot be undone.',
-      confirmLabel: 'Clear history',
-      danger: true,
-      onConfirm: async () => {
-        await apiClearProjectResults(projectId);
-        await loadProjectData(projectId, true);
-        notify('Tracking history cleared.');
-      },
-    });
-  };
-
-  const handleGenerateVariants = async ({ count, topic }) => {
-    setVariantLoading(true);
-    setError('');
-    try {
-      const data = await apiGenerateVariants(projectId, count, topic, selectedModel);
-      setVariantData(data);
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setVariantLoading(false);
-    }
-  };
-
-  const handleSaveVariants = async (chosen) => {
-    try {
-      if (chosen.length) {
-        await apiBulkCreatePrompts(
-          projectId,
-          chosen.map((v) => v.text)
-        );
-      }
-      setModal('');
-      setVariantData(null);
-      await loadProjectData(projectId, true);
-      notify(`${chosen.length} generated prompts added.`);
-    } catch (e) {
-      setError(e.message);
-    }
-  };
-
-  const handleCompareModels = async (promptText) => {
-    setCompareLoading(true);
-    setError('');
-    try {
-      const data = await apiCompareModels(projectId, promptText);
-      setCompareReport(data);
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setCompareLoading(false);
-    }
-  };
-
-  const handleClassifyPrompts = async () => {
-    setIntentLoading(true);
-    const entries = await Promise.allSettled(
-      prompts.map((p) => apiClassifyIntent(p.text))
-    );
-    const next = { ...intentDetails };
-    entries.forEach((result, i) => {
-      if (result.status === 'fulfilled') next[prompts[i].id] = result.value;
-    });
-    setIntentDetails(next);
-    setIntentLoading(false);
-    notify(
-      `Intent details loaded for ${
-        entries.filter((x) => x.status === 'fulfilled').length
-      } prompts.`
-    );
-  };
-
-  const handleSavePromptText = async (text) => {
-    if (!editingPrompt) return;
-    try {
-      const updated = await apiUpdatePromptContent(editingPrompt.id, text);
-      setPrompts((old) =>
-        old.map((p) => (p.id === editingPrompt.id ? { ...p, ...updated } : p))
-      );
-      setEditingPrompt(null);
-      notify('Prompt text saved.');
-    } catch (e) {
-      setError(e.message);
-    }
-  };
-
-  const handleSaveProjectDetails = async (patch) => {
-    const list = (val) =>
-      typeof val === 'string'
-        ? val.split(',').map((x) => x.trim()).filter(Boolean)
-        : val || [];
-    try {
+  const handleSaveProjectDetails = (patch) =>
+    attempt(async () => {
       const updated = await apiUpdateProject(projectId, {
         brand_name: patch.brand_name.trim(),
-        domain: list(patch.domain),
-        aliases: list(patch.aliases),
-        competitors: list(patch.competitors),
+        domain: splitList(patch.domain),
+        aliases: splitList(patch.aliases),
+        competitors: splitList(patch.competitors),
       });
       setProject(updated);
+      await refreshProjects(projectId);
       setModal('');
       notify('Brand identity saved.');
-    } catch (e) {
-      setError(e.message);
-    }
-  };
+    });
+
+  const handleSaveConfig = (config) => runAction(() => saveProjectConfig(config), 'Settings saved.');
 
   const handleDeleteProject = () => {
     if (!project) return;
     requestConfirm({
       title: `Delete ${project.brand_name}?`,
-      description:
-        'This permanently removes the project, its prompts, tracking batches, executions and analysis.',
+      description: 'This permanently removes the project with its prompts, runs and analysis.',
       confirmLabel: 'Delete project',
       danger: true,
       onConfirm: async () => {
         await apiDeleteProject(project.id);
-        const all = await loadProjects();
-        if (all.length) {
-          await loadProjectData(all[0].id, true);
-        }
-        notify('Project deleted.');
+        await refreshProjects();
+        notify(`${project.brand_name} deleted.`);
       },
     });
   };
 
+  // ── Runs ────────────────────────────────────────────────────────────────────
+
+  const handleStartCycle = ({ rounds, models }) =>
+    attempt(async () => {
+      const cycle = await apiStartMultiModelRun(projectId, { rounds, models });
+      setActiveCycle({
+        id: cycle.cycle_id || cycle.id,
+        status: cycle.status || 'queued',
+        total_runs: cycle.total_runs || 0,
+        completed_runs: cycle.completed_runs || 0,
+        failed_runs: cycle.failed_runs || 0,
+      });
+      setModal('');
+      notify(`Tracking started: ${cycle.total_runs} runs across ${models.length} engine${models.length === 1 ? '' : 's'}.`);
+    });
+
+  const handleRunSingle = (prompt) =>
+    attempt(async () => {
+      setRunningPromptIds((ids) => [...ids, prompt.id]);
+      try {
+        const result = await apiRunPromptOnce(prompt.id, projectConfig.models?.[0]);
+        await loadProjectData(projectId, { quiet: true });
+        setSelectedRun(result);
+        setModal('run-detail');
+      } finally {
+        setRunningPromptIds((ids) => ids.filter((id) => id !== prompt.id));
+      }
+    });
+
+  const handleDeleteExecution = (id) =>
+    requestConfirm({
+      title: 'Delete this run?',
+      description: `Run #${id} and its stored analysis will be permanently deleted.`,
+      confirmLabel: 'Delete run',
+      danger: true,
+      onConfirm: async () => {
+        await apiDeleteExecution(id);
+        await loadProjectData(projectId, { quiet: true });
+        notify('Run deleted.');
+      },
+    });
+
+  const handleClearResults = () =>
+    requestConfirm({
+      title: 'Clear all run history?',
+      description: 'Every run for this project, with its sources and analysis, will be deleted. This cannot be undone.',
+      confirmLabel: 'Clear history',
+      danger: true,
+      onConfirm: async () => {
+        await apiClearProjectResults(projectId);
+        await loadProjectData(projectId, { quiet: true });
+        notify('Run history cleared.');
+      },
+    });
+
+  // ── Prompts ─────────────────────────────────────────────────────────────────
+
+  const handleAddBulkPrompts = (texts) =>
+    attempt(async () => {
+      await apiBulkCreatePrompts(projectId, texts);
+      setModal('');
+      await loadProjectData(projectId, { quiet: true });
+      notify(`${texts.length} prompt${texts.length === 1 ? '' : 's'} added.`);
+    });
+
+  const handleTogglePrompt = async (prompt) => {
+    const next = !prompt.active;
+    setPrompts((old) => old.map((p) => (p.id === prompt.id ? { ...p, active: next } : p)));
+    try {
+      await apiUpdatePrompt(prompt.id, { active: next });
+    } catch (e) {
+      setPrompts((old) => old.map((p) => (p.id === prompt.id ? { ...p, active: prompt.active } : p)));
+      setError(e.message);
+    }
+  };
+
+  const handleDeletePrompt = (prompt) =>
+    requestConfirm({
+      title: 'Delete this prompt?',
+      description: 'Its run history is deleted with it. This cannot be undone.',
+      confirmLabel: 'Delete prompt',
+      danger: true,
+      onConfirm: async () => {
+        await apiDeletePrompt(prompt.id);
+        await loadProjectData(projectId, { quiet: true });
+        notify('Prompt deleted.');
+      },
+    });
+
+  const handleSavePromptText = (text) =>
+    attempt(async () => {
+      if (!editingPrompt) return;
+      const updated = await apiUpdatePromptContent(editingPrompt.id, text);
+      setPrompts((old) => old.map((p) => (p.id === editingPrompt.id ? { ...p, ...updated } : p)));
+      setEditingPrompt(null);
+      notify('Prompt saved.');
+    });
+
+  const handleGenerateVariants = ({ count, topic }) =>
+    attempt(async () => {
+      setVariantLoading(true);
+      try {
+        setVariantData(await apiGenerateVariants(projectId, count, topic, projectConfig.models?.[0]));
+      } finally {
+        setVariantLoading(false);
+      }
+    });
+
+  const handleSaveVariants = (chosen) =>
+    attempt(async () => {
+      if (chosen.length) await apiBulkCreatePrompts(projectId, chosen.map((v) => v.text));
+      setModal('');
+      setVariantData(null);
+      await loadProjectData(projectId, { quiet: true });
+      notify(`${chosen.length} prompt${chosen.length === 1 ? '' : 's'} added.`);
+    });
+
+  // ── Insights ────────────────────────────────────────────────────────────────
+
+  const handleCompareModels = (promptText) =>
+    attempt(async () => {
+      setCompareLoading(true);
+      try {
+        setCompareReport(await apiCompareModels(projectId, promptText));
+      } finally {
+        setCompareLoading(false);
+      }
+    });
+
+  const handleClassifyPrompts = async () => {
+    setIntentLoading(true);
+    const list = prompts;
+    const entries = await Promise.allSettled(list.map((p) => apiClassifyIntent(p.text)));
+    setIntentDetails((old) => {
+      const next = { ...old };
+      entries.forEach((r, i) => {
+        if (r.status === 'fulfilled') next[list[i].id] = r.value;
+      });
+      return next;
+    });
+    setIntentLoading(false);
+    const failed = entries.filter((r) => r.status === 'rejected').length;
+    if (failed) setError(`${failed} of ${list.length} prompts could not be classified.`);
+    else notify(`Classified ${list.length} prompts.`);
+  };
+
   const loadDiagnostics = useCallback(async () => {
-    setCacheLoading(true);
-    const [cache, health] = await Promise.allSettled([
-      apiGetCacheStats(),
-      apiGetHealth(),
-    ]);
-    if (cache.status === 'fulfilled') setCacheStats(cache.value);
-    if (health.status === 'fulfilled') setApiHealth(health.value);
-    setCacheLoading(false);
+    setDiagnosticsLoading(true);
+    const [cache, health] = await Promise.allSettled([apiGetCacheStats(), apiGetHealth()]);
+    setCacheStats(cache.status === 'fulfilled' ? cache.value : null);
+    setApiHealth(health.status === 'fulfilled' ? health.value : { status: 'unreachable' });
+    setDiagnosticsLoading(false);
   }, []);
 
   return {
@@ -512,19 +442,20 @@ export function useWorkspace() {
     editingPrompt,
     setEditingPrompt,
     activeAnalysisRunId,
-    setActiveRunId: setActiveAnalysisRunId,
+    setActiveAnalysisRunId,
     toast,
-    setToast,
     error,
     setError,
-    notice,
-    setNotice,
     confirmDialog,
     setConfirmDialog,
-    requestConfirm,
     notify,
+    runAction,
+    handleSaveConfig,
     notifications,
-    setNotifications,
+    markNotificationRead,
+    markAllNotificationsRead,
+    dismissNotification,
+    runningPromptIds,
     variantData,
     setVariantData,
     variantLoading,
@@ -533,26 +464,23 @@ export function useWorkspace() {
     intentDetails,
     intentLoading,
     cacheStats,
-    cacheLoading,
     apiHealth,
-    completedProviderRuns,
+    diagnosticsLoading,
     loadDiagnostics,
     handleCreateProject,
-    handleStartBatch,
+    handleSaveProjectDetails,
+    handleDeleteProject,
+    handleStartCycle,
     handleRunSingle,
+    handleDeleteExecution,
+    handleClearResults,
     handleAddBulkPrompts,
     handleTogglePrompt,
     handleDeletePrompt,
-    handleDeleteExecution,
-    handleClearResults,
+    handleSavePromptText,
     handleGenerateVariants,
     handleSaveVariants,
     handleCompareModels,
     handleClassifyPrompts,
-    handleSavePromptText,
-    handleSaveProjectDetails,
-    handleDeleteProject,
   };
 }
-
-export default useWorkspace;

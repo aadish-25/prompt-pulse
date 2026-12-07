@@ -1,222 +1,109 @@
-import { useState, useEffect } from 'react';
-import {
-  Loader2,
-  MessageSquareText,
-  Play,
-  Plus,
-  Search,
-  Settings2,
-  Sparkles,
-  Trash2,
-} from 'lucide-react';
-import { SectionHeading } from '../components/common/SectionHeading';
-import { Button } from '../components/common/Button';
-import { IconButton } from '../components/common/IconButton';
-import { Pagination } from '../components/common/Pagination';
-import { EmptyState } from '../components/common/EmptyState';
-import { cx } from '../utils/formatters';
+import { useEffect, useMemo, useState } from 'react';
+import { MessageSquareText, Pencil, Play, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { Badge, Button, Card, EmptyState, IconButton, PageHeader, Pagination, SearchField, Spinner, Switch, Tabs, paginate } from '../components/common/ui';
+import { includesText } from '../utils/formatters';
 
-export function PromptsPage({
-  prompts = [],
-  allCount = 0,
-  activeCount = 0,
-  search,
-  setSearch,
-  onBulk,
-  onGenerate,
-  onToggle,
-  onRun,
-  onDelete,
-  onEdit,
-  loading,
-}) {
-  const [showActive, setShowActive] = useState(true);
-  const [showPaused, setShowPaused] = useState(true);
-  const [pageNumber, setPageNumber] = useState(1);
+const PAGE_SIZE = 12;
 
-  useEffect(() => {
-    setPageNumber(1);
-  }, [search, showActive, showPaused]);
+export function PromptsPage({ prompts = [], search, setSearch, runningIds = [], onAdd, onGenerate, onToggle, onRun, onEdit, onDelete }) {
+  const [filter, setFilter] = useState('all');
+  const [page, setPage] = useState(1);
+  useEffect(() => setPage(1), [search, filter]);
 
-  const filtered = prompts.filter(
-    (p) => (p.active && showActive) || (!p.active && showPaused)
+  const counts = useMemo(
+    () => ({ all: prompts.length, active: prompts.filter((p) => p.active).length, paused: prompts.filter((p) => !p.active).length }),
+    [prompts]
   );
-  const pages = Math.max(1, Math.ceil(filtered.length / 10));
-  const rows = filtered.slice((pageNumber - 1) * 10, pageNumber * 10);
+  const filtered = prompts.filter(
+    (p) => (filter === 'all' || (filter === 'active') === Boolean(p.active)) && includesText(`${p.text} ${p.intent_display || ''}`, search)
+  );
+  const view = paginate(filtered, page, PAGE_SIZE);
 
   return (
     <>
-      <SectionHeading
-        eyebrow="PROMPT MANAGEMENT"
-        title="Prompt library"
-        description="The questions your customers ask and the prompts you use to measure your visibility."
-        action={
-          <div className="button-row">
+      <PageHeader
+        title="Prompts"
+        description="The questions customers ask AI. Active prompts run in every tracking cycle."
+        actions={
+          <>
             <Button variant="secondary" icon={Sparkles} onClick={onGenerate}>
-              Generate ideas
+              Suggest prompts
             </Button>
-            <Button icon={Plus} onClick={onBulk}>
-              Add Prompt(s)
+            <Button icon={Plus} onClick={onAdd}>
+              Add prompts
             </Button>
-          </div>
+          </>
         }
       />
 
-      <section className="panel prompt-library-panel">
-        <div className="prompt-library-toolbar">
-          <label className="search-field prompt-library-search">
-            <Search size={17} />
-            <input
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPageNumber(1);
-              }}
-              placeholder="Search your prompt library…"
-            />
-            {search && (
-              <span
-                className="search-clear"
-                onClick={() => {
-                  setSearch('');
-                  setPageNumber(1);
-                }}
-                role="button"
-                aria-label="Clear search"
-              >
-                ×
-              </span>
-            )}
-          </label>
-          <strong className="prompt-count">
-            <b>{filtered.length}</b>
-            <span>prompts</span>
-          </strong>
-          <label className="prompt-check-filter">
-            <input
-              type="checkbox"
-              checked={showActive}
-              onChange={(e) => {
-                setShowActive(e.target.checked);
-                setPageNumber(1);
-              }}
-            />{' '}
-            Active
-          </label>
-          <label className="prompt-check-filter">
-            <input
-              type="checkbox"
-              checked={showPaused}
-              onChange={(e) => {
-                setShowPaused(e.target.checked);
-                setPageNumber(1);
-              }}
-            />{' '}
-            Paused
-          </label>
+      <Card flush>
+        <div className="toolbar">
+          <Tabs
+            label="Filter prompts"
+            value={filter}
+            onChange={setFilter}
+            tabs={[
+              { id: 'all', label: 'All', count: counts.all },
+              { id: 'active', label: 'Active', count: counts.active },
+              { id: 'paused', label: 'Paused', count: counts.paused },
+            ]}
+          />
+          <SearchField value={search} onChange={setSearch} placeholder="Search prompts" className="toolbar-search" />
         </div>
 
-        {rows.length ? (
-          <>
-            <div className="prompt-list">
-              {rows.map((p, i) => (
-                <article className="prompt-item" key={p.id}>
-                  <span className="prompt-index">
-                    {String((pageNumber - 1) * 10 + i + 1).padStart(2, '0')}
-                  </span>
-                  <div className="prompt-main">
+        {view.rows.length ? (
+          <ul className="prompt-list">
+            {view.rows.map((p) => {
+              const running = runningIds.includes(p.id);
+              return (
+                <li key={p.id} className={p.active ? undefined : 'is-paused'}>
+                  <div className="prompt-text">
                     <p>{p.text}</p>
-                    <div className="prompt-tags">
-                      <span className="intent-tag">
-                        {p.intent_display || p.intent || 'Customer query'}
-                      </span>
-                      <span
-                        className={cx(
-                          'prompt-state',
-                          p.active ? 'state-active' : 'state-paused'
-                        )}
-                      >
-                        {p.active ? 'Active' : 'Paused'}
-                      </span>
+                    <div className="prompt-meta">
+                      {p.intent_display && <Badge>{p.intent_display}</Badge>}
+                      {!p.active && <Badge tone="warn">Paused</Badge>}
                     </div>
                   </div>
                   <div className="prompt-actions">
-                    <button
-                      type="button"
-                      className="subtle-action"
-                      onClick={() => onRun(p)}
-                      title="Run this prompt"
-                    >
-                      <Play size={15} />
-                      <span>Run</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="subtle-action"
-                      onClick={() => onEdit(p)}
-                      title="Edit prompt"
-                    >
-                      <Settings2 size={14} />
-                      <span>Edit</span>
-                    </button>
-                    <button
-                      type="button"
-                      className={cx('toggle-switch', p.active && 'toggle-on')}
-                      onClick={() => onToggle(p)}
-                      aria-label={p.active ? 'Pause prompt' : 'Activate prompt'}
-                    >
-                      <i />
-                    </button>
-                    <IconButton
-                      icon={Trash2}
-                      label="Delete prompt"
-                      onClick={() => onDelete(p)}
-                      className="danger-icon"
-                    />
+                    {running ? (
+                      <Spinner label="Running…" />
+                    ) : (
+                      <Button variant="ghost" size="sm" icon={Play} onClick={() => onRun(p)}>
+                        Run
+                      </Button>
+                    )}
+                    <IconButton icon={Pencil} label="Edit prompt" onClick={() => onEdit(p)} />
+                    <IconButton icon={Trash2} label="Delete prompt" className="is-danger" onClick={() => onDelete(p)} />
+                    <Switch checked={Boolean(p.active)} onChange={() => onToggle(p)} label={p.active ? 'Pause prompt' : 'Activate prompt'} />
                   </div>
-                </article>
-              ))}
-            </div>
-
-            <div className="prompt-pagination">
-              <span>
-                {filtered.length} prompts · {activeCount} active of {allCount}
-              </span>
-              <Pagination page={pageNumber} pages={pages} onChange={setPageNumber} />
-            </div>
-          </>
+                </li>
+              );
+            })}
+          </ul>
+        ) : prompts.length ? (
+          <EmptyState compact title="No prompts match" description="Try a different search or filter." />
         ) : (
           <EmptyState
             icon={MessageSquareText}
-            title={allCount ? 'No prompts match these filters' : 'Your prompt library is empty'}
-            description={
-              allCount
-                ? 'Adjust the search text or turn Active/Paused back on.'
-                : 'Add customer questions or generate a starting set of prompts for this brand.'
-            }
+            title="No prompts yet"
+            description="Add the questions your customers ask, or let PromptPulse suggest some."
             action={
-              !search && (
-                <div className="button-row">
-                  <Button variant="secondary" icon={Sparkles} onClick={onGenerate}>
-                    Generate ideas
-                  </Button>
-                  <Button icon={Plus} onClick={onBulk}>
-                    Add Prompt(s)
-                  </Button>
-                </div>
-              )
+              <Button icon={Plus} onClick={onAdd}>
+                Add prompts
+              </Button>
             }
           />
         )}
-      </section>
 
-      {loading && (
-        <div className="page-loading">
-          <Loader2 size={15} /> Updating prompts…
-        </div>
-      )}
+        {view.pages > 1 && (
+          <div className="card-foot">
+            <span className="muted num">
+              {filtered.length} prompt{filtered.length === 1 ? '' : 's'}
+            </span>
+            <Pagination page={view.page} pages={view.pages} onChange={setPage} />
+          </div>
+        )}
+      </Card>
     </>
   );
 }
-
-export default PromptsPage;

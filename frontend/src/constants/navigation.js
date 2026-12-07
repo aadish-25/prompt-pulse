@@ -2,28 +2,59 @@ import {
   Activity,
   BrainCircuit,
   FileSearch,
+  FlaskConical,
   Gauge,
   Layers3,
+  ListTree,
   MessageSquareText,
   Wrench,
 } from 'lucide-react';
 
 export const NAV = [
   {
-    label: 'WORKSPACE',
+    label: 'Workspace',
     items: [
       { id: 'overview', label: 'Overview', icon: Gauge },
-      { id: 'prompts', label: 'Prompt library', icon: MessageSquareText },
-      { id: 'runs', label: 'Tracking', icon: Activity },
-      { id: 'analysis', label: 'Run analysis', icon: BrainCircuit },
+      { id: 'prompts', label: 'Prompts', icon: MessageSquareText },
+      { id: 'runs', label: 'Runs', icon: Activity },
+      { id: 'analysis', label: 'Analysis', icon: BrainCircuit },
     ],
   },
   {
-    label: 'INTELLIGENCE',
+    label: 'Insights',
     items: [
-      { id: 'sources', label: 'Sources & citations', icon: FileSearch },
+      { id: 'sources', label: 'Sources', icon: FileSearch },
       { id: 'competitors', label: 'Competitors', icon: Layers3 },
-      { id: 'diagnostics', label: 'Diagnostics', icon: Wrench },
+      { id: 'intent', label: 'Prompt intent', icon: ListTree },
+      { id: 'model-lab', label: 'Model lab', icon: FlaskConical },
     ],
   },
+  {
+    label: 'Admin',
+    adminOnly: true,
+    items: [{ id: 'diagnostics', label: 'Diagnostics', icon: Wrench }],
+  },
 ];
+
+const EXTRA_PAGES = { settings: 'Project settings', profile: 'Profile', notifications: 'Notifications' };
+
+export const PAGE_LABELS = {
+  ...Object.fromEntries(NAV.flatMap((g) => g.items).map((i) => [i.id, i.label])),
+  ...EXTRA_PAGES,
+};
+
+export const PAGE_IDS = Object.keys(PAGE_LABELS);
+
+export function pageFromPath(pathname) {
+  const slug = pathname.replace(/^\/+|\/+$/g, '');
+  if (!slug || slug === 'dashboard') return 'overview';
+  return PAGE_IDS.includes(slug) ? slug : 'overview';
+}
+
+export const pathForPage = (id) => (id === 'overview' ? '/dashboard' : `/${id}`);
+
+export const AUTH_PATHS = { landing: '/', login: '/login', register: '/register', reset: '/forgot-password' };
+
+export function authViewFromPath(pathname) {
+  return Object.entries(AUTH_PATHS).find(([, p]) => p === pathname)?.[0] || 'landing';
+}

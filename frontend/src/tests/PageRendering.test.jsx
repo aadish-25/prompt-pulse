@@ -1,236 +1,132 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { OverviewPage } from '../pages/OverviewPage';
+import { PromptsPage } from '../pages/PromptsPage';
 import { DiagnosticsPage } from '../pages/DiagnosticsPage';
 import { NotificationsPage } from '../pages/NotificationsPage';
 import { ProfilePage } from '../pages/ProfilePage';
 
-describe('Modular Page Rendering & Role Guarding', () => {
-  it('renders OverviewPage with brand KPIs, chart, and citations', () => {
-    const mockProject = { brand_name: 'Acme AI', domain: ['acme.ai'] };
-    const mockSummary = { visibility_percentage: 65.5, own_domain_citation_percentage: 42.0 };
-    const mockPrompts = [{ id: 1, text: 'Top AI tools', active: true }];
-    const mockResults = [
-      { id: 101, prompt_text: 'Top AI tools', model: 'gpt-4o', status: 'done', duration_ms: 1200 },
-    ];
-    const mockCitations = [{ domain: 'acme.ai', retrieved: 10, cited: 5 }];
-
+describe('Page rendering and role guarding', () => {
+  it('renders OverviewPage KPIs with their sample size', () => {
     render(
       <OverviewPage
-        project={mockProject}
-        summary={mockSummary}
-        prompts={mockPrompts}
-        results={mockResults}
-        citations={mockCitations}
+        project={{ brand_name: 'Acme AI', domain: ['acme.ai'] }}
+        summary={{ visibility_percentage: 65.5, own_domain_citation_percentage: 42, total_runs: 10, mentioned_count: 7, own_domain_cited_count: 4 }}
+        prompts={[{ id: 1, text: 'Top AI tools', active: true }]}
+        results={[{ id: 101, prompt_text: 'Top AI tools', model: 'gpt-4o', status: 'done', duration_ms: 1200, created_at: new Date().toISOString() }]}
+        citations={[{ domain: 'acme.ai', retrieved: 10, cited: 5 }]}
         onRun={vi.fn()}
         onNavigate={vi.fn()}
         onOpenRun={vi.fn()}
       />
     );
 
-    expect(screen.getByText('Acme AI')).toBeInTheDocument();
+    expect(screen.getByText(/how ai answers talk about acme ai/i)).toBeInTheDocument();
     expect(screen.getByText('65.5%')).toBeInTheDocument();
-    expect(screen.getByText('Top AI tools')).toBeInTheDocument();
+    expect(screen.getByText('7 of 10 answers')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Top AI tools' })).toBeInTheDocument();
+  });
+
+  it('filters prompts by the search text', () => {
+    const prompts = [
+      { id: 1, text: 'best travel headphones', active: true },
+      { id: 2, text: 'cheap earbuds for gym', active: true },
+    ];
+    const { rerender } = render(<PromptsPage prompts={prompts} search="" setSearch={vi.fn()} />);
+    expect(screen.getByText('cheap earbuds for gym')).toBeInTheDocument();
+
+    rerender(<PromptsPage prompts={prompts} search="travel" setSearch={vi.fn()} />);
+    expect(screen.getByText('best travel headphones')).toBeInTheDocument();
+    expect(screen.queryByText('cheap earbuds for gym')).not.toBeInTheDocument();
   });
 
   it('restricts DiagnosticsPage for non-admin users', () => {
-    render(
-      <DiagnosticsPage
-        profile={{ username: 'regular_user', is_admin: false, is_demo: false }}
-        cacheStats={{ hits: 10, misses: 2 }}
-        onRefresh={vi.fn()}
-      />
-    );
+    render(<DiagnosticsPage profile={{ username: 'regular_user', is_admin: false }} cacheStats={{ hits: 10 }} onRefresh={vi.fn()} />);
 
-    expect(screen.getByText('Administrator Access Required')).toBeInTheDocument();
-    expect(
-      screen.getByText(/restricted to authorized administrators/i)
-    ).toBeInTheDocument();
-    // Raw JSON or sensitive metrics must NOT be visible
-    expect(screen.queryByText(/cache telemetry/i)).not.toBeInTheDocument();
+    expect(screen.getByText('Administrators only')).toBeInTheDocument();
+    expect(screen.queryByText('hits')).not.toBeInTheDocument();
   });
 
-  it('renders DiagnosticsPage for admin users with clean subsystem cards', () => {
+  it('shows only real readings on DiagnosticsPage, including a failed health check', () => {
     render(
       <DiagnosticsPage
-        profile={{ username: 'admin', is_admin: true, is_demo: false }}
+        profile={{ username: 'admin', is_admin: true }}
         cacheStats={{ hits: 45, misses: 5 }}
-        apiHealth={{ status: 'Healthy' }}
-        keys={{ openrouter: 'key-set' }}
+        apiHealth={{ status: 'error' }}
+        sessionKeys={{ openrouter: 'sk-or-x' }}
         onRefresh={vi.fn()}
       />
     );
 
-    expect(screen.getByText('SYSTEM OBSERVABILITY')).toBeInTheDocument();
-    expect(screen.getByText('Cache telemetry')).toBeInTheDocument();
-    expect(screen.getByText('Service subsystems')).toBeInTheDocument();
-    expect(screen.getByText('API Gateway & Router')).toBeInTheDocument();
-    expect(screen.getByText('Configured and active in current session')).toBeInTheDocument();
+    expect(screen.getByText('error')).toBeInTheDocument();
+    expect(screen.queryByText(/healthy|online/i)).not.toBeInTheDocument();
+    expect(screen.getByText('hits')).toBeInTheDocument();
+    expect(screen.getByText('Set')).toBeInTheDocument();
   });
 
-  it('renders NotificationsPage without developer contract footnotes', () => {
-    const items = [
-      {
-        id: 'n_1',
-        title: 'Weekly tracking cycle finished',
-        message: 'Completed 5 prompt evaluations',
-        type: 'success',
-        read: false,
-        created_at: new Date().toISOString(),
-      },
-    ];
-
+  it('renders NotificationsPage items and actions', () => {
+    const onRead = vi.fn();
     render(
       <NotificationsPage
-        items={items}
-        onRead={vi.fn()}
+        items={[{ id: 7, title: 'Tracking cycle finished', message: 'Completed 5 runs', read: false, created_at: new Date().toISOString() }]}
+        onRead={onRead}
         onReadAll={vi.fn()}
         onDismiss={vi.fn()}
-        onSavePreferences={vi.fn()}
       />
     );
 
-    expect(screen.getByText('Weekly tracking cycle finished')).toBeInTheDocument();
-    expect(screen.getByText('Completed 5 prompt evaluations')).toBeInTheDocument();
-    // Must NOT contain internal developer footnotes or contract warnings
-    expect(screen.queryByText(/Future backend contract/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Local notification centre.*Preview/i)).not.toBeInTheDocument();
+    expect(screen.getByText('Tracking cycle finished')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^mark read$/i }));
+    expect(onRead).toHaveBeenCalledWith(7);
   });
 
-  it('renders prominent configuration banner and disables edits for environment-backed admin accounts', () => {
-    const handleSave = vi.fn();
-    const handlePasswordChange = vi.fn();
-
+  it('locks profile editing for the environment-configured admin and explains why', () => {
     render(
       <ProfilePage
-        profile={{ username: 'admin', is_admin: true, is_demo: false }}
-        profileEdit={{ username: 'admin', email: 'admin@promptpulse.local' }}
-        setProfileEdit={vi.fn()}
-        passwordChange={{ current_password: 'oldpass123', new_password: 'newpassword123' }}
-        setPasswordChange={vi.fn()}
-        keys={{}}
-        setKeys={vi.fn()}
-        onSave={handleSave}
-        onChangePassword={handlePasswordChange}
+        profile={{ username: 'admin', email: 'admin@promptpulse.local', is_admin: true }}
+        onSaveProfile={vi.fn()}
+        onChangePassword={vi.fn()}
         onSaveKeys={vi.fn()}
       />
     );
 
-    // Prominent admin banner must be rendered
-    const banner = screen.getByTestId('admin-profile-banner');
-    expect(banner).toBeInTheDocument();
-    expect(banner).toHaveTextContent(/system administrator account/i);
-    expect(banner).toHaveTextContent(/ADMIN_USERNAME/);
-    expect(banner).toHaveTextContent(/ADMIN_PASSWORD/);
-    expect(banner).toHaveTextContent(/deployment configuration level/i);
-
-    // Save profile and update password buttons are disabled with explanatory titles
-    const saveBtn = screen.getByRole('button', { name: /save profile/i });
-    const updatePassBtn = screen.getByRole('button', { name: /update password/i });
-    expect(saveBtn).toBeDisabled();
-    expect(updatePassBtn).toBeDisabled();
-    expect(saveBtn).toHaveAttribute('title', expect.stringMatching(/system administrator/i));
-    expect(updatePassBtn).toHaveAttribute('title', expect.stringMatching(/system administrator/i));
-
-    // Form inputs must be disabled
+    const note = screen.getByTestId('locked-profile-note');
+    expect(note).toHaveTextContent(/ADMIN_USERNAME/);
+    expect(note).toHaveTextContent(/ADMIN_PASSWORD/);
+    expect(screen.getByRole('button', { name: /save profile/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /update password/i })).toBeDisabled();
     expect(screen.getByDisplayValue('admin')).toBeDisabled();
-    expect(screen.getByDisplayValue('admin@promptpulse.local')).toBeDisabled();
-
-    // Must not claim it's a demo account
-    expect(screen.queryByText(/demo accounts cannot change/i)).not.toBeInTheDocument();
   });
 
-  it('allows profile updating and password changing for database users', () => {
-    const handleSave = vi.fn();
-    const handlePasswordChange = vi.fn();
-
+  it('lets database users save their profile and change password', async () => {
+    const onSaveProfile = vi.fn().mockResolvedValue(true);
+    const onChangePassword = vi.fn().mockResolvedValue(true);
     render(
       <ProfilePage
-        profile={{ id: 42, username: 'regular_user', email: 'user@example.com', is_admin: false, is_demo: false }}
-        profileEdit={{ username: 'regular_user', email: 'user@example.com' }}
-        setProfileEdit={vi.fn()}
-        passwordChange={{ current_password: 'oldpassword123', new_password: 'newpassword123' }}
-        setPasswordChange={vi.fn()}
-        keys={{}}
-        setKeys={vi.fn()}
-        onSave={handleSave}
-        onChangePassword={handlePasswordChange}
+        profile={{ id: 42, username: 'regular_user', email: 'user@example.com' }}
+        onSaveProfile={onSaveProfile}
+        onChangePassword={onChangePassword}
         onSaveKeys={vi.fn()}
       />
     );
 
-    // Admin banner must NOT be rendered for regular database users
-    expect(screen.queryByTestId('admin-profile-banner')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('locked-profile-note')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /save profile/i }));
+    await waitFor(() => expect(onSaveProfile).toHaveBeenCalledWith({ username: 'regular_user', email: 'user@example.com', avatar_url: null }));
 
-    const saveBtn = screen.getByRole('button', { name: /save profile/i });
-    const updatePassBtn = screen.getByRole('button', { name: /update password/i });
-
-    // Buttons must be enabled
-    expect(saveBtn).not.toBeDisabled();
-    expect(updatePassBtn).not.toBeDisabled();
-
-    // Form inputs must be enabled
-    expect(screen.getByDisplayValue('regular_user')).not.toBeDisabled();
-    expect(screen.getByDisplayValue('user@example.com')).not.toBeDisabled();
-
-    // Clicking buttons triggers handlers
-    fireEvent.click(saveBtn);
-    expect(handleSave).toHaveBeenCalledTimes(1);
-
-    fireEvent.click(updatePassBtn);
-    expect(handlePasswordChange).toHaveBeenCalledTimes(1);
-
-    expect(screen.getByText(/your profile changes are saved to your account/i)).toBeInTheDocument();
+    const passwordBtn = screen.getByRole('button', { name: /update password/i });
+    expect(passwordBtn).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/current password/i), { target: { value: 'oldpassword' } });
+    fireEvent.change(screen.getByLabelText(/new password/i), { target: { value: 'newpassword123' } });
+    fireEvent.click(passwordBtn);
+    await waitFor(() => expect(onChangePassword).toHaveBeenCalledWith({ current_password: 'oldpassword', new_password: 'newpassword123' }));
   });
 
-  it('handles profile update and password change errors gracefully via try/catch', async () => {
-    let capturedError = '';
-    const mockSetError = vi.fn((err) => {
-      capturedError = err;
-    });
-    const mockNotify = vi.fn();
-
-    // Replicate App.jsx onSave handler logic
-    const handleSave = async () => {
-      try {
-        mockSetError('');
-        throw new Error('Demo and administrator profiles cannot be edited here');
-      } catch (err) {
-        mockSetError(err.message || 'Action failed');
-      }
-    };
-
-    // Replicate App.jsx onChangePassword handler logic
-    const handlePasswordChange = async () => {
-      try {
-        mockSetError('');
-        throw new Error('Password changes are unavailable for demo and administrator profiles');
-      } catch (err) {
-        mockSetError(err.message || 'Action failed');
-      }
-    };
-
-    render(
-      <ProfilePage
-        profile={{ id: 1, username: 'testuser', email: 'test@example.com', is_admin: false, is_demo: false }}
-        profileEdit={{ username: 'testuser', email: 'test@example.com' }}
-        setProfileEdit={vi.fn()}
-        passwordChange={{ current_password: 'oldpass123', new_password: 'newpassword123' }}
-        setPasswordChange={vi.fn()}
-        keys={{}}
-        setKeys={vi.fn()}
-        onSave={handleSave}
-        onChangePassword={handlePasswordChange}
-        onSaveKeys={vi.fn()}
-      />
-    );
-
-    const saveBtn = screen.getByRole('button', { name: /save profile/i });
-    await fireEvent.click(saveBtn);
-    expect(capturedError).toBe('Demo and administrator profiles cannot be edited here');
-
-    const updatePassBtn = screen.getByRole('button', { name: /update password/i });
-    await fireEvent.click(updatePassBtn);
-    expect(capturedError).toBe('Password changes are unavailable for demo and administrator profiles');
+  it('passes entered API keys to onSaveKeys', () => {
+    const onSaveKeys = vi.fn();
+    render(<ProfilePage profile={{ id: 1, username: 'u', email: 'u@x.com' }} onSaveProfile={vi.fn()} onChangePassword={vi.fn()} onSaveKeys={onSaveKeys} />);
+    fireEvent.change(screen.getByLabelText(/openrouter/i), { target: { value: 'sk-or-123' } });
+    fireEvent.click(screen.getByRole('button', { name: /use these keys/i }));
+    expect(onSaveKeys).toHaveBeenCalledWith(expect.objectContaining({ openrouter: 'sk-or-123' }));
   });
 });

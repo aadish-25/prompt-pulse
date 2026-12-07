@@ -1,282 +1,134 @@
-import { useState } from 'react';
-import {
-  Activity,
-  Bell,
-  FileSearch,
-  Layers3,
-  LogOut,
-  Menu,
-  MessageSquareText,
-  RefreshCw,
-  Search,
-} from 'lucide-react';
+import { useCallback, useMemo, useState } from 'react';
+import { Activity, Bell, FileSearch, Layers3, Menu, MessageSquareText, RefreshCw, Search } from 'lucide-react';
 import { ThemeToggle } from '../common/ThemeToggle';
-import { NAV } from '../../constants/navigation';
+import { IconButton, useDismiss } from '../common/ui';
+import { PAGE_LABELS } from '../../constants/navigation';
+import { cx, includesText, shortDate } from '../../utils/formatters';
 
-export function TopBar({
-  project,
-  page,
-  onNavigate,
-  onRefresh,
-  profile,
-  onSignOut,
-  notifications = [],
-  onOpenMobileNav,
-  onSearchSelect,
-}) {
-  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
-  const [notificationMenuOpen, setNotificationMenuOpen] = useState(false);
-  const [workspaceSearch, setWorkspaceSearch] = useState('');
-  const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+function WorkspaceSearch({ data, onSearch }) {
+  const [query, setQuery] = useState('');
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  const ref = useDismiss(open, close);
+  const q = query.trim();
 
-  const currentPageLabel =
-    NAV.flatMap((g) => g.items).find((n) => n.id === page)?.label ||
-    (page === 'settings'
-      ? 'Project Settings'
-      : page === 'profile'
-      ? 'My Profile'
-      : page === 'notifications'
-      ? 'Notifications'
-      : page === 'model-lab'
-      ? 'Model Lab'
-      : page === 'intent'
-      ? 'Prompt Intent'
-      : 'Overview');
+  const groups = useMemo(() => {
+    if (!q) return [];
+    return [
+      { page: 'prompts', label: 'Prompts', icon: MessageSquareText, count: data.prompts.filter((p) => includesText(p.text, q)).length },
+      { page: 'runs', label: 'Runs', icon: Activity, count: data.results.filter((r) => includesText(`${r.prompt_text} ${r.model}`, q)).length },
+      { page: 'sources', label: 'Sources', icon: FileSearch, count: data.citations.filter((c) => includesText(c.domain, q)).length },
+      { page: 'competitors', label: 'Competitors', icon: Layers3, count: data.competitors.filter((c) => includesText(c.brand, q)).length },
+    ];
+  }, [q, data]);
 
-  const handleSearchSubmit = (query) => {
-    onSearchSelect(query);
-    setGlobalSearchOpen(false);
+  const pick = (page) => {
+    onSearch(page, q);
+    setQuery('');
+    close();
   };
 
-  const unreadCount = notifications.filter((n) => !n.read).length;
+  return (
+    <div className="topbar-search" ref={ref}>
+      <label className="search">
+        <Search size={15} aria-hidden />
+        <input
+          type="search"
+          value={query}
+          placeholder="Search this project"
+          aria-label="Search this project"
+          onFocus={() => setOpen(true)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setOpen(true);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && q) pick(groups.find((g) => g.count)?.page || 'prompts');
+          }}
+        />
+      </label>
+      {open && q && (
+        <div className="menu search-menu" role="listbox" aria-label="Search results">
+          {groups.map((g) => (
+            <button key={g.page} type="button" role="option" aria-selected={false} className="menu-item" disabled={!g.count} onClick={() => pick(g.page)}>
+              <g.icon size={14} aria-hidden />
+              <span>{g.label}</span>
+              <span className="menu-meta num">{g.count ? `${g.count} match${g.count === 1 ? '' : 'es'}` : 'No matches'}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function NotificationsMenu({ items, onNavigate }) {
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  const ref = useDismiss(open, close);
+  const unread = items.filter((n) => !n.read).length;
 
   return (
-    <header className="topbar">
-      <div className="topbar-left">
-        <button
-          type="button"
-          className="mobile-menu"
-          onClick={onOpenMobileNav}
-          aria-label="Open navigation"
-        >
-          <Menu size={20} />
-        </button>
-        <div className="top-project-context">
-          <span>{project?.brand_name || 'Workspace setup'}</span>
-          <strong>{currentPageLabel}</strong>
-        </div>
-      </div>
-
-      <div className="workspace-search-wrap">
-        <label className="workspace-global-search">
-          <Search size={16} />
-          <input
-            value={workspaceSearch}
-            onFocus={() => setGlobalSearchOpen(true)}
-            onChange={(e) => {
-              setWorkspaceSearch(e.target.value);
-              setGlobalSearchOpen(true);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') handleSearchSubmit(workspaceSearch);
-              if (e.key === 'Escape') setGlobalSearchOpen(false);
-            }}
-            placeholder="Search workspace…"
-          />
-          <kbd>↵</kbd>
-        </label>
-        {globalSearchOpen && workspaceSearch.trim() && (
-          <div className="workspace-search-results">
+    <div className="popover-anchor" ref={ref}>
+      <button
+        type="button"
+        className="icon-btn"
+        aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}
+        title="Notifications"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <Bell size={16} aria-hidden />
+        {unread > 0 && <i className="unread-dot" aria-hidden />}
+      </button>
+      {open && (
+        <div className="menu notif-menu">
+          <div className="menu-head">
+            <strong>Notifications</strong>
             <button
               type="button"
-              onClick={() => handleSearchSubmit(workspaceSearch)}
-            >
-              <Search size={14} />
-              <span>
-                Search for <strong>{workspaceSearch}</strong>
-              </span>
-            </button>
-            <button
-              type="button"
+              className="link"
               onClick={() => {
-                handleSearchSubmit(workspaceSearch);
-                onNavigate('prompts');
+                close();
+                onNavigate('notifications');
               }}
             >
-              <MessageSquareText size={14} />
-              <span>Search prompts</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                handleSearchSubmit(workspaceSearch);
-                onNavigate('sources');
-              }}
-            >
-              <FileSearch size={14} />
-              <span>Search sources & citations</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                handleSearchSubmit(workspaceSearch);
-                onNavigate('runs');
-              }}
-            >
-              <Activity size={14} />
-              <span>Search tracking runs</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                handleSearchSubmit(workspaceSearch);
-                onNavigate('competitors');
-              }}
-            >
-              <Layers3 size={14} />
-              <span>Search competitors</span>
+              View all
             </button>
           </div>
-        )}
+          {items.length ? (
+            items.slice(0, 5).map((n) => (
+              <div key={n.id} className={cx('notif-row', !n.read && 'is-unread')}>
+                <strong>{n.title}</strong>
+                <span>{n.message}</span>
+                <small>{shortDate(n.created_at)}</small>
+              </div>
+            ))
+          ) : (
+            <p className="menu-empty">Nothing new.</p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function TopBar({ project, page, onNavigate, onRefresh, refreshing, notifications, onOpenNav, searchData, onSearch }) {
+  return (
+    <header className="topbar">
+      <IconButton icon={Menu} label="Open menu" className="nav-toggle" onClick={onOpenNav} />
+      <div className="crumbs">
+        {project && <span className="truncate">{project.brand_name}</span>}
+        <strong>{PAGE_LABELS[page]}</strong>
       </div>
-
+      {project && <WorkspaceSearch data={searchData} onSearch={onSearch} />}
       <div className="topbar-actions">
+        {project && (
+          <IconButton icon={RefreshCw} label="Refresh data" className={cx(refreshing && 'is-spinning')} onClick={onRefresh} disabled={refreshing} />
+        )}
         <ThemeToggle variant="icon" />
-
-        <button
-          type="button"
-          className="top-icon"
-          title="Refresh data"
-          onClick={onRefresh}
-        >
-          <RefreshCw size={16} />
-        </button>
-
-        <div className="top-popover-wrap">
-          <button
-            type="button"
-            className="top-icon notification-button"
-            title="Notifications"
-            onClick={() => {
-              setNotificationMenuOpen((v) => !v);
-              setProfileMenuOpen(false);
-            }}
-          >
-            <Bell size={17} />
-            {unreadCount > 0 && <i />}
-          </button>
-          {notificationMenuOpen && (
-            <div className="top-popover notification-popover">
-              <div className="popover-head">
-                <div>
-                  <strong>Notifications</strong>
-                  <small>{unreadCount} unread updates</small>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNotificationMenuOpen(false);
-                    onNavigate('notifications');
-                  }}
-                >
-                  View all
-                </button>
-              </div>
-              {notifications.length ? (
-                notifications.slice(0, 4).map((n) => (
-                  <button
-                    key={n.id}
-                    type="button"
-                    className="popover-notice"
-                    onClick={() => {
-                      setNotificationMenuOpen(false);
-                      onNavigate('notifications');
-                    }}
-                  >
-                    <i className={`notice-dot ${n.type || 'info'}`} />
-                    <span>
-                      <strong>{n.title}</strong>
-                      <small>{n.message}</small>
-                    </span>
-                  </button>
-                ))
-              ) : (
-                <div className="popover-empty">You're all caught up.</div>
-              )}
-            </div>
-          )}
-        </div>
-
-        <div className="top-popover-wrap">
-          <button
-            type="button"
-            className="top-avatar"
-            onClick={() => {
-              setProfileMenuOpen((v) => !v);
-              setNotificationMenuOpen(false);
-            }}
-          >
-            {profile?.avatar_url ? (
-              <img src={profile.avatar_url} alt="" />
-            ) : (
-              (profile?.username || 'D').slice(0, 1).toUpperCase()
-            )}
-          </button>
-          {profileMenuOpen && (
-            <div className="top-popover profile-popover">
-              <div className="profile-popover-user">
-                <span className="profile-avatar">
-                  {profile?.avatar_url ? (
-                    <img src={profile.avatar_url} alt="" />
-                  ) : (
-                    (profile?.username || 'D').slice(0, 1).toUpperCase()
-                  )}
-                </span>
-                <div>
-                  <strong>{profile?.username || 'Account'}</strong>
-                  <small>
-                    {profile?.is_admin
-                      ? 'Administrator'
-                      : profile?.is_demo
-                      ? 'Demo account'
-                      : profile?.role || 'Member'}
-                  </small>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setProfileMenuOpen(false);
-                  onNavigate('profile');
-                }}
-              >
-                Profile
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setProfileMenuOpen(false);
-                  onNavigate('settings');
-                }}
-              >
-                Settings
-              </button>
-              <button
-                type="button"
-                className="profile-signout"
-                onClick={() => {
-                  setProfileMenuOpen(false);
-                  onSignOut();
-                }}
-              >
-                <LogOut size={15} /> Logout
-              </button>
-            </div>
-          )}
-        </div>
+        <NotificationsMenu items={notifications} onNavigate={onNavigate} />
       </div>
     </header>
   );
 }
-
-export default TopBar;

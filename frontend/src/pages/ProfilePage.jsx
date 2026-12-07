@@ -1,277 +1,152 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
-import { SectionHeading } from '../components/common/SectionHeading';
-import { Button } from '../components/common/Button';
+import { Button, Card, Field, PageHeader } from '../components/common/ui';
 
-export function ProfilePage({
-  profile = {},
-  profileEdit,
-  setProfileEdit,
-  passwordChange,
-  setPasswordChange,
-  keys,
-  setKeys,
-  onSave,
-  onChangePassword,
-  onSaveKeys,
-}) {
-  const [avatarPreview, setAvatarPreview] = useState(profile.avatar_url || '');
+const KEY_FIELDS = [
+  ['openrouter', 'OpenRouter', 'sk-or-…'],
+  ['groq', 'Groq', 'gsk_…'],
+  ['deepseek', 'DeepSeek', 'sk-…'],
+  ['tavily', 'Tavily (web search)', 'tvly-…'],
+];
+
+export function ProfilePage({ profile = {}, sessionKeys = {}, onSaveProfile, onChangePassword, onSaveKeys }) {
+  const isDemo = Boolean(profile.is_demo);
+  const isEnvAdmin = Boolean(profile.is_admin && !profile.id);
+  const locked = isDemo || isEnvAdmin;
+  const lockReason = isEnvAdmin
+    ? 'The system administrator account is configured with ADMIN_USERNAME / ADMIN_PASSWORD on the server.'
+    : 'The demo account is shared, so its details can’t be changed. Create an account to edit your profile.';
+
+  const [details, setDetails] = useState({ username: '', email: '', avatar_url: null });
   const [avatarError, setAvatarError] = useState('');
+  const [passwords, setPasswords] = useState({ current_password: '', new_password: '' });
+  const [keys, setKeys] = useState(sessionKeys);
+  const [busy, setBusy] = useState('');
 
-  const handleAvatar = (file) => {
+  useEffect(() => {
+    setDetails({ username: profile.username || '', email: profile.email || '', avatar_url: profile.avatar_url || null });
+  }, [profile.username, profile.email, profile.avatar_url]);
+
+  const run = async (name, fn) => {
+    setBusy(name);
+    try {
+      return await fn();
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const pickAvatar = (file) => {
     if (!file) return;
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-      setAvatarError('Choose a JPG, PNG or WebP image.');
-      return;
-    }
-    if (file.size > 1_500_000) {
-      setAvatarError('Choose an image smaller than 1.5 MB.');
-      return;
-    }
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) return setAvatarError('Use a JPG, PNG or WebP image.');
+    if (file.size > 1_500_000) return setAvatarError('Use an image under 1.5 MB.');
     setAvatarError('');
     const reader = new FileReader();
-    reader.onload = () => {
-      const value = String(reader.result || '');
-      setAvatarPreview(value);
-      setProfileEdit((old) => ({ ...old, avatar_url: value }));
-    };
+    reader.onload = () => setDetails((d) => ({ ...d, avatar_url: String(reader.result || '') }));
     reader.readAsDataURL(file);
   };
 
-  const isDemo = !!profile?.is_demo;
-  const isAdmin = !!profile?.is_admin;
-  const isEnvAdmin = Boolean(isAdmin && !profile?.id && !profile?.user_id);
-
   return (
     <>
-      <SectionHeading
-        eyebrow="ACCOUNT"
-        title="My Profile"
-        description="Manage the personal details and sign-in credentials for your PromptPulse account."
-      />
+      <PageHeader title="Profile" description="Your account and the API keys used in this browser session." />
 
-      {isEnvAdmin && (
-        <div
-          className="profile-admin-banner"
-          role="status"
-          data-testid="admin-profile-banner"
-        >
-          <div className="profile-admin-banner-icon">
-            <ShieldCheck size={22} aria-hidden="true" />
-          </div>
-          <div className="profile-admin-banner-content">
-            <h3>System Administrator Account</h3>
-            <p>
-              This account is configured via deployment environment variables (<code>ADMIN_USERNAME</code> / <code>ADMIN_PASSWORD</code>).
-              Account credentials and administrative profiles are managed directly at the deployment configuration level and cannot be modified from the web console.
-            </p>
-          </div>
+      {locked && (
+        <div className="alert alert-info" role="status" data-testid="locked-profile-note">
+          <ShieldCheck size={16} aria-hidden />
+          <span>{lockReason}</span>
         </div>
       )}
 
-      <div className="profile-page-grid">
-        <section className="panel profile-page-card">
-          <div className="profile-page-heading">
-            <div>
-              <h2>Personal information</h2>
-              <p>These details belong to your account, not an individual project.</p>
-            </div>
-          </div>
-
-          <div className="profile-avatar-editor">
-            <span className="profile-avatar profile-avatar-large">
-              {avatarPreview ? (
-                <img src={avatarPreview} alt="Profile avatar" />
-              ) : (
-                (profile.username || 'U').slice(0, 1).toUpperCase()
-              )}
-            </span>
-            <label className={`button button-secondary button-small ${isEnvAdmin || isDemo ? 'disabled' : ''}`}>
-              Upload photo
-              <input
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                onChange={(e) => handleAvatar(e.target.files?.[0])}
-                disabled={isEnvAdmin || isDemo}
-                hidden
-              />
-            </label>
-            <small>JPG, PNG or WebP · up to 1.5 MB</small>
-            {avatarError && <small className="field-error">{avatarError}</small>}
-          </div>
-
-          <div className="form-stack">
-            <label>
-              Username
-              <input
-                value={profileEdit.username || ''}
-                onChange={(e) =>
-                  setProfileEdit((old) => ({ ...old, username: e.target.value }))
-                }
-                pattern="[A-Za-z0-9_.-]{3,80}"
-                minLength={3}
-                maxLength={80}
-                placeholder="3–80 characters; letters, numbers, . _ -"
-                disabled={isEnvAdmin}
-              />
-            </label>
-            <label>
-              Email address
-              <input
-                type="email"
-                value={profileEdit.email || ''}
-                onChange={(e) =>
-                  setProfileEdit((old) => ({ ...old, email: e.target.value }))
-                }
-                placeholder="you@company.com"
-                disabled={isEnvAdmin}
-              />
-            </label>
-            <Button
-              onClick={onSave}
-              disabled={
-                isDemo ||
-                isEnvAdmin ||
-                !profileEdit.username?.trim() ||
-                !profileEdit.email?.trim()
-              }
-              title={
-                isEnvAdmin
-                  ? 'System administrator profile is managed via deployment environment variables'
-                  : isDemo
-                  ? 'Demo accounts cannot edit profiles'
-                  : undefined
-              }
-            >
-              Save profile
-            </Button>
-            {isEnvAdmin && (
-              <small className="field-note" style={{ display: 'block', marginTop: '6px', color: 'var(--muted)', fontSize: '11px' }}>
-                System administrator profile is managed via deployment configuration.
-              </small>
-            )}
-          </div>
-        </section>
-
-        <section className="panel profile-page-card">
-          <div className="profile-page-heading">
-            <div>
-              <h2>Change password</h2>
-              <p>Choose a new password with at least eight characters.</p>
-            </div>
-          </div>
-
-          <div className="form-stack">
-            <label>
-              Current password
-              <input
-                type="password"
-                autoComplete="current-password"
-                value={passwordChange.current_password}
-                onChange={(e) =>
-                  setPasswordChange((old) => ({
-                    ...old,
-                    current_password: e.target.value,
-                  }))
-                }
-                disabled={isEnvAdmin}
-              />
-            </label>
-            <label>
-              New password
-              <input
-                type="password"
-                autoComplete="new-password"
-                minLength={8}
-                value={passwordChange.new_password}
-                onChange={(e) =>
-                  setPasswordChange((old) => ({
-                    ...old,
-                    new_password: e.target.value,
-                  }))
-                }
-                disabled={isEnvAdmin}
-              />
-            </label>
-            <Button
-              variant="secondary"
-              onClick={onChangePassword}
-              disabled={
-                isDemo ||
-                isEnvAdmin ||
-                !passwordChange.current_password ||
-                passwordChange.new_password.length < 8
-              }
-              title={
-                isEnvAdmin
-                  ? 'System administrator password is managed via deployment environment variables'
-                  : isDemo
-                  ? 'Demo accounts cannot change passwords'
-                  : undefined
-              }
-            >
-              Update password
-            </Button>
-            {isEnvAdmin && (
-              <small className="field-note" style={{ display: 'block', marginTop: '6px', color: 'var(--muted)', fontSize: '11px' }}>
-                Administrator credentials are configured via the <code>ADMIN_PASSWORD</code> environment variable.
-              </small>
-            )}
-          </div>
-
-          <div className="profile-access-note">
-            {isDemo
-              ? 'Demo accounts cannot change account details or passwords. Create an account to use these settings.'
-              : isEnvAdmin
-              ? 'System administrator account: credentials and profile details are configured via deployment environment variables (ADMIN_USERNAME / ADMIN_PASSWORD).'
-              : isAdmin
-              ? 'Administrator account: credentials and profile details are active across the system.'
-              : 'Your profile changes are saved to your account.'}
-          </div>
-        </section>
-
-        <section className="panel profile-page-card">
-          <div className="profile-page-heading">
-            <div>
-              <h2>Provider API keys</h2>
-              <p>
-                These credentials belong to your account and are available across your projects in this browser session.
-              </p>
-            </div>
-          </div>
-
-          <div className="form-stack">
-            {[
-              ['openrouter', 'OpenRouter'],
-              ['groq', 'Groq'],
-              ['deepseek', 'DeepSeek'],
-              ['tavily', 'Tavily Search'],
-            ].map(([key, label]) => (
-              <label key={key}>
-                {label}
-                <input
-                  type="password"
-                  autoComplete="off"
-                  value={keys[key] || ''}
-                  onChange={(e) =>
-                    setKeys((old) => ({ ...old, [key]: e.target.value }))
-                  }
-                  placeholder={`Paste ${label} API key`}
-                />
+      <div className="grid grid-2">
+        <Card title="Account">
+          <form
+            className="form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              run('profile', () => onSaveProfile(details));
+            }}
+          >
+            <div className="avatar-row">
+              <span className="avatar avatar-lg">
+                {details.avatar_url ? <img src={details.avatar_url} alt="" /> : (details.username || '?')[0].toUpperCase()}
+              </span>
+              <label className={`btn btn-secondary btn-sm${locked ? ' is-disabled' : ''}`}>
+                Upload photo
+                <input type="file" accept="image/png,image/jpeg,image/webp" hidden disabled={locked} onChange={(e) => pickAvatar(e.target.files?.[0])} />
               </label>
+              {avatarError && <small className="error-text">{avatarError}</small>}
+            </div>
+            <Field label="Username">
+              <input
+                className="input"
+                value={details.username}
+                onChange={(e) => setDetails((d) => ({ ...d, username: e.target.value }))}
+                pattern="[A-Za-z0-9_.\-]{3,80}"
+                title="3–80 characters: letters, numbers, dot, dash or underscore"
+                required
+                disabled={locked}
+              />
+            </Field>
+            <Field label="Email">
+              <input className="input" type="email" value={details.email} onChange={(e) => setDetails((d) => ({ ...d, email: e.target.value }))} required disabled={locked} />
+            </Field>
+            <div className="form-foot">
+              <span />
+              <Button type="submit" disabled={locked} loading={busy === 'profile'}>
+                Save profile
+              </Button>
+            </div>
+          </form>
+        </Card>
+
+        <Card title="Password">
+          <form
+            className="form"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const ok = await run('password', () => onChangePassword(passwords));
+              if (ok) setPasswords({ current_password: '', new_password: '' });
+            }}
+          >
+            <Field label="Current password">
+              <input className="input" type="password" autoComplete="current-password" value={passwords.current_password} onChange={(e) => setPasswords((p) => ({ ...p, current_password: e.target.value }))} required disabled={locked} />
+            </Field>
+            <Field label="New password" hint="At least 8 characters">
+              <input className="input" type="password" autoComplete="new-password" minLength={8} value={passwords.new_password} onChange={(e) => setPasswords((p) => ({ ...p, new_password: e.target.value }))} required disabled={locked} />
+            </Field>
+            <div className="form-foot">
+              <span />
+              <Button type="submit" variant="secondary" disabled={locked || passwords.new_password.length < 8 || !passwords.current_password} loading={busy === 'password'}>
+                Update password
+              </Button>
+            </div>
+          </form>
+        </Card>
+      </div>
+
+      <Card title="API keys" description="Runs that use an engine you have a key for are billed to you and don’t count against free runs.">
+        <form
+          className="form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            onSaveKeys(keys);
+          }}
+        >
+          <div className="form-grid">
+            {KEY_FIELDS.map(([id, label, placeholder]) => (
+              <Field key={id} label={label}>
+                <input className="input mono" type="password" autoComplete="off" spellCheck={false} value={keys[id] || ''} placeholder={placeholder} onChange={(e) => setKeys((k) => ({ ...k, [id]: e.target.value }))} />
+              </Field>
             ))}
-            <Button variant="secondary" onClick={onSaveKeys}>
-              Apply provider keys
+          </div>
+          <div className="form-foot">
+            <span className="muted small">Kept in memory only. Cleared when you refresh or log out; never stored by PromptPulse.</span>
+            <Button type="submit" variant="secondary">
+              Use these keys
             </Button>
           </div>
-
-          <div className="profile-access-note">
-            Keys stay in memory for the current app session, are sent only with PromptPulse API requests, and are cleared when you log out or refresh.
-          </div>
-        </section>
-      </div>
+        </form>
+      </Card>
     </>
   );
 }
-
-export default ProfilePage;
