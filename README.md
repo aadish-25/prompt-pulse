@@ -54,10 +54,14 @@ AGENTROUTER_API_KEY=...
 LLM_BASE_URL=
 LLM_API_KEY=
 
-# Optional separate demo credentials
+# Optional separate demo credentials (not yet wired: the demo account currently uses the main keys)
 DEMO_OPENROUTER_API_KEY=
 DEMO_GROQ_API_KEY=
 DEMO_TAVILY_API_KEY=
+
+# CORS: origins allowed to call the API from a browser. Defaults to localhost only.
+# Set this to your deployed frontend, e.g. https://promptpulse\.example\.com
+ALLOWED_ORIGIN_REGEX=
 ```
 
 The backend loads environment values from the root `.env` file. `JWT_SECRET_KEY` must be set to a stable random value in deployed environments; otherwise a temporary process secret is generated and tokens will not survive a restart. Do not commit real credentials.
@@ -136,11 +140,20 @@ Vite serves the frontend at `http://localhost:5173` and proxies `/api` to `http:
 
 The backend mounts its API routers with and without the `/api` prefix. The frontend uses `/api` by default.
 
+## Usage limits
+
+- Runs paid for with the server's keys count against the free-run quota. Model comparison (4 runs) and prompt suggestions (1 run) count too.
+- A run is only free of quota when the user's own keys cover **every** provider it bills to. A key for one provider does not unlock runs on another.
+- Server-funded runs are limited to the models in `SUPPORTED_MODELS`. Users can pick other models only with their own key for that provider.
+- The demo account shares one quota across all demo projects; creating a new demo project does not reset it. Comparison and suggestions on the demo need the user's own key.
+- `/cache/stats` is admin-only.
+
 ## Current limitations
 
 - Project schedule preferences are persisted, but automatic daily/weekly/monthly execution requires a scheduler/worker service to be configured.
 - Password changes are supported. Password-reset email delivery is not enabled until an email provider and reset-token flow are configured.
-- Tracking currently queues selected engines sequentially using the existing single-engine batch endpoint; it does not yet use a separate parallel multi-provider cycle resource.
+- Tracking cycles run as FastAPI background tasks. On serverless hosts (Vercel) these can be stopped once the response is sent; a worker queue is needed for reliable long cycles.
+- Web search (Tavily) always uses the server's key when one is set, even when the user supplies their own LLM keys.
 - Provider API keys entered in My Profile remain in frontend memory and are cleared on logout or refresh. They are not persisted to the user account.
 - The demo and administrator accounts are managed through environment-configured credentials and cannot edit their profile through the registered-account profile endpoint.
 
@@ -152,4 +165,16 @@ Backend tests live in `backend/tests`. Run them with:
 python -m pytest -q backend/tests
 ```
 
-For local testing, configure a valid `DATABASE_URL` and install the dependencies in `requirements.txt`.
+Importing the app runs `create_all` against `DATABASE_URL`, so point tests at a throwaway database:
+
+```bash
+DATABASE_URL=sqlite:///./test.db REDIS_URL= ADMIN_PASSWORD=test-admin-pass python -m pytest -q backend/tests
+```
+
+Frontend tests and build:
+
+```bash
+cd frontend
+npx vitest run
+npm run build
+```
