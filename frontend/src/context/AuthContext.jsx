@@ -1,144 +1,125 @@
-import { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
+  apiChangePassword,
+  apiDemoLogin,
+  apiGetMe,
+  apiLogin,
+  apiLogout,
+  apiRegister,
+  apiUpdateMe,
   getToken,
   setToken,
-  apiLogin,
-  apiDemoLogin,
-  apiRegister,
-  apiGetMe,
-  apiUpdateMe,
-  apiChangePassword,
-  apiResetPassword,
-  apiLogout,
-  setProviderKeys,
 } from '../services/api';
 
 const AuthContext = createContext(null);
 
+const SIGNED_OUT = { username: '', role: '', is_demo: false, is_admin: false };
+
 export function AuthProvider({ children }) {
-  const [tokenReady, setTokenReady] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [profile, setProfile] = useState({ username: '', role: '', is_demo: false, is_admin: false });
+  const [profile, setProfile] = useState(SIGNED_OUT);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [authMessage, setAuthMessage] = useState('');
 
   const logout = useCallback(() => {
     apiLogout();
     setIsAuthenticated(false);
-    setProfile({ username: '', role: '', is_demo: false, is_admin: false });
-    sessionStorage.removeItem('promptpulse_project');
-    if (typeof window !== 'undefined') {
-      window.history.replaceState({}, '', '/');
+    setProfile(SIGNED_OUT);
+    try {
+      sessionStorage.removeItem('promptpulse_project');
+    } catch {
+      /* storage unavailable */
     }
+    window.history.replaceState({}, '', '/');
   }, []);
 
-  const loadUserProfile = useCallback(async () => {
-    const currentToken = getToken();
-    if (!currentToken) {
-      setIsAuthenticated(false);
-      setLoading(false);
-      setTokenReady(true);
-      return false;
-    }
-    try {
-      const me = await apiGetMe();
-      setProfile(me);
-      setIsAuthenticated(true);
-      return true;
-    } catch (e) {
-      setToken('');
-      setIsAuthenticated(false);
-      return false;
-    } finally {
-      setLoading(false);
-      setTokenReady(true);
-    }
+  // Restore a stored session once on boot.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      if (!getToken()) {
+        setLoading(false);
+        return;
+      }
+      try {
+        const me = await apiGetMe();
+        if (cancelled) return;
+        setProfile(me);
+        setIsAuthenticated(true);
+      } catch {
+        if (!cancelled) setToken('');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
-    loadUserProfile();
-
-    // Central 401 interception listener
     const onAuthExpired = () => {
       logout();
-      setError('Your session has expired. Please log in again.');
+      setError('Your session expired. Log in again to continue.');
     };
-
     window.addEventListener('pp-auth-expired', onAuthExpired);
     return () => window.removeEventListener('pp-auth-expired', onAuthExpired);
-  }, [loadUserProfile, logout]);
+  }, [logout]);
 
-  const login = async (username, password) => {
+  const startSession = useCallback((user) => {
     setError('');
-    const data = await apiLogin(username, password);
-    setProfile(data.user);
+    setProfile(user);
     setIsAuthenticated(true);
-    return data;
-  };
+  }, []);
 
-  const demoLogin = async () => {
-    setError('');
+  const login = useCallback(
+    async (username, password) => {
+      const data = await apiLogin(username, password);
+      startSession(data.user);
+    },
+    [startSession]
+  );
+
+  const demoLogin = useCallback(async () => {
     const data = await apiDemoLogin();
-    setProfile(data.user || { username: 'demo', is_demo: true, role: 'demo' });
-    setIsAuthenticated(true);
-    return data;
-  };
+    startSession(data.user || { username: 'demo', role: 'demo', is_demo: true, is_admin: false });
+  }, [startSession]);
 
-  const register = async (userData) => {
-    setError('');
-    const data = await apiRegister(userData);
-    if (data?.access_token) {
-      setProfile(data.user || { username: userData.username });
-      setIsAuthenticated(true);
-    }
-    return data;
-  };
+  const register = useCallback(
+    async (form) => {
+      const data = await apiRegister(form);
+      if (data?.access_token) startSession(data.user || { username: form.username });
+    },
+    [startSession]
+  );
 
-  const updateProfile = async (data) => {
+  const updateProfile = useCallback(async (data) => {
     const updated = await apiUpdateMe(data);
     setProfile((prev) => ({ ...prev, ...updated }));
-    return updated;
-  };
+  }, []);
 
-  const changePassword = async (passwords) => {
-    return apiChangePassword(passwords);
-  };
-
-  const resetPassword = async (email) => {
-    return apiResetPassword(email);
-  };
-
-  return (
-    <AuthContext.Provider
-      value={{
-        tokenReady,
-        isAuthenticated,
-        profile,
-        loading,
-        error,
-        authMessage,
-        setError,
-        setAuthMessage,
-        login,
-        demoLogin,
-        register,
-        logout,
-        updateProfile,
-        changePassword,
-        resetPassword,
-        loadUserProfile,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
+  const value = useMemo(
+    () => ({
+      isAuthenticated,
+      profile,
+      loading,
+      error,
+      setError,
+      login,
+      demoLogin,
+      register,
+      logout,
+      updateProfile,
+      changePassword: apiChangePassword,
+    }),
+    [isAuthenticated, profile, loading, error, login, demoLogin, register, logout, updateProfile]
   );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {
   const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
+  if (!context) throw new Error('useAuth must be used within an AuthProvider');
   return context;
 }

@@ -1,255 +1,175 @@
-import { useState } from 'react';
-import { Activity, Loader2, Play, Search, Trash2 } from 'lucide-react';
-import { SectionHeading } from '../components/common/SectionHeading';
-import { Button } from '../components/common/Button';
-import { StatusPill } from '../components/common/StatusPill';
-import { EmptyState } from '../components/common/EmptyState';
-import { dateTime } from '../utils/formatters';
+import { useEffect, useMemo, useState } from 'react';
+import { Activity, Play, Trash2 } from 'lucide-react';
+import { Button, Card, EmptyState, Field, IconButton, PageHeader, Pagination, SearchField, StatusPill, Tabs, paginate } from '../components/common/ui';
+import { shortModel } from '../constants/providers';
+import { dateTime, includesText, seconds } from '../utils/formatters';
 
-export function RunsPage({
-  results = [],
-  filter,
-  setFilter,
-  search,
-  setSearch,
-  onRun,
-  onOpen,
-  onDelete,
-  onClear,
-  loading,
-}) {
-  const [roundFilter, setRoundFilter] = useState('all');
-  const [batchFilter, setBatchFilter] = useState('all');
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
+const PAGE_SIZE = 20;
+const IN_PROGRESS = ['running', 'queued'];
 
-  const batchIds = [
-    ...new Set(results.map((r) => r.batch_id).filter(Boolean).map(String)),
-  ];
+export function RunsPage({ results = [], search, setSearch, onRun, onOpen, onDelete, onClear, cycleActive }) {
+  const [status, setStatus] = useState('all');
+  const [model, setModel] = useState('all');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [page, setPage] = useState(1);
+  useEffect(() => setPage(1), [status, model, from, to, search]);
 
+  const models = useMemo(() => [...new Set(results.map((r) => r.model).filter(Boolean))].sort(), [results]);
   const counts = {
     all: results.length,
     done: results.filter((r) => r.status === 'done').length,
     failed: results.filter((r) => r.status === 'failed').length,
-    running: results.filter((r) => ['running', 'queued'].includes(r.status)).length,
+    running: results.filter((r) => IN_PROGRESS.includes(r.status)).length,
   };
 
-  const statusRows = results.filter((r) =>
-    filter === 'all'
-      ? true
-      : filter === 'running'
-      ? ['running', 'queued'].includes(r.status)
-      : r.status === filter
-  );
-
-  const visible = statusRows.filter(
-    (r) =>
-      `${r.prompt_text || ''} ${r.model || ''} ${r.id}`
-        .toLowerCase()
-        .includes(search.toLowerCase()) &&
-      (roundFilter === 'all' || String(r.round) === roundFilter) &&
-      (batchFilter === 'all' || String(r.batch_id || '') === batchFilter) &&
-      (!fromDate || new Date(r.created_at) >= new Date(`${fromDate}T00:00:00`)) &&
-      (!toDate || new Date(r.created_at) <= new Date(`${toDate}T23:59:59`))
-  );
-
-  const resetFilters = () => {
-    setSearch('');
-    setRoundFilter('all');
-    setBatchFilter('all');
-    setFromDate('');
-    setToDate('');
-  };
+  const filtered = results.filter((r) => {
+    if (status === 'running' ? !IN_PROGRESS.includes(r.status) : status !== 'all' && r.status !== status) return false;
+    if (model !== 'all' && r.model !== model) return false;
+    if (from && new Date(r.created_at) < new Date(`${from}T00:00:00`)) return false;
+    if (to && new Date(r.created_at) > new Date(`${to}T23:59:59`)) return false;
+    return includesText(`${r.prompt_text} ${r.model} #${r.id}`, search);
+  });
+  const view = paginate(filtered, page, PAGE_SIZE);
+  const filtersSet = model !== 'all' || from || to || search;
 
   return (
     <>
-      <SectionHeading
-        eyebrow="EXECUTION HISTORY"
-        title="Tracking runs"
-        description="Inspect individual executions, batch progress and the evidence behind every answer."
-        action={
-          <div className="button-row">
-            <Button
-              variant="secondary"
-              icon={Trash2}
-              onClick={onClear}
-              disabled={!results.length}
-            >
+      <PageHeader
+        title="Runs"
+        description="Every answer collected, newest first. Open one to see its sources and analysis."
+        actions={
+          <>
+            <Button variant="secondary" icon={Trash2} onClick={onClear} disabled={!results.length}>
               Clear history
             </Button>
-            <Button icon={Play} onClick={onRun}>
-              New tracking cycle
+            <Button icon={Play} onClick={onRun} disabled={cycleActive}>
+              {cycleActive ? 'Tracking…' : 'Run tracking'}
             </Button>
-          </div>
+          </>
         }
       />
 
-      <section className="panel">
-        <div className="list-toolbar">
-          <div className="filter-tabs">
-            {[
-              ['all', 'All runs'],
-              ['done', 'Completed'],
-              ['failed', 'Failed'],
-              ['running', 'In progress'],
-            ].map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setFilter(id)}
-                className={filter === id ? 'filter-active' : ''}
-              >
-                {label}
-                <span>{counts[id]}</span>
-              </button>
-            ))}
-          </div>
-          <span className="toolbar-count">Newest first</span>
+      <Card flush>
+        <div className="toolbar">
+          <Tabs
+            label="Filter by status"
+            value={status}
+            onChange={setStatus}
+            tabs={[
+              { id: 'all', label: 'All', count: counts.all },
+              { id: 'done', label: 'Completed', count: counts.done },
+              { id: 'failed', label: 'Failed', count: counts.failed },
+              { id: 'running', label: 'In progress', count: counts.running },
+            ]}
+          />
         </div>
-
-        <div className="run-filter-row">
-          <label className="run-search-field">
-            <Search size={14} />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search prompt or model…"
-            />
-          </label>
-          <label>
-            Batch
-            <select
-              value={batchFilter}
-              onChange={(e) => setBatchFilter(e.target.value)}
-            >
-              <option value="all">All batches</option>
-              {batchIds.map((id) => (
-                <option key={id} value={id}>
-                  Batch {id}
+        <div className="filters">
+          <SearchField value={search} onChange={setSearch} placeholder="Search prompt or engine" />
+          <Field label="Engine">
+            <select className="input" value={model} onChange={(e) => setModel(e.target.value)}>
+              <option value="all">All engines</option>
+              {models.map((m) => (
+                <option key={m} value={m}>
+                  {shortModel(m)}
                 </option>
               ))}
             </select>
-          </label>
-          <label>
-            Round
-            <select
-              value={roundFilter}
-              onChange={(e) => setRoundFilter(e.target.value)}
+          </Field>
+          <Field label="From">
+            <input className="input" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+          </Field>
+          <Field label="To">
+            <input className="input" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+          </Field>
+          {filtersSet && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setModel('all');
+                setFrom('');
+                setTo('');
+                setSearch('');
+              }}
             >
-              <option value="all">All rounds</option>
-              <option value="1">Round 1</option>
-              <option value="2">Round 2</option>
-              <option value="3">Round 3</option>
-            </select>
-          </label>
-          <label>
-            From
-            <input
-              type="date"
-              value={fromDate}
-              onChange={(e) => setFromDate(e.target.value)}
-            />
-          </label>
-          <label>
-            To
-            <input
-              type="date"
-              value={toDate}
-              onChange={(e) => setToDate(e.target.value)}
-            />
-          </label>
-          <button type="button" onClick={resetFilters}>
-            Reset filters
-          </button>
+              Reset
+            </Button>
+          )}
         </div>
 
-        {visible.length ? (
+        {view.rows.length ? (
           <div className="table-wrap">
-            <table className="runs-table">
+            <table className="table">
               <thead>
                 <tr>
                   <th>Prompt</th>
-                  <th>Batch</th>
-                  <th>Model</th>
+                  <th>Engine</th>
                   <th>Status</th>
-                  <th>Duration</th>
-                  <th>Created</th>
-                  <th />
+                  <th className="num">Time</th>
+                  <th className="num">Created</th>
+                  <th>
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
-                {visible.map((r) => (
-                  <tr
-                    key={r.id}
-                    className="click-row"
-                    onClick={() => onOpen(r)}
-                  >
-                    <td>
-                      <span className="prompt-cell">
+                {view.rows.map((r) => (
+                  <tr key={r.id} className="is-clickable" onClick={() => onOpen(r)}>
+                    <td className="cell-main">
+                      <button type="button" className="row-link truncate" onClick={(e) => { e.stopPropagation(); onOpen(r); }}>
                         {r.prompt_text || `Prompt #${r.prompt_id}`}
-                      </span>
-                      <small className="table-subline">
-                        Execution #{r.id} · Round {r.round}
+                      </button>
+                      <small className="muted num">
+                        #{r.id}
+                        {r.batch_id ? ` · batch ${r.batch_id}` : ' · single run'}
+                        {r.round > 1 ? ` · round ${r.round}` : ''}
                       </small>
                     </td>
-                    <td>
-                      {r.batch_id ? (
-                        <span className="batch-tag">Batch {r.batch_id}</span>
-                      ) : (
-                        'Single'
-                      )}
-                    </td>
-                    <td>
-                      <span className="model-cell">{r.model || '—'}</span>
-                    </td>
+                    <td className="muted nowrap">{shortModel(r.model) || '—'}</td>
                     <td>
                       <StatusPill status={r.status} />
                     </td>
-                    <td>
-                      {r.duration_ms
-                        ? `${(r.duration_ms / 1000).toFixed(1)}s`
-                        : '—'}
-                    </td>
-                    <td>{dateTime(r.created_at)}</td>
-                    <td>
-                      <button
-                        type="button"
-                        className="row-more"
+                    <td className="num">{seconds(r.duration_ms)}</td>
+                    <td className="num nowrap">{dateTime(r.created_at)}</td>
+                    <td className="cell-actions">
+                      <IconButton
+                        icon={Trash2}
+                        label={`Delete run #${r.id}`}
+                        className="is-danger"
                         onClick={(e) => {
                           e.stopPropagation();
                           onDelete(r.id);
                         }}
-                        title="Delete execution"
-                      >
-                        <Trash2 size={15} />
-                      </button>
+                      />
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+        ) : results.length ? (
+          <EmptyState compact title="No runs match these filters" />
         ) : (
           <EmptyState
             icon={Activity}
-            title="No runs in this view"
-            description="Adjust the filters or start a tracking batch to see executions."
+            title="No runs yet"
+            description="Start a tracking cycle to send your active prompts to AI engines."
             action={
-              <Button icon={Play} onClick={onRun}>
-                Start tracking
+              <Button icon={Play} onClick={onRun} disabled={cycleActive}>
+                Run tracking
               </Button>
             }
           />
         )}
-      </section>
 
-      {loading && (
-        <div className="page-loading">
-          <Loader2 size={15} /> Refreshing execution history…
-        </div>
-      )}
+        {view.pages > 1 && (
+          <div className="card-foot">
+            <span className="muted num">{filtered.length} runs</span>
+            <Pagination page={view.page} pages={view.pages} onChange={setPage} />
+          </div>
+        )}
+      </Card>
     </>
   );
 }
-
-export default RunsPage;

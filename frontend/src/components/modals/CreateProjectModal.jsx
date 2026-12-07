@@ -1,266 +1,113 @@
 import { useState } from 'react';
-import { ArrowRight, Check, KeyRound, Plus } from 'lucide-react';
 import { Modal } from '../common/Modal';
-import { Button } from '../common/Button';
-import { ProviderMark } from '../common/ProviderMark';
-import { PROVIDER_PRESETS } from '../../constants/providers';
+import { Button, Field } from '../common/ui';
+import { EngineGrid } from '../EngineGrid';
+import { DEFAULT_ENGINE } from '../../constants/providers';
 
-export function CreateProjectModal({ onClose, onSubmit }) {
-  const [projectStep, setProjectStep] = useState(1);
-  const [projectForm, setProjectForm] = useState({
-    brand_name: '',
-    domain: '',
-    aliases: '',
-    competitors: '',
-    description: '',
-    industry: '',
-    market: '',
-    audience: '',
-    topics: '',
-  });
-  const [projectConfig, setProjectConfig] = useState({
-    frequency: 'manual',
-    models: ['OR: openai/gpt-4o-mini'],
-    autoRun: false,
-    scheduleTime: '09:00',
-  });
+const STEPS = ['Brand', 'Context', 'Engines'];
 
-  const handleCreate = () => {
-    onSubmit({ form: projectForm, config: projectConfig });
+export function CreateProjectModal({ onClose, onSubmit, supportedModels, byokKeys }) {
+  const [step, setStep] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [form, setForm] = useState({ brand_name: '', domain: '', aliases: '', competitors: '', description: '', industry: '', market: '', audience: '', topics: '' });
+  const [models, setModels] = useState([DEFAULT_ENGINE]);
+  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+  const canContinue = step !== 0 || (form.brand_name.trim() && form.domain.trim());
+
+  const submit = async () => {
+    setBusy(true);
+    try {
+      await onSubmit({ form, config: { models, frequency: 'manual', scheduleTime: '09:00' } });
+    } finally {
+      setBusy(false);
+    }
   };
 
+  const footer = (
+    <>
+      <ol className="steps" aria-label="Progress">
+        {STEPS.map((s, i) => (
+          <li key={s} aria-current={i === step ? 'step' : undefined} className={i < step ? 'is-done' : undefined}>
+            {s}
+          </li>
+        ))}
+      </ol>
+      {step > 0 && (
+        <Button variant="secondary" onClick={() => setStep((s) => s - 1)}>
+          Back
+        </Button>
+      )}
+      {step < STEPS.length - 1 ? (
+        <Button type="submit" form="create-project" disabled={!canContinue}>
+          Continue
+        </Button>
+      ) : (
+        <Button type="submit" form="create-project" loading={busy} disabled={!models.length}>
+          Create project
+        </Button>
+      )}
+    </>
+  );
+
   return (
-    <Modal
-      title="Set up a brand workspace"
-      subtitle={`Step ${projectStep} of 3 · Configure the identity and engines you want to track.`}
-      onClose={onClose}
-      wide
-    >
-      <div className="onboarding-progress">
-        <i style={{ width: `${(projectStep / 3) * 100}%` }} />
-      </div>
-
-      {projectStep === 1 && (
-        <div className="project-wizard">
-          <div className="wizard-intro">
-            <span className="wizard-step">01 / BRAND IDENTITY</span>
-            <h3>Tell us what to look for.</h3>
-            <p>These details help PromptPulse recognise your brand across AI-generated answers and cited sources.</p>
-          </div>
-          <div className="form-grid project-identity-grid">
-            <label>
-              Brand name <b>*</b>
-              <input
-                value={projectForm.brand_name}
-                onChange={(e) => setProjectForm({ ...projectForm, brand_name: e.target.value })}
-                placeholder="e.g. Northstar Audio"
-                autoFocus
-              />
-            </label>
-            <label>
-              Primary website <b>*</b>
-              <input
-                value={projectForm.domain}
-                onChange={(e) => setProjectForm({ ...projectForm, domain: e.target.value })}
-                placeholder="northstaraudio.com"
-              />
-            </label>
-            <label>
-              Industry / category
-              <input
-                value={projectForm.industry}
-                onChange={(e) => setProjectForm({ ...projectForm, industry: e.target.value })}
-                placeholder="Consumer electronics"
-              />
-            </label>
-            <label>
-              Primary market
-              <input
-                value={projectForm.market}
-                onChange={(e) => setProjectForm({ ...projectForm, market: e.target.value })}
-                placeholder="India, United States, Global…"
-              />
-            </label>
-            <label className="identity-wide">
-              Brand description
-              <textarea
-                rows="2"
-                value={projectForm.description}
-                onChange={(e) => setProjectForm({ ...projectForm, description: e.target.value })}
-                placeholder="What does your brand offer, and what makes it distinct?"
-              />
-            </label>
-            <label>
-              Target audience
-              <input
-                value={projectForm.audience}
-                onChange={(e) => setProjectForm({ ...projectForm, audience: e.target.value })}
-                placeholder="Students, professionals, SMBs…"
-              />
-            </label>
-            <label>
-              Core topics / product areas <span className="field-hint">Comma separated</span>
-              <input
-                value={projectForm.topics}
-                onChange={(e) => setProjectForm({ ...projectForm, topics: e.target.value })}
-                placeholder="wireless audio, travel, ANC"
-              />
-            </label>
-            <label>
-              Brand aliases <span className="field-hint">Optional · comma separated</span>
-              <input
-                value={projectForm.aliases}
-                onChange={(e) => setProjectForm({ ...projectForm, aliases: e.target.value })}
-                placeholder="Northstar, Northstar Audio Co."
-              />
-            </label>
-            <label>
-              Known competitors <span className="field-hint">Optional · comma separated</span>
-              <input
-                value={projectForm.competitors}
-                onChange={(e) => setProjectForm({ ...projectForm, competitors: e.target.value })}
-                placeholder="Acme Audio, Soundhaus"
-              />
-            </label>
-          </div>
-          <div className="wizard-footer">
-            <span>* Required fields</span>
-            <Button
-              icon={ArrowRight}
-              onClick={() => setProjectStep(2)}
-              disabled={!projectForm.brand_name.trim() || !projectForm.domain.trim()}
-            >
-              Continue to AI engines
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {projectStep === 2 && (
-        <div className="project-wizard">
-          <div className="wizard-intro">
-            <span className="wizard-step">02 / AI ENGINES</span>
-            <h3>Choose where your brand should appear.</h3>
-            <p>Select the AI engines you want to include in each tracking cycle. You can change this later in settings.</p>
-          </div>
-          <div className="provider-choice-grid">
-            {PROVIDER_PRESETS.map((provider) => (
-              <button
-                key={provider.id}
-                type="button"
-                className={`provider-choice ${
-                  projectConfig.models.includes(provider.model) ? 'provider-choice-active' : ''
-                }`}
-                onClick={() =>
-                  setProjectConfig((old) => ({
-                    ...old,
-                    models: old.models.includes(provider.model)
-                      ? old.models.filter((x) => x !== provider.model)
-                      : [...old.models, provider.model],
-                  }))
-                }
-              >
-                <ProviderMark provider={provider} />
-                <span>
-                  <strong>{provider.name}</strong>
-                  <small>{provider.route} connection</small>
-                </span>
-                <i>
-                  {projectConfig.models.includes(provider.model) ? <Check size={15} /> : <Plus size={15} />}
-                </i>
-              </button>
-            ))}
-          </div>
-          <div className="wizard-key-note">
-            <KeyRound size={16} />
-            <span>
-              Provider credentials belong to your account. Add or update them under My Profile → Provider API keys. You can configure engines here without entering credentials during project setup.
-            </span>
-          </div>
-          <div className="wizard-footer">
-            <Button variant="secondary" onClick={() => setProjectStep(1)}>
-              Back
-            </Button>
-            <Button
-              icon={ArrowRight}
-              onClick={() => setProjectStep(3)}
-              disabled={!projectConfig.models.length}
-            >
-              Set tracking schedule
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {projectStep === 3 && (
-        <div className="project-wizard">
-          <div className="wizard-intro">
-            <span className="wizard-step">03 / TRACKING SCHEDULE</span>
-            <h3>Choose how often to check.</h3>
-            <p>Choose a preferred cadence for this project. Automated tracking runs automatically on schedule; manual runs remain available anytime.</p>
-          </div>
-          <div className="schedule-options">
-            {[
-              { id: 'manual', title: 'Manual only', desc: 'Run a tracking cycle whenever you choose.' },
-              { id: 'daily', title: 'Every day', desc: 'Automatically check your brand once per day.' },
-              { id: 'weekly', title: 'Every week', desc: 'A weekly pulse across your selected AI engines.' },
-              { id: 'monthly', title: 'Every month', desc: 'A monthly snapshot of your AI visibility.' },
-            ].map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className={`schedule-option ${
-                  projectConfig.frequency === item.id ? 'schedule-option-active' : ''
-                }`}
-                onClick={() =>
-                  setProjectConfig((old) => ({
-                    ...old,
-                    frequency: item.id,
-                    autoRun: item.id !== 'manual',
-                  }))
-                }
-              >
-                <span className="schedule-radio" />
-                <span>
-                  <strong>{item.title}</strong>
-                  <small>{item.desc}</small>
-                </span>
-              </button>
-            ))}
-          </div>
-          {projectConfig.frequency !== 'manual' && (
-            <label className="schedule-time-field">
-              Preferred run time
-              <input
-                type="time"
-                value={projectConfig.scheduleTime || '09:00'}
-                onChange={(e) =>
-                  setProjectConfig((old) => ({ ...old, scheduleTime: e.target.value }))
-                }
-              />
-            </label>
-          )}
-          <div className="wizard-summary">
-            <strong>Workspace summary</strong>
-            <span>
-              {projectForm.brand_name} · {projectConfig.models.length} AI engines ·{' '}
-              {projectConfig.frequency === 'manual'
-                ? 'Manual runs'
-                : `${projectConfig.frequency} schedule`}
-            </span>
-          </div>
-          <div className="wizard-footer">
-            <Button variant="secondary" onClick={() => setProjectStep(2)}>
-              Back
-            </Button>
-            <Button icon={Check} onClick={handleCreate}>
-              Create workspace
-            </Button>
-          </div>
-        </div>
-      )}
+    <Modal title="New project" subtitle="One project tracks one brand." onClose={onClose} footer={footer} size="lg">
+      <form
+        id="create-project"
+        className="form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (step < STEPS.length - 1) setStep((s) => s + 1);
+          else submit();
+        }}
+      >
+        {step === 0 && (
+          <>
+            <div className="form-grid">
+              <Field label="Brand name">
+                <input className="input" autoFocus required value={form.brand_name} onChange={set('brand_name')} placeholder="Northstar Audio" />
+              </Field>
+              <Field label="Website" hint="Used to spot your site in sources">
+                <input className="input" required value={form.domain} onChange={set('domain')} placeholder="northstaraudio.com" />
+              </Field>
+            </div>
+            <Field label="Other names" hint="Comma separated, optional">
+              <input className="input" value={form.aliases} onChange={set('aliases')} placeholder="Northstar, NSA" />
+            </Field>
+            <Field label="Competitors" hint="Comma separated, optional">
+              <input className="input" value={form.competitors} onChange={set('competitors')} placeholder="Sony, Bose" />
+            </Field>
+          </>
+        )}
+        {step === 1 && (
+          <>
+            <p className="muted small">Optional, but it makes suggested prompts and analysis sharper. You can change it later in Settings.</p>
+            <Field label="Description">
+              <textarea className="input" rows={2} autoFocus value={form.description} onChange={set('description')} placeholder="What the brand offers and what sets it apart." />
+            </Field>
+            <div className="form-grid">
+              <Field label="Industry">
+                <input className="input" value={form.industry} onChange={set('industry')} placeholder="Consumer audio" />
+              </Field>
+              <Field label="Primary market">
+                <input className="input" value={form.market} onChange={set('market')} placeholder="India" />
+              </Field>
+              <Field label="Audience">
+                <input className="input" value={form.audience} onChange={set('audience')} placeholder="Frequent travellers" />
+              </Field>
+              <Field label="Topics" hint="Comma separated">
+                <input className="input" value={form.topics} onChange={set('topics')} placeholder="ANC, battery life" />
+              </Field>
+            </div>
+          </>
+        )}
+        {step === 2 && (
+          <>
+            <p className="muted small">Pick the engines to track. Greyed-out engines need your own API key (Profile → API keys).</p>
+            <EngineGrid selected={models} onChange={setModels} supportedModels={supportedModels} byokKeys={byokKeys} />
+            <p className="muted small">We’ll add three starter prompts so you can run right away.</p>
+          </>
+        )}
+      </form>
     </Modal>
   );
 }
-
-export default CreateProjectModal;

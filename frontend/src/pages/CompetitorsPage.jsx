@@ -1,138 +1,87 @@
-import { useState, useEffect } from 'react';
-import { ChevronDown, Layers3, Loader2, Search } from 'lucide-react';
-import { SectionHeading } from '../components/common/SectionHeading';
-import { Pagination } from '../components/common/Pagination';
-import { EmptyState } from '../components/common/EmptyState';
-import { pct } from '../utils/formatters';
+import { useEffect, useState } from 'react';
+import { Layers3 } from 'lucide-react';
+import { Badge, Card, EmptyState, PageHeader, Pagination, SearchField, paginate } from '../components/common/ui';
+import { includesText, pct } from '../utils/formatters';
 
-export function CompetitorsPage({
-  summary,
-  results = [],
-  project,
-  search,
-  setSearch,
-  loading,
-}) {
-  const [pageNumber, setPageNumber] = useState(1);
-  const [competitorsOpen, setCompetitorsOpen] = useState(true);
+const PAGE_SIZE = 15;
 
-  const allCounts = summary?.top_competitors || [];
-  const total = allCounts.reduce((s, c) => s + c.count, 0);
-  const counts = allCounts.filter((c) =>
-    c.brand.toLowerCase().includes((search || '').toLowerCase())
-  );
-  const pages = Math.max(1, Math.ceil(counts.length / 10));
-  const pageRows = counts.slice((pageNumber - 1) * 10, pageNumber * 10);
+export function CompetitorsPage({ summary, project, search, setSearch }) {
+  const [page, setPage] = useState(1);
+  useEffect(() => setPage(1), [search]);
 
-  useEffect(() => {
-    setPageNumber(1);
-  }, [search, pages]);
+  const all = summary?.top_competitors || [];
+  const total = all.reduce((s, c) => s + c.count, 0);
+  const answers = summary?.total_runs || 0;
+  const tracked = new Set((project?.competitors || []).map((c) => c.toLowerCase()));
+  const max = Math.max(1, ...all.map((c) => c.count));
+  const filtered = all.filter((c) => includesText(c.brand, search));
+  const view = paginate(filtered, page, PAGE_SIZE);
+  const missingTracked = (project?.competitors || []).filter((c) => !all.some((x) => x.brand.toLowerCase() === c.toLowerCase()));
 
   return (
     <>
-      <SectionHeading
-        eyebrow="COMPETITIVE LANDSCAPE"
-        title="Competitor intelligence"
-        description={`Understand which brands appear alongside ${project.brand_name} across AI-generated answers.`}
-      />
+      <PageHeader title="Competitors" description={`Brands AI engines name in the same answers as ${project.brand_name}.`} />
 
-      <div className="competitor-board">
-        <section
-          className={`panel competitor-rank-panel ${
-            competitorsOpen ? 'is-expanded' : 'is-collapsed'
-          }`}
-        >
-          <div className="panel-heading">
-            <div>
-              <h2>Most-mentioned competitors</h2>
-              <p>Brands appearing in analysed answers</p>
-            </div>
-            <div className="competitor-heading-actions">
-              <label className="competitor-search">
-                <Search size={14} />
-                <input
-                  value={search || ''}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search competitors…"
-                />
-              </label>
-              <span className="panel-period">{counts.length} BRANDS</span>
-              {pages > 1 && (
-                <Pagination page={pageNumber} pages={pages} onChange={setPageNumber} />
-              )}
-              <button
-                type="button"
-                className="collapse-control icon-collapse"
-                aria-label={
-                  competitorsOpen ? 'Collapse competitors' : 'Expand competitors'
-                }
-                onClick={() => setCompetitorsOpen((v) => !v)}
-              >
-                <ChevronDown
-                  className={competitorsOpen ? 'rotated' : ''}
-                  size={17}
-                />
-              </button>
-            </div>
+      {all.length ? (
+        <Card flush>
+          <div className="toolbar">
+            <span className="muted num">
+              {all.length} brands across {answers} answers
+            </span>
+            <SearchField value={search} onChange={setSearch} placeholder="Search brands" className="toolbar-search" />
           </div>
-
-          {competitorsOpen ? (
-            pageRows.length ? (
-              <>
-                <div className="ranked-competitors">
-                  {pageRows.map((c, i) => (
-                    <div className="ranked-competitor" key={c.brand}>
-                      <span className="competitor-rank">
-                        {String((pageNumber - 1) * 10 + i + 1).padStart(2, '0')}
-                      </span>
-                      <div className="ranked-main">
-                        <div>
-                          <strong>{c.brand}</strong>
-                          <span>{c.count} mentions</span>
-                        </div>
-                        <div className="rank-track">
-                          <i
-                            style={{
-                              width: `${Math.max(
-                                2,
-                                (c.count / Math.max(total, 1)) * 100
-                              )}%`,
-                            }}
-                          />
-                        </div>
-                      </div>
-                      <strong className="rank-share">
-                        {total ? pct((c.count / total) * 100) : '0%'}
-                      </strong>
-                    </div>
+          {view.rows.length ? (
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th className="num col-rank">#</th>
+                    <th>Brand</th>
+                    <th className="col-bar">
+                      <span className="sr-only">Relative mentions</span>
+                    </th>
+                    <th className="num">Answers</th>
+                    <th className="num">Share of mentions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {view.rows.map((c) => (
+                    <tr key={c.brand}>
+                      <td className="num muted col-rank">{all.indexOf(c) + 1}</td>
+                      <td className="cell-main">
+                        {c.brand} {tracked.has(c.brand.toLowerCase()) && <Badge>Tracked</Badge>}
+                      </td>
+                      <td className="col-bar">
+                        <span className="bar bar-thin">
+                          <span className="bar-retrieved" style={{ width: `${(c.count / max) * 100}%` }} />
+                        </span>
+                      </td>
+                      <td className="num">{c.count}</td>
+                      <td className="num">{pct(total ? (c.count / total) * 100 : 0)}</td>
+                    </tr>
                   ))}
-                </div>
-                {pages > 1 && (
-                  <Pagination
-                    page={pageNumber}
-                    pages={pages}
-                    onChange={setPageNumber}
-                  />
-                )}
-              </>
-            ) : (
-              <EmptyState
-                icon={Layers3}
-                title="No competitor mentions yet"
-                description="Competitor co-mentions will appear after completed answers have been analysed."
-              />
-            )
-          ) : null}
-        </section>
-      </div>
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <EmptyState compact title="No brands match" />
+          )}
+          {view.pages > 1 && (
+            <div className="card-foot">
+              <span />
+              <Pagination page={view.page} pages={view.pages} onChange={setPage} />
+            </div>
+          )}
+        </Card>
+      ) : (
+        <EmptyState icon={Layers3} title="No competitor data yet" description="Other brands named in completed answers will be ranked here." />
+      )}
 
-      {loading && (
-        <div className="page-loading">
-          <Loader2 size={15} /> Updating competitor data…
-        </div>
+      {missingTracked.length > 0 && all.length > 0 && (
+        <p className="note">
+          Not yet seen in any answer: {missingTracked.join(', ')}.
+        </p>
       )}
     </>
   );
 }
-
-export default CompetitorsPage;

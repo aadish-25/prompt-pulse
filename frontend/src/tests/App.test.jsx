@@ -15,7 +15,7 @@ describe('App Root Component', () => {
 
     // Should render the public hero headline
     expect(
-      await screen.findByRole('heading', { name: /be the brand/i, level: 1 })
+      await screen.findByRole('heading', { name: /see what ai says about your brand/i, level: 1 })
     ).toBeInTheDocument();
 
     // Should render the interactive theme toggle button on the landing page
@@ -29,7 +29,7 @@ describe('App Root Component', () => {
   it('navigates to login view when Login button is clicked', async () => {
     render(<App />);
 
-    const loginNavBtn = await screen.findByRole('button', { name: /^login$/i });
+    const loginNavBtn = await screen.findByRole('button', { name: /^log in$/i });
     fireEvent.click(loginNavBtn);
 
     // Should show login form
@@ -51,18 +51,15 @@ describe('App Root Component', () => {
   it('navigates to reset view and shows user-friendly recovery copy', async () => {
     render(<App />);
 
-    const loginNavBtn = await screen.findByRole('button', { name: /^login$/i });
+    const loginNavBtn = await screen.findByRole('button', { name: /^log in$/i });
     fireEvent.click(loginNavBtn);
 
     const forgotBtn = await screen.findByRole('button', { name: /forgot password\?/i });
     fireEvent.click(forgotBtn);
 
-    // Should show reset form with clean user copy (no developer apology)
-    expect(
-      screen.getByText(/enter the email associated with your account/i)
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByText(/the reset flow will activate when the backend endpoint is available/i)
-    ).not.toBeInTheDocument();
+    // The reset view is honest that email reset doesn't exist, and offers real ways forward.
+    expect(screen.getByText(/email password reset isn.t available yet/i)).toBeInTheDocument();
+    expect(screen.queryByText(/we sent|check your inbox/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /back to log in/i })).toBeInTheDocument();
   });
 });

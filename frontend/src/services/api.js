@@ -1,14 +1,24 @@
-// Unified API Client for PromptPulse
-// Handles localStorage auth token persistence, standard headers, BYOK key forwarding,
-// central 401 interception (token eviction & 'pp-auth-expired' event), and complete endpoint surface.
+// PromptPulse API client.
+// The auth token lives in localStorage so sessions survive a refresh. Provider API keys
+// (BYOK) live only in memory: they are cleared on refresh and logout, as the Profile
+// page promises, and are never written to browser storage.
 
 const API_BASE = (import.meta.env?.VITE_API_BASE_URL || '/api').replace(/\/$/, '');
+const TOKEN_KEY = 'promptpulse_token';
+const LEGACY_BYOK_KEY = 'promptpulse_byok_keys';
 
-// ── Token Management ──────────────────────────────────────────────────────────
+// Earlier builds persisted provider keys to localStorage. Remove any left behind.
+try {
+  localStorage.removeItem(LEGACY_BYOK_KEY);
+} catch {
+  /* storage unavailable */
+}
+
+// ── Token ─────────────────────────────────────────────────────────────────────
 
 export function getToken() {
   try {
-    return localStorage.getItem('promptpulse_token') || '';
+    return localStorage.getItem(TOKEN_KEY) || '';
   } catch {
     return '';
   }
@@ -16,83 +26,72 @@ export function getToken() {
 
 export function setToken(value) {
   try {
-    if (value) {
-      localStorage.setItem('promptpulse_token', value);
-    } else {
-      localStorage.removeItem('promptpulse_token');
-    }
-  } catch (e) {
-    console.warn('Failed to access localStorage for auth token:', e);
+    if (value) localStorage.setItem(TOKEN_KEY, value);
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    /* storage unavailable: the session simply won't persist */
   }
 }
 
-// Aliases for compatibility
 export const getAuthToken = getToken;
 export const setAuthToken = setToken;
 
-// ── BYOK Management ───────────────────────────────────────────────────────────
+// ── Provider keys (memory only) ───────────────────────────────────────────────
 
-let inMemoryProviderKeys = {};
+export const PROVIDER_KEY_HEADERS = {
+  openrouter: 'X-OpenRouter-Key',
+  groq: 'X-Groq-Key',
+  deepseek: 'X-DeepSeek-Key',
+  tavily: 'X-Tavily-Key',
+};
+
+let providerKeys = {};
 
 export function getByokKeys() {
-  try {
-    const raw = localStorage.getItem('promptpulse_byok_keys');
-    const stored = raw ? JSON.parse(raw) : {};
-    return { ...stored, ...inMemoryProviderKeys };
-  } catch {
-    return { ...inMemoryProviderKeys };
-  }
-}
-
-export function saveByokKeys(keys) {
-  inMemoryProviderKeys = { ...(keys || {}) };
-  try {
-    localStorage.setItem('promptpulse_byok_keys', JSON.stringify(keys || {}));
-  } catch (e) {
-    console.warn('Failed to save BYOK keys to localStorage:', e);
-  }
+  return { ...providerKeys };
 }
 
 export function setProviderKeys(keys) {
-  inMemoryProviderKeys = { ...(keys || {}) };
-  saveByokKeys(keys);
+  providerKeys = Object.fromEntries(
+    Object.entries(keys || {})
+      .map(([k, v]) => [k, typeof v === 'string' ? v.trim() : ''])
+      .filter(([k, v]) => v && k in PROVIDER_KEY_HEADERS)
+  );
 }
 
-// ── Core Fetch Interceptor ────────────────────────────────────────────────────
+export const saveByokKeys = setProviderKeys;
+
+// ── Fetch wrapper ─────────────────────────────────────────────────────────────
+
+function errorMessage(payload, status) {
+  const detail = payload?.detail;
+  if (typeof detail === 'string') return detail;
+  if (Array.isArray(detail)) {
+    const joined = detail.map((d) => d?.msg).filter(Boolean).join('; ');
+    if (joined) return joined;
+  }
+  return detail?.message || payload?.message || `Request failed (${status})`;
+}
 
 export async function api(path, options = {}) {
   const headers = new Headers(options.headers || {});
   const token = getToken();
-
-  if (token && !headers.has('Authorization')) {
-    headers.set('Authorization', `Bearer ${token}`);
-  }
-
+  if (token && !headers.has('Authorization')) headers.set('Authorization', `Bearer ${token}`);
   if (options.body && !(options.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-
-  const byok = getByokKeys();
-  if (byok.openrouter && !headers.has('X-OpenRouter-Key')) headers.set('X-OpenRouter-Key', byok.openrouter);
-  if (byok.groq && !headers.has('X-Groq-Key')) headers.set('X-Groq-Key', byok.groq);
-  if (byok.deepseek && !headers.has('X-DeepSeek-Key')) headers.set('X-DeepSeek-Key', byok.deepseek);
-  if (byok.openai && !headers.has('X-OpenAI-Key')) headers.set('X-OpenAI-Key', byok.openai);
-  if (byok.tavily && !headers.has('X-Tavily-Key')) headers.set('X-Tavily-Key', byok.tavily);
+  for (const [provider, header] of Object.entries(PROVIDER_KEY_HEADERS)) {
+    if (providerKeys[provider] && !headers.has(header)) headers.set(header, providerKeys[provider]);
+  }
 
   const url = path.startsWith('http') ? path : `${API_BASE}${path.startsWith('/') ? path : `/${path}`}`;
   const response = await fetch(url, { ...options, headers });
 
   if (response.status === 401) {
-    // Evict credentials and signal auth expiration
     setToken('');
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('pp-auth-expired', { detail: { path, status: 401 } }));
-    }
+    window.dispatchEvent(new CustomEvent('pp-auth-expired', { detail: { path, status: 401 } }));
   }
-
-  if (response.status === 204) {
-    return null;
-  }
+  if (response.status === 204) return null;
 
   const contentType = response.headers.get('content-type') || '';
   const payload = contentType.includes('application/json')
@@ -100,347 +99,95 @@ export async function api(path, options = {}) {
     : await response.text();
 
   if (!response.ok) {
-    const detail = payload?.detail;
-    const message = typeof detail === 'string'
-      ? detail
-      : detail?.message || payload?.message || `Request failed (${response.status})`;
-    const error = new Error(message);
+    const error = new Error(errorMessage(payload, response.status));
     error.status = response.status;
     error.payload = payload;
     error.isAuthExpired = response.status === 401;
     throw error;
   }
-
   return payload;
 }
 
-// ── Auth Endpoints ────────────────────────────────────────────────────────────
+const send = (method, body) => ({ method, body: body === undefined ? undefined : JSON.stringify(body) });
 
-export async function apiLogin(username, password) {
-  const data = await api('/auth/login', {
-    method: 'POST',
-    body: JSON.stringify({ username, password }),
-  });
+// ── Auth ──────────────────────────────────────────────────────────────────────
+
+async function storeToken(promise) {
+  const data = await promise;
   if (data?.access_token) setToken(data.access_token);
   return data;
 }
 
-export async function apiDemoLogin() {
-  const data = await api('/auth/demo-login', {
-    method: 'POST',
-  });
-  if (data?.access_token) setToken(data.access_token);
-  return data;
-}
-
-export async function apiRegister(userData) {
-  const data = await api('/auth/register', {
-    method: 'POST',
-    body: JSON.stringify(userData),
-  });
-  if (data?.access_token) setToken(data.access_token);
-  return data;
-}
-
-export async function apiGetMe() {
-  return api('/auth/me');
-}
-
-export async function apiUpdateMe(profileData) {
-  return api('/auth/me', {
-    method: 'PATCH',
-    body: JSON.stringify(profileData),
-  });
-}
-
-export async function apiChangePassword(passwordData) {
-  return api('/auth/change-password', {
-    method: 'POST',
-    body: JSON.stringify(passwordData),
-  });
-}
-
-export async function apiResetPassword(email) {
-  return api('/auth/password-reset', {
-    method: 'POST',
-    body: JSON.stringify({ email }),
-  });
-}
+export const apiLogin = (username, password) => storeToken(api('/auth/login', send('POST', { username, password })));
+export const apiDemoLogin = () => storeToken(api('/auth/demo-login', { method: 'POST' }));
+export const apiRegister = (userData) => storeToken(api('/auth/register', send('POST', userData)));
+export const apiGetMe = () => api('/auth/me');
+export const apiUpdateMe = (data) => api('/auth/me', send('PATCH', data));
+export const apiChangePassword = (data) => api('/auth/change-password', send('POST', data));
+export const apiGetQuota = (projectId) => api(`/auth/quota/${projectId}`);
 
 export function apiLogout() {
   setToken('');
   setProviderKeys({});
 }
 
-// ── Models & Presets ──────────────────────────────────────────────────────────
+// ── Projects ──────────────────────────────────────────────────────────────────
 
-export async function apiGetModels() {
-  return api('/models');
-}
+export const apiGetModels = () => api('/models');
+export const apiGetProjects = () => api('/projects');
+export const apiGetProject = (id) => api(`/projects/${id}`);
+export const apiCreateProject = (data) => api('/projects', send('POST', data));
+export const apiUpdateProject = (id, data) => api(`/projects/${id}`, send('PATCH', data));
+export const apiDeleteProject = (id) => api(`/projects/${id}`, { method: 'DELETE' });
+export const apiGetProjectSettings = (id) => api(`/projects/${id}/settings`);
+export const apiUpdateProjectSettings = (id, settings) => api(`/projects/${id}/settings`, send('PUT', settings));
 
-// ── Project Endpoints ─────────────────────────────────────────────────────────
+// ── Prompts ───────────────────────────────────────────────────────────────────
 
-export async function apiGetProjects() {
-  return api('/projects');
-}
+export const apiGetPrompts = (projectId) => api(`/projects/${projectId}/prompts`);
+export const apiBulkCreatePrompts = (projectId, texts) =>
+  api(`/projects/${projectId}/prompts/bulk`, send('POST', { texts }));
+export const apiUpdatePrompt = (id, data) => api(`/prompts/${id}`, send('PATCH', data));
+export const apiUpdatePromptContent = (id, text) => api(`/prompts/${id}/content`, send('PATCH', { text }));
+export const apiDeletePrompt = (id) => api(`/prompts/${id}`, { method: 'DELETE' });
 
-export async function apiGetProject(id) {
-  return api(`/projects/${id}`);
-}
-
-export async function apiCreateProject(projectData) {
-  return api('/projects', {
-    method: 'POST',
-    body: JSON.stringify(projectData),
-  });
-}
-
-export async function apiUpdateProject(id, projectData) {
-  return api(`/projects/${id}`, {
-    method: 'PATCH',
-    body: JSON.stringify(projectData),
-  });
-}
-
-export async function apiDeleteProject(id) {
-  return api(`/projects/${id}`, {
-    method: 'DELETE',
-  });
-}
-
-export async function apiGetProjectSettings(id) {
-  return api(`/projects/${id}/settings`);
-}
-
-export async function apiUpdateProjectSettings(id, settings) {
-  return api(`/projects/${id}/settings`, {
-    method: 'PUT',
-    body: JSON.stringify(settings),
-  });
-}
-
-// ── Prompt Endpoints ──────────────────────────────────────────────────────────
-
-export async function apiGetPrompts(projectId) {
-  return api(`/projects/${projectId}/prompts`);
-}
-
-export async function apiCreatePrompt(projectId, text) {
-  return api(`/projects/${projectId}/prompts`, {
-    method: 'POST',
-    body: JSON.stringify({ text }),
-  });
-}
-
-export async function apiBulkCreatePrompts(projectId, texts) {
-  return api(`/projects/${projectId}/prompts/bulk`, {
-    method: 'POST',
-    body: JSON.stringify({ texts }),
-  });
-}
-
-export async function apiUpdatePrompt(promptId, data) {
-  return api(`/prompts/${promptId}`, {
-    method: 'PATCH',
-    body: JSON.stringify(data),
-  });
-}
-
-export async function apiUpdatePromptContent(promptId, text) {
-  return api(`/prompts/${promptId}/content`, {
-    method: 'PATCH',
-    body: JSON.stringify({ text }),
-  });
-}
-
-export async function apiDeletePrompt(promptId) {
-  return api(`/prompts/${promptId}`, {
-    method: 'DELETE',
-  });
-}
-
-export async function apiRunPromptOnce(promptId, model) {
+export function apiRunPromptOnce(promptId, model) {
   const query = model ? `?model=${encodeURIComponent(model)}` : '';
-  return api(`/prompts/${promptId}/run-once${query}`, {
-    method: 'POST',
-  });
+  return api(`/prompts/${promptId}/run-once${query}`, { method: 'POST' });
 }
 
-export async function apiGenerateVariants(projectId, count, seedTopic, model) {
-  return api(`/projects/${projectId}/prompts/generate-variants`, {
-    method: 'POST',
-    body: JSON.stringify({
-      count: Number(count),
-      seed_topic: seedTopic || null,
-      model: model || undefined,
-    }),
-  });
-}
+export const apiGenerateVariants = (projectId, count, seedTopic, model) =>
+  api(
+    `/projects/${projectId}/prompts/generate-variants`,
+    send('POST', { count: Number(count), seed_topic: seedTopic || null, model: model || undefined })
+  );
 
-// ── Execution, Batches & Multi-Model Cycles ───────────────────────────────────
+// ── Runs ──────────────────────────────────────────────────────────────────────
 
-export async function apiStartBatchRun(projectId, rounds = 1, model = '') {
-  return api(`/projects/${projectId}/runs`, {
-    method: 'POST',
-    body: JSON.stringify({ rounds: Number(rounds), model }),
-  });
-}
+export const apiStartMultiModelRun = (projectId, { rounds = 1, models = [] } = {}) =>
+  api(`/projects/${projectId}/runs/multi-model`, send('POST', { rounds: Number(rounds), models, prompt_scope: 'active' }));
 
-export async function apiStartMultiModelRun(projectId, { rounds = 1, models = [], prompt_scope = 'active' } = {}) {
-  return api(`/projects/${projectId}/runs/multi-model`, {
-    method: 'POST',
-    body: JSON.stringify({
-      rounds: Number(rounds),
-      models,
-      execution_mode: 'parallel',
-      prompt_scope,
-    }),
-  });
-}
+export const apiGetCycle = (id) => api(`/cycles/${id}`);
+export const apiGetResults = (projectId) => api(`/projects/${projectId}/results`);
+export const apiDeleteExecution = (id) => api(`/executions/${id}`, { method: 'DELETE' });
+export const apiClearProjectResults = (projectId) => api(`/projects/${projectId}/results`, { method: 'DELETE' });
 
-export async function apiGetBatch(id) {
-  return api(`/batches/${id}`);
-}
+// ── Analytics ─────────────────────────────────────────────────────────────────
 
-export async function apiGetCycle(id) {
-  return api(`/cycles/${id}`);
-}
-
-export async function apiGetResults(projectId) {
-  return api(`/projects/${projectId}/results`);
-}
-
-export async function apiDeleteExecution(id) {
-  return api(`/executions/${id}`, {
-    method: 'DELETE',
-  });
-}
-
-export async function apiClearProjectResults(projectId) {
-  return api(`/projects/${projectId}/results`, {
-    method: 'DELETE',
-  });
-}
-
-// ── Analytics & Intelligence ──────────────────────────────────────────────────
-
-export async function apiGetSummary(projectId) {
-  return api(`/projects/${projectId}/summary`);
-}
-
-export async function apiGetCitations(projectId) {
-  return api(`/projects/${projectId}/citations`);
-}
-
-export async function apiGetQuota(projectId) {
-  return api(`/auth/quota/${projectId}`);
-}
-
-export async function apiCompareModels(projectId, promptText) {
-  return api(`/projects/${projectId}/compare-models`, {
-    method: 'POST',
-    body: JSON.stringify({ prompt_text: promptText }),
-  });
-}
-
-export async function apiClassifyIntent(text) {
-  return api('/intent/classify', {
-    method: 'POST',
-    body: JSON.stringify({ text }),
-  });
-}
+export const apiGetSummary = (projectId) => api(`/projects/${projectId}/summary`);
+export const apiGetCitations = (projectId) => api(`/projects/${projectId}/citations`);
+export const apiCompareModels = (projectId, promptText) =>
+  api(`/projects/${projectId}/compare-models`, send('POST', { prompt_text: promptText }));
+export const apiClassifyIntent = (text) => api('/intent/classify', send('POST', { text }));
 
 // ── Notifications ─────────────────────────────────────────────────────────────
 
-export async function apiGetNotifications() {
-  return api('/notifications');
-}
+export const apiGetNotifications = () => api('/notifications');
+export const apiMarkNotificationRead = (id) => api(`/notifications/${id}/read`, { method: 'PATCH' });
+export const apiMarkAllNotificationsRead = () => api('/notifications/bulk-read', { method: 'PATCH' });
+export const apiDeleteNotification = (id) => api(`/notifications/${id}`, { method: 'DELETE' });
 
-export async function apiMarkNotificationRead(id) {
-  return api(`/notifications/${id}/read`, {
-    method: 'PATCH',
-  });
-}
+// ── Diagnostics ───────────────────────────────────────────────────────────────
 
-export async function apiMarkAllNotificationsRead() {
-  return api('/notifications/bulk-read', {
-    method: 'PATCH',
-  });
-}
-
-export async function apiDeleteNotification(id) {
-  return api(`/notifications/${id}`, {
-    method: 'DELETE',
-  });
-}
-
-export async function apiSaveNotificationPreferences(preferences) {
-  return api('/notification-preferences', {
-    method: 'PUT',
-    body: JSON.stringify(preferences),
-  });
-}
-
-// ── Diagnostics & Telemetry ───────────────────────────────────────────────────
-
-export async function apiGetCacheStats() {
-  return api('/cache/stats');
-}
-
-export async function apiGetHealth() {
-  return api('/health');
-}
-
-export default {
-  api,
-  getToken,
-  setToken,
-  getAuthToken,
-  setAuthToken,
-  getByokKeys,
-  saveByokKeys,
-  setProviderKeys,
-  apiLogin,
-  apiDemoLogin,
-  apiRegister,
-  apiGetMe,
-  apiUpdateMe,
-  apiChangePassword,
-  apiResetPassword,
-  apiLogout,
-  apiGetModels,
-  apiGetProjects,
-  apiGetProject,
-  apiCreateProject,
-  apiUpdateProject,
-  apiDeleteProject,
-  apiGetProjectSettings,
-  apiUpdateProjectSettings,
-  apiGetPrompts,
-  apiCreatePrompt,
-  apiBulkCreatePrompts,
-  apiUpdatePrompt,
-  apiUpdatePromptContent,
-  apiDeletePrompt,
-  apiRunPromptOnce,
-  apiGenerateVariants,
-  apiStartBatchRun,
-  apiStartMultiModelRun,
-  apiGetBatch,
-  apiGetCycle,
-  apiGetResults,
-  apiDeleteExecution,
-  apiClearProjectResults,
-  apiGetSummary,
-  apiGetCitations,
-  apiGetQuota,
-  apiCompareModels,
-  apiClassifyIntent,
-  apiGetNotifications,
-  apiMarkNotificationRead,
-  apiMarkAllNotificationsRead,
-  apiDeleteNotification,
-  apiSaveNotificationPreferences,
-  apiGetCacheStats,
-  apiGetHealth,
-};
+export const apiGetCacheStats = () => api('/cache/stats');
+export const apiGetHealth = () => api('/health');

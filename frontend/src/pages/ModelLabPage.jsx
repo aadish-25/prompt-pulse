@@ -1,178 +1,116 @@
-import { BrainCircuit, Eye, Loader2, ShieldCheck, Target, Zap } from 'lucide-react';
-import { SectionHeading } from '../components/common/SectionHeading';
-import { Button } from '../components/common/Button';
-import { MetricCard } from '../components/common/MetricCard';
-import { pct, sentimentTone, cx } from '../utils/formatters';
+import { useState } from 'react';
+import { FlaskConical } from 'lucide-react';
+import { Badge, Button, Card, EmptyState, Field, PageHeader } from '../components/common/ui';
+import { MarkdownAnswer } from '../components/common/MarkdownAnswer';
+import { pct, sentimentTone } from '../utils/formatters';
 
-export function ModelLabPage({
-  prompts = [],
-  comparePrompt,
-  setComparePrompt,
-  report,
-  loading,
-  onCompare,
-}) {
+const TONE = { positive: 'ok', negative: 'bad', neutral: 'muted' };
+
+export function ModelLabPage({ prompts = [], report, loading, onCompare, hasOwnKeys }) {
+  const [text, setText] = useState('');
+
   return (
     <>
-      <SectionHeading
-        eyebrow="MODEL INTELLIGENCE"
-        title="Model comparison"
-        description="Run the same customer question across multiple AI engines and compare how each one represents your brand."
+      <PageHeader
+        title="Model lab"
+        description="Ask four engines the same question side by side. Results aren’t saved to your run history."
       />
 
-      <section className="panel compare-form-panel">
-        <div className="compare-intro">
-          <div className="compare-icon">
-            <BrainCircuit size={21} />
+      <Card>
+        <form
+          className="lab-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (text.trim()) onCompare(text.trim());
+          }}
+        >
+          <Field label="Start from a saved prompt" hint="Optional">
+            <select className="input" value="" onChange={(e) => e.target.value && setText(e.target.value)}>
+              <option value="">Choose…</option>
+              {prompts.map((p) => (
+                <option key={p.id} value={p.text}>
+                  {p.text}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Question">
+            <textarea className="input" rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="Which brands offer the best value in this category?" />
+          </Field>
+          <div className="form-foot">
+            <span className="muted small">{hasOwnKeys ? 'Billed to your own keys.' : 'Uses 4 free runs (one per engine).'}</span>
+            <Button type="submit" icon={FlaskConical} loading={loading} disabled={!text.trim()}>
+              {loading ? 'Asking 4 engines…' : 'Compare engines'}
+            </Button>
           </div>
-          <div>
-            <h2>Set up an evaluation</h2>
-            <p>Choose a saved prompt or enter a custom customer question.</p>
-          </div>
-        </div>
+        </form>
+      </Card>
 
-        <label>
-          Prompt to evaluate
-          <select
-            value={comparePrompt}
-            onChange={(e) => setComparePrompt(e.target.value)}
-          >
-            <option value="">Choose a saved prompt…</option>
-            {prompts.map((p) => (
-              <option value={p.text} key={p.id}>
-                {p.text}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <div className="or-divider">
-          <span>OR WRITE YOUR OWN</span>
-        </div>
-
-        <label>
-          Custom prompt
-          <textarea
-            rows="3"
-            value={comparePrompt}
-            onChange={(e) => setComparePrompt(e.target.value)}
-            placeholder="Which brands offer the best value for money in this category?"
-          />
-        </label>
-
-        <div className="compare-submit">
-          <span>
-            <ShieldCheck size={15} /> Evaluates mention presence, rank, sentiment, latency and citations.
-          </span>
-          <Button
-            icon={Zap}
-            onClick={onCompare}
-            disabled={!comparePrompt.trim() || loading}
-          >
-            {loading ? 'Evaluating models…' : 'Compare AI models'}
-          </Button>
-        </div>
-
-        {loading && (
-          <div className="inline-loading">
-            <Loader2 size={18} /> Running a cross-model evaluation. This may take a little while…
-          </div>
-        )}
-      </section>
-
-      {report && (
+      {report ? (
         <>
-          <div className="compare-results-heading">
-            <div>
-              <div className="eyebrow">EVALUATION RESULTS</div>
-              <h2>How the models responded</h2>
-              <p>{report.prompt_text}</p>
+          <div className="stats stats-3">
+            <div className="stat">
+              <span className="stat-label">Engines mentioning you</span>
+              <strong className="stat-value num">
+                {report.models_mentioning_brand} / {report.models_evaluated}
+              </strong>
             </div>
-            <span className="panel-period">
-              {report.models_evaluated} MODELS TESTED
-            </span>
+            <div className="stat">
+              <span className="stat-label">Mention rate</span>
+              <strong className="stat-value num">{pct(report.visibility_score_pct)}</strong>
+            </div>
+            <div className="stat">
+              <span className="stat-label">Question</span>
+              <span className="stat-detail clamp-2">{report.prompt_text}</span>
+            </div>
           </div>
 
-          <div className="metric-grid metric-grid-three">
-            <MetricCard
-              label="Visibility score"
-              value={pct(report.visibility_score_pct)}
-              detail="Models that mentioned your brand"
-              icon={Eye}
-              accent="green"
-            />
-            <MetricCard
-              label="Brand mentions"
-              value={`${report.models_mentioning_brand} / ${report.models_evaluated}`}
-              detail="AI engines that included your brand"
-              icon={Target}
-              accent="blue"
-            />
-            <MetricCard
-              label="Models evaluated"
-              value={report.models_evaluated}
-              detail="Independent model responses"
-              icon={BrainCircuit}
-              accent="violet"
-            />
-          </div>
-
-          <div className="model-result-grid">
-            {(report.evaluations || []).map((e, i) => (
-              <article
-                className="panel model-result-card"
-                key={`${e.model_id}-${i}`}
-              >
-                <div className="model-result-top">
-                  <span className="model-provider">{e.provider}</span>
-                  <span
-                    className={cx(
-                      'mention-badge',
-                      e.mentioned ? 'mention-yes' : 'mention-no'
+          <div className="grid grid-2">
+            {(report.evaluations || []).map((e) => (
+              <Card key={e.model_id} className="lab-result">
+                <header className="lab-result-head">
+                  <div>
+                    <h3>{e.display_name || e.model_id}</h3>
+                    <small className="muted">{e.provider}</small>
+                  </div>
+                  {e.error ? <Badge tone="bad">Failed</Badge> : <Badge tone={e.mentioned ? 'ok' : 'muted'}>{e.mentioned ? `Mentioned${e.rank ? ` · #${e.rank}` : ''}` : 'Not mentioned'}</Badge>}
+                </header>
+                {e.error ? (
+                  <p className="error-text">{e.error}</p>
+                ) : (
+                  <>
+                    <dl className="facts facts-row">
+                      <div>
+                        <dt>Sentiment</dt>
+                        <dd>
+                          <Badge tone={TONE[sentimentTone(e.sentiment)]}>{e.sentiment || '—'}</Badge>
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Latency</dt>
+                        <dd className="num">{e.latency_ms ? `${(e.latency_ms / 1000).toFixed(1)}s` : '—'}</dd>
+                      </div>
+                      <div>
+                        <dt>Citations</dt>
+                        <dd className="num">{e.citations?.length || 0}</dd>
+                      </div>
+                    </dl>
+                    {e.summary && <p>{e.summary}</p>}
+                    {e.full_response && (
+                      <details className="disclosure">
+                        <summary>Full answer</summary>
+                        <MarkdownAnswer text={e.full_response} />
+                      </details>
                     )}
-                  >
-                    {e.mentioned ? 'Brand mentioned' : 'Not mentioned'}
-                  </span>
-                </div>
-                <h3>{e.display_name || e.model_id}</h3>
-                <p>{e.summary || e.error || 'No summary available.'}</p>
-                <div className="model-result-stats">
-                  <div>
-                    <span>Sentiment</span>
-                    <strong
-                      className={`sentiment-chip ${sentimentTone(e.sentiment)}`}
-                    >
-                      {e.sentiment || '—'}
-                    </strong>
-                  </div>
-                  <div>
-                    <span>Rank</span>
-                    <strong>{e.rank ?? '—'}</strong>
-                  </div>
-                  <div>
-                    <span>Latency</span>
-                    <strong>
-                      {e.latency_ms ? `${Math.round(e.latency_ms)} ms` : '—'}
-                    </strong>
-                  </div>
-                  <div>
-                    <span>Citations</span>
-                    <strong>{e.citations?.length || 0}</strong>
-                  </div>
-                </div>
-                <details>
-                  <summary>Read full response</summary>
-                  <div className="full-response">
-                    {e.full_response || e.error || 'No response content.'}
-                  </div>
-                </details>
-              </article>
+                  </>
+                )}
+              </Card>
             ))}
           </div>
         </>
+      ) : (
+        !loading && <EmptyState compact title="No comparison yet" description="Results appear here after you compare." />
       )}
     </>
   );
 }
-
-export default ModelLabPage;
