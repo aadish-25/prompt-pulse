@@ -5,7 +5,15 @@ from app.db import get_db
 from app import models, schemas
 from app.config import MODEL
 from app.services.variants import generate_prompt_variants
-from app.auth import get_byok_keys_from_request, get_current_user_optional, UserContext
+from app.auth import (
+    get_byok_keys_from_request,
+    get_current_user_optional,
+    require_admin_user,
+    UserContext,
+    byok_covers,
+    charge_untracked_llm_calls,
+    ensure_models_allowed,
+)
 from app.logger import logger, log_span
 from app.core.cache import app_cache
 from app.services.intent import classify_prompt_intent, IntentClassification
@@ -48,7 +56,7 @@ def list_projects(db: Session = Depends(get_db), user: UserContext = Depends(get
 
 
 @router.get("/cache/stats")
-def get_cache_stats():
+def get_cache_stats(_admin: UserContext = Depends(require_admin_user)):
     """Returns real-time in-memory cache hit/miss diagnostics."""
     return app_cache.stats()
 
@@ -291,6 +299,9 @@ def generate_variants(
     selected_model = (body.model.strip() if body and body.model else None) or MODEL
     seed_topic = (body.seed_topic.strip() if body and body.seed_topic else None)
     user_keys = get_byok_keys_from_request(request)
+    variant_byok = byok_covers([selected_model], user_keys)
+    ensure_models_allowed([selected_model], variant_byok)
+    charge_untracked_llm_calls(db, project_id, user, variant_byok, 1)
 
     with log_span("generate_variants_endpoint", project=project.brand_name, model=selected_model):
         raw_variants = generate_prompt_variants(

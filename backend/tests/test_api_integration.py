@@ -28,7 +28,10 @@ def test_models_endpoint_returns_supported_models():
 
 
 def test_cache_stats_endpoint():
-    response = client.get("/api/cache/stats")
+    assert client.get("/api/cache/stats").status_code == 403
+    from app.auth import ADMIN_USERNAME, create_access_token
+    admin = {"Authorization": f"Bearer {create_access_token({'sub': ADMIN_USERNAME, 'role': 'admin'})}"}
+    response = client.get("/api/cache/stats", headers=admin)
     assert response.status_code == 200
     stats = response.json()
     assert "backend" in stats

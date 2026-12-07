@@ -44,7 +44,10 @@ class TestSystemDiagnosticsAndCatalogs:
         assert any("gpt-4o" in m for m in data["supported_models"])
 
     def test_cache_telemetry_stats(self):
-        res = client.get("/api/cache/stats")
+        from app.auth import ADMIN_USERNAME, create_access_token
+        admin = {"Authorization": f"Bearer {create_access_token({'sub': ADMIN_USERNAME, 'role': 'admin'})}"}
+        assert client.get("/api/cache/stats").status_code == 403
+        res = client.get("/api/cache/stats", headers=admin)
         assert res.status_code == 200
         stats = res.json()
         assert "backend" in stats
