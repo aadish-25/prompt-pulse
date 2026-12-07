@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Direction 04 — Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600&display=swap" />
+<style>
+  /* Studio: warm and approachable for marketers. Clay + plum palette, soft tiles, plain-language headlines. */
+  :root {
+    --bg: #f3ede6; --tile: #fffaf4; --ink: #2a1f2d; --ink-2: #6b5d6e; --ink-3: #a0939f; --line: #e8ddd1;
+    --plum: #5b2a86; --plum-soft: #ece1f5; --clay: #e07a4f; --clay-soft: #fbe3d6; --sage: #6c9a7f; --sage-soft: #dfece3;
+    --display: 'Bricolage Grotesque', system-ui, sans-serif; --body: 'Figtree', system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--body); }
+  .top { display: flex; align-items: center; gap: 12px; max-width: 1200px; margin: 0 auto; padding: 22px 32px; }
+  .logo { display: flex; align-items: center; gap: 10px; font: 800 20px var(--display); letter-spacing: -0.02em; }
+  .blob { width: 30px; height: 30px; border-radius: 40% 60% 55% 45%; background: var(--plum); }
+  .tabs { margin-left: 24px; display: flex; gap: 4px; background: var(--tile); padding: 4px; border-radius: 999px; }
+  .tabs a { padding: 7px 14px; border-radius: 999px; text-decoration: none; color: var(--ink-2); font-weight: 500; font-size: 14px; }
+  .tabs a.on { background: var(--ink); color: var(--tile); }
+  .top button { margin-left: auto; font: 600 14px var(--body); background: var(--clay); color: #fff; border: 0; padding: 11px 18px; border-radius: 999px; cursor: pointer; }
+  main { max-width: 1200px; margin: 0 auto; padding: 8px 32px 64px; }
+  .hello { display: flex; align-items: flex-end; justify-content: space-between; margin: 16px 0 24px; }
+  h1 { margin: 0; font: 700 40px/1.1 var(--display); letter-spacing: -0.03em; max-width: 18em; }
+  h1 mark { background: none; color: var(--plum); }
+  .hello p { margin: 0; color: var(--ink-2); }
+  .bento { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px; }
+  .t { background: var(--tile); border-radius: 22px; padding: 22px; min-width: 0; }
+  .t h2 { margin: 0 0 4px; font: 700 17px var(--display); }
+  .t .s { color: var(--ink-3); font-size: 13px; margin: 0 0 14px; }
+  .t2 { grid-column: span 2; } .t3 { grid-column: span 3; } .t4 { grid-column: span 4; } .t6 { grid-column: span 6; }
+  .score { background: var(--plum); color: #fff; display: grid; grid-template-columns: 1fr auto; align-items: center; }
+  .score .v { font: 800 76px/1 var(--display); letter-spacing: -0.04em; }
+  .score .l { font-size: 14px; opacity: 0.8; }
+  .ring { width: 120px; height: 120px; }
+  .mini .v { font: 800 40px/1.1 var(--display); letter-spacing: -0.03em; }
+  .mini .l { color: var(--ink-2); font-size: 14px; }
+  .mini.clay { background: var(--clay-soft); } .mini.sage { background: var(--sage-soft); }
+  svg text { font: 500 11px var(--body); fill: var(--ink-3); }
+  svg { overflow: visible; }
+  .answer { display: flex; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); align-items: center; }
+  .answer:first-of-type { border-top: 0; }
+  .face { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; flex: none; font: 700 13px var(--display); }
+  .face.y { background: var(--sage-soft); color: #2f6b49; } .face.n { background: var(--clay-soft); color: #a3461f; }
+  .answer div { flex: 1; min-width: 0; }
+  .answer small { color: var(--ink-3); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { padding: 7px 12px; border-radius: 999px; background: var(--bg); font-weight: 500; font-size: 14px; }
+  .chip b { font-weight: 700; color: var(--plum); margin-left: 6px; }
+  .src { display: grid; gap: 10px; }
+  .src div { display: grid; grid-template-columns: 1fr 64px; gap: 6px 10px; font-size: 14px; }
+  .src i { grid-column: 1 / -1; height: 10px; border-radius: 999px; background: var(--bg); overflow: hidden; }
+  .src i b { display: block; height: 100%; background: var(--ink-2); border-radius: 999px; }
+  .src .own i b { background: var(--plum); }
+  .src .own { font-weight: 600; color: var(--plum); }
+  .src span:nth-child(2) { text-align: right; color: var(--ink-3); }
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="logo"><span class="blob"></span>promptpulse</div>
+  <nav class="tabs"><a class="on" href="#">Overview</a><a href="#">Prompts</a><a href="#">Answers</a><a href="#">Sources</a></nav>
+  <button>Check AI answers now</button>
+</div>
+<main>
+  <div class="hello">
+    <h1>AI recommends <mark>Northstar Audio</mark> more often than not.</h1>
+    <p>Last 2 weeks · 48 answers</p>
+  </div>
+  <div class="bento">
+    <div class="t t3 score">
+      <div><div class="v">60%</div><div class="l">of AI answers mention you<br />29 out of 48</div></div>
+      <svg class="ring" viewBox="0 0 120 120"><circle cx="60" cy="60" r="48" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="14"/><circle cx="60" cy="60" r="48" fill="none" stroke="#fff" stroke-width="14" stroke-linecap="round" stroke-dasharray="0 302" id="ring" transform="rotate(-90 60 60)"/></svg>
+    </div>
+    <div class="t mini clay"><div class="v">33%</div><div class="l">link to your site</div></div>
+    <div class="t mini sage"><div class="v">7</div><div class="l">questions tracked</div></div>
+    <div class="t mini"><div class="v">4</div><div class="l">AI engines</div></div>
+
+    <div class="t t4"><h2>How often you’re mentioned</h2><p class="s">Each dot is one day.</p><svg id="chart" viewBox="0 0 700 200" width="100%"></svg></div>
+    <div class="t t2"><h2>Who else gets named</h2><p class="s">Brands in the same answers.</p><div class="chips" id="comp"></div></div>
+
+    <div class="t t4"><h2>What AI said lately</h2><p class="s">Green means you were named.</p><div id="runs"></div></div>
+    <div class="t t2"><h2>Where AI reads</h2><p class="s">Pages cited out of pages read.</p><div class="src" id="src"></div></div>
+  </div>
+</main>
+<script src="data.js"></script>
+<script>
+  const D = window.PP_DATA;
+  const C = 2 * Math.PI * 48; const ring = document.getElementById('ring'); ring.setAttribute('stroke-dasharray', `${C * 0.604} ${C}`);
+  const svg = document.getElementById('chart'), W = 700, H = 200, p = { l: 6, r: 6, t: 14, b: 26 };
+  const x = (i) => p.l + 10 + (i * (W - p.l - p.r - 20)) / (D.trend.length - 1), y = (v) => p.t + (1 - v / 100) * (H - p.t - p.b);
+  const pts = D.trend.map((d, i) => [x(i), y(d.v)]);
+  let path = `M${pts[0]}`; for (let i = 1; i < pts.length; i++) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], cx = (x0 + x1) / 2; path += ` C${cx},${y0} ${cx},${y1} ${x1},${y1}`; }
+  let s = `<path d="${path} L${pts.at(-1)[0]},${y(0)} L${pts[0][0]},${y(0)} Z" fill="#ece1f5"/><path d="${path}" fill="none" stroke="#5b2a86" stroke-width="3" stroke-linecap="round"/>`;
+  pts.forEach(([a, b], i) => { s += `<circle cx="${a}" cy="${b}" r="5" fill="#fffaf4" stroke="#5b2a86" stroke-width="2.5"/>`; if (i % 3 === 0) s += `<text x="${a}" y="${H - 6}" text-anchor="middle">${D.trend[i].d}</text>`; });
+  svg.innerHTML = s;
+  document.getElementById('runs').innerHTML = D.runs.map((r) => `<div class="answer"><span class="face ${r.mentioned ? 'y' : 'n'}">${r.mentioned ? '✓' : '–'}</span><div><div>${r.q}</div><small>${r.engine} · ${r.date}</small></div></div>`).join('');
+  document.getElementById('comp').innerHTML = D.competitors.map((c) => `<span class="chip">${c.brand}<b>${c.count}</b></span>`).join('');
+  document.getElementById('src').innerHTML = D.sources.map((x) => `<div class="${x.own ? 'own' : ''}"><span>${x.own ? 'Your site' : x.domain}</span><span>${x.cited} of ${x.retrieved}</span><i><b style="width:${(x.cited / x.retrieved) * 100}%"></b></i></div>`).join('');
+</script>
+</body>
+</html>

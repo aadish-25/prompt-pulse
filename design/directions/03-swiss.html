@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Direction 03 — Swiss</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&display=swap" />
+<style>
+  /* Swiss: strict 12-col grid, one grotesk, giant numerals, white + black + a single signal blue. No shadows, no radius. */
+  :root { --bg: #fff; --ink: #0a0a0a; --ink-2: #555; --ink-3: #999; --line: #e5e5e5; --blue: #0047ff; --blue-soft: #e6edff; --f: 'Inter Tight', 'Helvetica Neue', Arial, sans-serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 var(--f); }
+  .page { max-width: 1280px; margin: 0 auto; padding: 0 48px 80px; display: grid; grid-template-columns: repeat(12, 1fr); column-gap: 24px; }
+  header { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; height: 72px; border-bottom: 2px solid var(--ink); }
+  .logo { grid-column: span 3; font-weight: 800; font-size: 18px; letter-spacing: -0.03em; }
+  .logo span { color: var(--blue); }
+  nav { grid-column: span 7; display: flex; gap: 28px; font-weight: 500; }
+  nav a { color: var(--ink-3); text-decoration: none; }
+  nav a.on { color: var(--ink); }
+  header button { grid-column: span 2; justify-self: end; font: 600 14px var(--f); background: var(--blue); color: #fff; border: 0; padding: 11px 18px; cursor: pointer; }
+  .title { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; padding: 40px 0 24px; }
+  .title h1 { grid-column: span 8; margin: 0; font-size: 20px; font-weight: 600; }
+  .title p { grid-column: span 4; margin: 0; color: var(--ink-2); text-align: right; }
+  .hero { grid-column: 1 / 7; border-top: 1px solid var(--ink); padding-top: 12px; }
+  .hero .k { font-weight: 600; font-size: 14px; }
+  .hero .v { font-size: 188px; line-height: 0.86; font-weight: 800; letter-spacing: -0.06em; font-variant-numeric: tabular-nums; margin: 24px 0 18px; }
+  .hero .v sup { font-size: 64px; vertical-align: top; letter-spacing: -0.02em; }
+  .hero p { color: var(--ink-2); max-width: 30em; margin: 0; }
+  .side { grid-column: 7 / -1; display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 24px; align-content: start; }
+  .stat { border-top: 1px solid var(--ink); padding-top: 12px; }
+  .stat .k { font-weight: 600; font-size: 14px; }
+  .stat .v { font-size: 56px; font-weight: 700; letter-spacing: -0.04em; line-height: 1.1; margin-top: 16px; font-variant-numeric: tabular-nums; }
+  .stat .d { color: var(--ink-3); font-size: 13px; }
+  .chart { grid-column: 1 / -1; border-top: 1px solid var(--ink); margin-top: 48px; padding-top: 12px; display: grid; grid-template-columns: subgrid; }
+  .chart .k { grid-column: span 3; font-weight: 600; font-size: 14px; }
+  .chart svg { grid-column: 4 / -1; }
+  svg text { font: 500 11px var(--f); fill: var(--ink-3); }
+  .row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; margin-top: 48px; }
+  .block { border-top: 1px solid var(--ink); padding-top: 12px; }
+  .b7 { grid-column: span 7; } .b5 { grid-column: span 5; }
+  .block h2 { margin: 0 0 18px; font-size: 14px; font-weight: 600; }
+  .runs { list-style: none; margin: 0; padding: 0; }
+  .runs li { display: grid; grid-template-columns: 1fr 90px 46px 56px; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); align-items: baseline; }
+  .runs .e, .runs .dt { color: var(--ink-3); font-size: 13px; }
+  .runs .m { font-weight: 700; font-size: 13px; }
+  .runs .m.y { color: var(--blue); }
+  .dt { text-align: right; }
+  .bars { display: grid; gap: 10px; }
+  .bars div { display: grid; grid-template-columns: 150px 1fr 48px; gap: 12px; align-items: center; font-size: 14px; }
+  .bars i { display: block; height: 20px; background: var(--ink); }
+  .bars .own i { background: var(--blue); }
+  .bars .own { font-weight: 700; }
+  .bars span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <div class="logo">Prompt<span>pulse</span></div>
+    <nav><a class="on" href="#">Overview</a><a href="#">Prompts</a><a href="#">Runs</a><a href="#">Sources</a><a href="#">Competitors</a></nav>
+    <button>Run tracking</button>
+  </header>
+  <div class="title"><h1>Northstar Audio</h1><p>Nov 25 – Dec 7 · 48 answers</p></div>
+
+  <div class="hero">
+    <div class="k">Mention rate</div>
+    <div class="v">60<sup>%</sup></div>
+    <p>29 of 48 AI answers named Northstar Audio. Up from 52% the fortnight before.</p>
+  </div>
+  <div class="side">
+    <div class="stat"><div class="k">Site cited</div><div class="v">33%</div><div class="d">16 answers</div></div>
+    <div class="stat"><div class="k">Runs</div><div class="v">48</div><div class="d">4 failed</div></div>
+    <div class="stat"><div class="k">Prompts</div><div class="v">7</div><div class="d">1 paused</div></div>
+  </div>
+
+  <div class="chart"><div class="k">Daily mention rate</div><svg id="chart" viewBox="0 0 900 180" width="100%"></svg></div>
+
+  <div class="row">
+    <div class="block b7"><h2>Latest answers</h2><ul class="runs" id="runs"></ul></div>
+    <div class="block b5"><h2>Sources cited</h2><div class="bars" id="src"></div>
+      <h2 style="margin-top:40px">Named with you</h2><div class="bars" id="comp"></div></div>
+  </div>
+</div>
+<script src="data.js"></script>
+<script>
+  const D = window.PP_DATA;
+  const svg = document.getElementById('chart'), W = 900, H = 180, b = 22;
+  const step = W / D.trend.length, y = (v) => 6 + (1 - v / 100) * (H - b - 6);
+  let s = `<line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" stroke="#0a0a0a"/>`;
+  D.trend.forEach((d, i) => {
+    s += `<rect x="${i * step + 4}" y="${y(d.v)}" width="${step - 8}" height="${y(0) - y(d.v)}" fill="${i === D.trend.length - 1 ? '#0047ff' : '#0a0a0a'}"/>`;
+    s += `<text x="${i * step + step / 2}" y="${H - 4}" text-anchor="middle">${d.d.replace(/^\w+ /, '')}</text>`;
+  });
+  svg.innerHTML = s;
+  document.getElementById('runs').innerHTML = D.runs.map((r) => `<li><span>${r.q}</span><span class="e">${r.engine}</span><span class="m ${r.mentioned ? 'y' : ''}">${r.mentioned ? 'Yes' : 'No'}</span><span class="dt">${r.date}</span></li>`).join('');
+  document.getElementById('src').innerHTML = D.sources.map((x) => `<div class="${x.own ? 'own' : ''}"><span>${x.domain}</span><span><i style="width:${(x.cited / 19) * 100}%"></i></span><span>${x.cited}</span></div>`).join('');
+  document.getElementById('comp').innerHTML = D.competitors.slice(0, 4).map((c) => `<div><span>${c.brand}</span><span><i style="width:${(c.count / 29) * 100}%;background:#999"></i></span><span>${c.count}</span></div>`).join('');
+</script>
+</body>
+</html>
