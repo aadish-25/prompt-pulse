@@ -273,7 +273,7 @@ class TestFeature4ProjectLifecycle:
         # Update settings
         settings_update = {
             "brand_context": {"industry": "audio", "target_region": "IN"},
-            "models": ["OR: openai/gpt-4o-mini", "GROQ: llama-3.3-70b-versatile"],
+            "models": ["OR: openai/gpt-4o-mini", "GROQ: openai/gpt-oss-120b"],
             "schedule": {"frequency": "weekly", "enabled": True, "time": "08:00"}
         }
         # Scheduled runs use the owner's saved keys, so they're refused until keys are saved.
@@ -480,12 +480,10 @@ class TestFeature7AIProviderAndModelListing:
         assert res.status_code == 200
         models = res.json()["supported_models"]
         # Assert presence of key providers
-        has_or = any("OR:" in m for m in models)
-        has_groq = any("GROQ:" in m for m in models)
-        has_ds = any("DS:" in m for m in models)
-        assert has_or, "Expected OpenRouter models in supported pool"
-        assert has_groq, "Expected Groq models in supported pool"
-        assert has_ds, "Expected DeepSeek models in supported pool"
+        # Every engine is reached through OpenRouter.
+        assert models and all(m.startswith("OR: ") for m in models)
+        for engine in ("openai/", "google/", "meta-llama/", "deepseek/", "anthropic/", "perplexity/"):
+            assert any(engine in m for m in models), engine
 
     def test_f7_02_default_model_is_configured_and_valid(self, client):
         res = client.get("/api/models")
@@ -499,7 +497,7 @@ class TestFeature7AIProviderAndModelListing:
         p_res = client.post(f"/api/projects/{proj['id']}/prompts", json={"text": "Model override prompt"}, headers=user["headers"])
         prompt_id = p_res.json()["id"]
 
-        custom_model = "GROQ: llama-3.3-70b-versatile"
+        custom_model = "OR: meta-llama/llama-3.3-70b-instruct"
         res = client.post(f"/api/prompts/{prompt_id}/run-once?model={custom_model}", headers=user["headers"])
         assert res.status_code == 200
         assert res.json()["status"] == "done"

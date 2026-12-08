@@ -2,7 +2,10 @@ import re
 import difflib
 from typing import Literal
 from pydantic import BaseModel
-from app.config import MODEL, resolve_llm
+import os
+
+from app.config import MODEL, has_trial_key, resolve_llm
+from app.trial import is_trial
 from app.services.structured_output import structured_completion
 from app.logger import logger, log_span
 
@@ -24,6 +27,25 @@ EXTRACTION_SYSTEM_PROMPT = (
     "2. Judge sentiment toward {target_brand}: positive, neutral, negative, or not_mentioned.\n"
     "3. One concise sentence remark explaining the judgment."
 )
+
+
+# A small, very fast model for reading answers. The analysis is a short
+# classification task; running it on the tracked engine made it the slowest step.
+FAST_ANALYSIS_MODEL = os.environ.get("ANALYSIS_MODEL", "GROQ: openai/gpt-oss-20b")
+
+
+def analysis_model(engine: str, user_keys=None) -> str:
+    """The model that reads an answer, billed the same way as the run:
+    the trial's own key on the free trial, the user's key when they brought one
+    (their tracked engine if they have no Groq key), the server key otherwise."""
+    keys = user_keys or {}
+    if is_trial(keys):
+        return FAST_ANALYSIS_MODEL if has_trial_key(FAST_ANALYSIS_MODEL) else engine
+    if keys.get("groq"):
+        return FAST_ANALYSIS_MODEL
+    if any(v for k, v in keys.items() if k != "tavily"):
+        return engine
+    return FAST_ANALYSIS_MODEL if os.environ.get("GROQ_API_KEY", "").strip() else engine
 
 
 def find_target_mentions(
@@ -59,23 +81,29 @@ def analyze_answer(
     user_keys: dict[str, str] | None = None,
 ) -> ExtractionResult:
     with log_span("analyze_answer", brand=target_brand, model=model or MODEL):
-        raw_model = model or MODEL
-        client, clean_model = resolve_llm(raw_model, user_keys=user_keys)
-
-        result = structured_completion(
-            client=client,
-            model=clean_model,
-            messages=[
-                {
-                    "role": "system",
-                    "content": EXTRACTION_SYSTEM_PROMPT.format(target_brand=target_brand),
-                },
-                {"role": "user", "content": answer},
-            ],
-            response_model=ExtractionResult,
-            max_tokens=600,
-            raw_model=raw_model,
-        )
+        engine = model or MODEL
+        messages = [
+            {"role": "system", "content": EXTRACTION_SYSTEM_PROMPT.format(target_brand=target_brand)},
+            {"role": "user", "content": answer},
+        ]
+        result = None
+        fast = analysis_model(engine, user_keys)
+        for raw_model in dict.fromkeys((fast, engine)):
+            try:
+                client, clean_model = resolve_llm(raw_model, user_keys=user_keys)
+                result = structured_completion(
+                    client=client,
+                    model=clean_model,
+                    messages=messages,
+                    response_model=ExtractionResult,
+                    max_tokens=800,
+                    raw_model=raw_model,
+                )
+                break
+            except Exception as exc:
+                if raw_model == engine:
+                    raise
+                logger.warning(f"[EXTRACTION] Fast model {raw_model} failed ({type(exc).__name__}); using {engine}")
 
         # Safety net: strip target brand and close typos from competitor list
         result.other_brands = [

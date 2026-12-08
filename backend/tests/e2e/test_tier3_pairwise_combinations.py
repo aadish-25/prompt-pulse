@@ -188,11 +188,11 @@ class TestTier3PairwiseInteractions:
         p1_prompt = client.post(f"/api/projects/{p1['id']}/prompts", json={"text": "Tenant 1 secret"}, headers=u1["headers"]).json()
         assert client.delete(f"/api/prompts/{p1_prompt['id']}", headers=u2["headers"]).status_code == 404
 
-        # 4. Admin Omniscience
+        # 4. The admin's workspace lists only the admin's own projects
         admin_projects = client.get("/api/projects", headers=admin_headers).json()
         admin_proj_ids = [p["id"] for p in admin_projects]
-        assert p1["id"] in admin_proj_ids
-        assert p2["id"] in admin_proj_ids
+        assert p1["id"] not in admin_proj_ids
+        assert p2["id"] not in admin_proj_ids
 
     def test_t3_pairwise_cascade_deletion_cleans_all_relational_entities(
         self, client, user_factory, project_factory, test_db, mock_external_ai

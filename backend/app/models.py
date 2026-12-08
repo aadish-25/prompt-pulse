@@ -81,6 +81,8 @@ class PromptExecution(Base):
     # When work on this answer began. Answers are queued ahead of time, so this,
     # not created_at, shows whether a cycle is still making progress.
     started_at: Mapped[DateTime | None] = mapped_column(DateTime, nullable=True)
+    # Set when the engine was rate-limited and a free fallback model wrote the answer.
+    answered_by: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
     search_queries: Mapped[list["SearchQuery"]] = relationship(back_populates="execution", order_by="SearchQuery.id.asc()")
     web_search_results: Mapped[list["WebSearchResult"]] = relationship(back_populates="execution", order_by="WebSearchResult.id.asc()")

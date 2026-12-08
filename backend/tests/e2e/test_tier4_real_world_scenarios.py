@@ -58,7 +58,7 @@ class TestTier4RealWorldApplicationScenarios:
                 "target_geography": "Global / Enterprise",
                 "value_proposition": "Real-time user journey analytics with sub-second queries"
             },
-            "models": ["OR: openai/gpt-4o-mini", "GROQ: llama-3.3-70b-versatile"],
+            "models": ["OR: openai/gpt-4o-mini", "GROQ: openai/gpt-oss-120b"],
             "schedule": {"frequency": "daily", "enabled": True, "time": "09:00"}
         }
         for provider, key in (("openrouter", "sk-or-test-1234"), ("groq", "gsk-test-1234"), ("tavily", "tvly-test-1234")):
@@ -168,9 +168,9 @@ class TestTier4RealWorldApplicationScenarios:
         admin_trial = client.get("/api/auth/trial", headers=admin_headers).json()
         assert admin_trial["is_unlimited"] is True
 
-        # Admin can view all projects globally
+        # The admin's workspace lists only the admin's own projects
         admin_all_projects = client.get("/api/projects", headers=admin_headers).json()
-        assert any(p["id"] == m_proj["id"] for p in admin_all_projects)
+        assert not any(p["id"] == m_proj["id"] for p in admin_all_projects)
 
         # Admin can view cache telemetry
         stats_res = client.get("/api/cache/stats", headers=admin_headers)

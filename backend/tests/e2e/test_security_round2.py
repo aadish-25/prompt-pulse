@@ -104,11 +104,11 @@ def test_users_own_keys_never_go_to_the_gateway(monkeypatch):
     monkeypatch.setattr(config, "CUSTOM_LLM_BASE_URL", "https://gateway.example.com/v1")
     monkeypatch.setattr(config, "CUSTOM_LLM_API_KEY", "gateway-key")
 
-    byok_client, _ = resolve_llm("GROQ: llama-3.3-70b-versatile", user_keys={"groq": "user-secret"})
+    byok_client, _ = resolve_llm("GROQ: openai/gpt-oss-120b", user_keys={"groq": "user-secret"})
     assert "gateway.example.com" not in str(byok_client.base_url)
     assert "api.groq.com" in str(byok_client.base_url)
 
-    server_client, _ = resolve_llm("GROQ: llama-3.3-70b-versatile", user_keys={})
+    server_client, _ = resolve_llm("GROQ: openai/gpt-oss-120b", user_keys={})
     assert "gateway.example.com" in str(server_client.base_url)
 
     unprefixed, _ = resolve_llm("openai/gpt-4o-mini", user_keys={"openrouter": "user-secret"})
@@ -119,5 +119,5 @@ def test_gateway_url_alone_is_ignored(monkeypatch):
     """Without the gateway's own key, LLM_BASE_URL would receive the provider keys."""
     monkeypatch.setattr(config, "CUSTOM_LLM_BASE_URL", "https://gateway.example.com/v1")
     monkeypatch.setattr(config, "CUSTOM_LLM_API_KEY", "")
-    server_client, _ = resolve_llm("GROQ: llama-3.3-70b-versatile", user_keys={})
+    server_client, _ = resolve_llm("GROQ: openai/gpt-oss-120b", user_keys={})
     assert "gateway.example.com" not in str(server_client.base_url)

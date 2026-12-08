@@ -32,24 +32,19 @@ DEEPSEEK_BASE_URL = os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.co
 # Google's OpenAI-compatible endpoint for Gemini.
 GEMINI_BASE_URL = os.environ.get("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/")
 
-# Curated Models with Provider Prefixes
-SUPPORTED_MODELS = [
-    # OpenRouter
-    "OR: openai/gpt-4o-mini",
-    "OR: google/gemini-2.5-flash",
-    "OR: meta-llama/llama-3.3-70b-instruct",
-    "OR: openai/gpt-4o",
-    # Groq (ultra-fast inference, high RPM)
-    "GROQ: llama-3.3-70b-versatile",
-    "GROQ: llama-3.1-8b-instant",
-    "GROQ: mixtral-8x7b-32768",
-    # Google Gemini direct
-    "GM: gemini-2.5-flash",
-    "GM: gemini-2.5-flash-lite",
-    # DeepSeek Direct
-    "DS: deepseek-chat",
-    "DS: deepseek-reasoner",
+# The AI engines PromptPulse tracks. Every one is reached through OpenRouter,
+# under the model each brand sells today (checked with a real tool call on
+# 2026-12-08). The UI names them by brand: "ChatGPT", "Gemini" and so on.
+ENGINES = [
+    {"model": "OR: openai/gpt-4o-mini", "name": "ChatGPT", "maker": "OpenAI"},
+    {"model": "OR: google/gemini-2.5-flash-lite", "name": "Gemini", "maker": "Google"},
+    {"model": "OR: meta-llama/llama-3.3-70b-instruct", "name": "Llama", "maker": "Meta"},
+    {"model": "OR: deepseek/deepseek-v4-flash", "name": "DeepSeek", "maker": "DeepSeek"},
+    {"model": "OR: anthropic/claude-haiku-5.5", "name": "Claude", "maker": "Anthropic"},
+    # Perplexity searches the web itself and cannot use our search tool; see llm.run_prompt.
+    {"model": "OR: perplexity/sonar", "name": "Perplexity", "maker": "Perplexity"},
 ]
+SUPPORTED_MODELS = [e["model"] for e in ENGINES]
 
 DEFAULT_MODEL = "OR: openai/gpt-4o-mini"
 MODEL = DEFAULT_MODEL
@@ -105,6 +100,29 @@ def _base_url_for(provider_url: str, is_byok: bool) -> str:
     return provider_url
 
 
+# Models a provider has retired, mapped to what now replaces them, so projects
+# saved with an old engine keep running.
+RETIRED_MODELS = {
+    # Removed by their provider.
+    "GROQ: llama-3.3-70b-versatile": "OR: meta-llama/llama-3.3-70b-instruct",
+    "GROQ: llama-3.1-8b-instant": "OR: meta-llama/llama-3.3-70b-instruct",
+    "GROQ: mixtral-8x7b-32768": "OR: meta-llama/llama-3.3-70b-instruct",
+    "OR: google/gemini-2.5-flash": "OR: google/gemini-2.5-flash-lite",
+    "OR: anthropic/claude-3.5-sonnet": "OR: anthropic/claude-haiku-5.5",
+    "OR: perplexity/sonar-pro": "OR: perplexity/sonar",
+    # Engines now reached through OpenRouter instead of a direct provider.
+    "GM: gemini-2.5-flash": "OR: google/gemini-2.5-flash-lite",
+    "GM: gemini-2.5-flash-lite": "OR: google/gemini-2.5-flash-lite",
+    "DS: deepseek-chat": "OR: deepseek/deepseek-v4-flash",
+    "DS: deepseek-reasoner": "OR: deepseek/deepseek-v4-flash",
+}
+
+
+def current_model(model_name: str) -> str:
+    """The model to call for `model_name`, following RETIRED_MODELS."""
+    return RETIRED_MODELS.get((model_name or "").strip(), model_name)
+
+
 _TRIAL_KEYS = {
     "OR": lambda: DEMO_OPENROUTER_API_KEY,
     "GROQ": lambda: DEMO_GROQ_API_KEY,
@@ -125,7 +143,7 @@ def resolve_llm(
 ) -> tuple[OpenAI, str]:
     """
     Returns an OpenAI-compatible client and the bare model id for a prefixed model
-    ("GROQ: llama-3.3-70b-versatile"). Key order:
+    ("GROQ: openai/gpt-oss-120b"). Key order:
       1. the user's own key for that provider;
       2. on a free-trial request (see app.trial.Credentials), the trial key; a missing
          trial key raises TrialNotConfigured instead of spending the main keys;
@@ -133,7 +151,7 @@ def resolve_llm(
     """
     from app.trial import TrialNotConfigured, is_trial
 
-    raw = (model_name or MODEL or DEFAULT_MODEL).strip()
+    raw = current_model((model_name or MODEL or DEFAULT_MODEL).strip())
     user_keys = user_keys if user_keys is not None else {}
     trial = is_trial(user_keys)
 
@@ -160,7 +178,13 @@ def resolve_llm(
         source = "server key"
 
     logger.info(f"[LLM RESOLVE] Provider: {prefix} ({clean_model}) | Source: {source} | Key: {mask_key(chosen_key)}")
-    client = OpenAI(base_url=_base_url_for(cfg["base_url"], source == "user key"), api_key=chosen_key or "no-key")
+    # max_retries=0: retries follow app.core.retry (1 attempt + 2 retries), not the SDK's own.
+    client = OpenAI(
+        base_url=_base_url_for(cfg["base_url"], source == "user key"),
+        api_key=chosen_key or "no-key",
+        max_retries=0,
+        timeout=90,
+    )
     return client, clean_model
 
 

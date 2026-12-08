@@ -2,8 +2,8 @@
 import os
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends
-from sqlalchemy import func
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app import models, trial
@@ -40,33 +40,88 @@ def public_config(db: Session = Depends(get_db)):
     }
 
 
+# Every status an answer can have. Success is stored as "done".
+ANSWER_STATUSES = ("done", "failed", "queued", "running")
+
+
+@router.get("/admin/users")
+def admin_users(
+    page: int = Query(1, ge=1),
+    size: int = Query(25, ge=1, le=100),
+    q: str = Query("", max_length=80),
+    db: Session = Depends(get_db),
+    _admin: UserContext = Depends(require_admin_user),
+):
+    """One page of accounts, newest first, with their usage."""
+    E = models.PromptExecution
+    query = db.query(models.User)
+    term = q.strip()
+    if term:
+        like = f"%{term}%"
+        query = query.filter(or_(models.User.username.ilike(like), models.User.email.ilike(like)))
+    total = query.count()
+    users = query.order_by(models.User.created_at.desc(), models.User.id.desc()).offset((page - 1) * size).limit(size).all()
+    ids = [u.id for u in users]
+
+    projects, answers, saved = {}, {}, {}
+    if ids:
+        projects = dict(
+            db.query(models.Project.owner_id, func.count(models.Project.id))
+            .filter(models.Project.owner_id.in_(ids))
+            .group_by(models.Project.owner_id)
+            .all()
+        )
+        answers = dict(
+            db.query(models.Project.owner_id, func.count(E.id))
+            .join(models.Prompt, models.Prompt.project_id == models.Project.id)
+            .join(E, E.prompt_id == models.Prompt.id)
+            .filter(models.Project.owner_id.in_(ids))
+            .group_by(models.Project.owner_id)
+            .all()
+        )
+        for user_id, provider in db.query(models.UserApiKey.user_id, models.UserApiKey.provider).filter(models.UserApiKey.user_id.in_(ids)):
+            saved.setdefault(user_id, []).append(provider)
+
+    return {
+        "page": page,
+        "size": size,
+        "total": total,
+        "pages": max(1, -(-total // size)),
+        "items": [
+            {
+                "id": u.id,
+                "username": u.username,
+                "email": u.email,
+                "role": u.role,
+                "created_at": u.created_at,
+                "trial_runs_used": u.trial_runs_used or 0,
+                "projects": projects.get(u.id, 0),
+                "answers": answers.get(u.id, 0),
+                "saved_keys": sorted(saved.get(u.id, [])),
+            }
+            for u in users
+        ],
+    }
+
+
 @router.get("/admin/usage")
 def admin_usage(db: Session = Depends(get_db), _admin: UserContext = Depends(require_admin_user)):
     now = _utcnow()
     since = {"24h": now - timedelta(hours=24), "7d": now - timedelta(days=7), "30d": now - timedelta(days=30)}
     E = models.PromptExecution
 
-    answers = {
-        label: dict(db.query(E.status, func.count(E.id)).filter(E.created_at >= start).group_by(E.status).all())
-        for label, start in since.items()
-    }
+    def tally(start) -> dict:
+        raw = dict(db.query(E.status, func.count(E.id)).filter(E.created_at >= start).group_by(E.status).all())
+        counts = {status: int(raw.pop(status, 0)) for status in ANSWER_STATUSES}
+        counts["other"] = int(sum(raw.values()))
+        counts["total"] = sum(counts.values())
+        return counts
+
+    answers = {label: tally(start) for label, start in since.items()}
     by_model = dict(
         db.query(E.model, func.count(E.id)).filter(E.created_at >= since["30d"]).group_by(E.model).order_by(func.count(E.id).desc()).all()
     )
 
-    projects = dict(db.query(models.Project.owner_id, func.count(models.Project.id)).group_by(models.Project.owner_id).all())
-    answer_counts = dict(
-        db.query(models.Project.owner_id, func.count(E.id))
-        .join(models.Prompt, models.Prompt.project_id == models.Project.id)
-        .join(E, E.prompt_id == models.Prompt.id)
-        .group_by(models.Project.owner_id)
-        .all()
-    )
-    saved = {}
-    for user_id, provider in db.query(models.UserApiKey.user_id, models.UserApiKey.provider):
-        saved.setdefault(user_id, []).append(provider)
-
-    users = db.query(models.User).order_by(models.User.created_at.desc()).limit(200).all()
     total_users = db.query(func.count(models.User.id)).scalar() or 0
     new_users = db.query(func.count(models.User.id)).filter(models.User.created_at >= since["7d"]).scalar() or 0
 
@@ -78,21 +133,8 @@ def admin_usage(db: Session = Depends(get_db), _admin: UserContext = Depends(req
             "total": total_users,
             "new_7d": new_users,
             "trial_runs_used": db.query(func.coalesce(func.sum(models.User.trial_runs_used), 0)).scalar(),
-            "list": [
-                {
-                    "id": u.id,
-                    "username": u.username,
-                    "email": u.email,
-                    "role": u.role,
-                    "created_at": u.created_at,
-                    "trial_runs_used": u.trial_runs_used or 0,
-                    "projects": projects.get(u.id, 0),
-                    "answers": answer_counts.get(u.id, 0),
-                    "saved_keys": sorted(saved.get(u.id, [])),
-                }
-                for u in users
-            ],
         },
+        "projects": db.query(func.count(models.Project.id)).scalar() or 0,
         "answers": answers,
         "answers_by_engine_30d": {(m or "unknown"): n for m, n in by_model.items()},
         "cycles_running": db.query(func.count(models.TrackingCycle.id)).filter(models.TrackingCycle.status.in_(("queued", "running"))).scalar(),
