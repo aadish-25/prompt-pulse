@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { ArrowLeft, Eye, EyeOff } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { BrandMark, ProviderMark, Wordmark } from '../components/common/brand';
 import { PROVIDER_PRESETS } from '../constants/providers';
-import { Button, Field } from '../components/common/ui';
+import { Button, Field, PasswordInput } from '../components/common/ui';
 import { ThemeToggle } from '../components/common/ThemeToggle';
 import { apiRequestPasswordReset } from '../services/api';
 
@@ -106,18 +106,6 @@ function RatePanel() {
         })}
       </ul>
     </figure>
-  );
-}
-
-function PasswordInput(props) {
-  const [show, setShow] = useState(false);
-  return (
-    <span className="input-affix">
-      <input className="input" type={show ? 'text' : 'password'} {...props} />
-      <button type="button" className="input-eye" onClick={() => setShow((v) => !v)} aria-label={show ? 'Hide password' : 'Show password'} title={show ? 'Hide password' : 'Show password'}>
-        {show ? <EyeOff size={16} aria-hidden /> : <Eye size={16} aria-hidden />}
-      </button>
-    </span>
   );
 }
 

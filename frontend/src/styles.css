@@ -1352,8 +1352,70 @@ select.input {
   top: calc(100% + 4px);
   left: 0;
   right: 0;
-  max-height: 320px;
+}
+
+/* New project stays at the top; the project list scrolls under it. */
+.switcher-new {
+  color: var(--brand-text);
+  font-weight: 600;
+}
+
+.switcher-list {
+  display: grid;
+  max-height: 280px;
   overflow-y: auto;
+}
+
+/* Collapsed sidebar: icons only. Desktop only; the phone drawer always shows labels. */
+@media (min-width: 901px) {
+  :root[data-sidebar='collapsed'] {
+    --sidebar-w: 64px;
+  }
+
+  :root[data-sidebar='collapsed'] .sidebar {
+    padding-left: 10px;
+    padding-right: 10px;
+    overflow-x: hidden;
+  }
+
+  :root[data-sidebar='collapsed'] .sidebar-top {
+    flex-direction: column;
+    gap: 10px;
+    padding: 2px 0;
+  }
+
+  :root[data-sidebar='collapsed'] .wordmark,
+  :root[data-sidebar='collapsed'] .sidebar .switcher-copy,
+  :root[data-sidebar='collapsed'] .switcher-trigger > svg,
+  :root[data-sidebar='collapsed'] .nav-label,
+  :root[data-sidebar='collapsed'] .nav-item > span,
+  :root[data-sidebar='collapsed'] .quota {
+    display: none;
+  }
+
+  :root[data-sidebar='collapsed'] .switcher-trigger,
+  :root[data-sidebar='collapsed'] .account-trigger,
+  :root[data-sidebar='collapsed'] .nav-item {
+    justify-content: center;
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  :root[data-sidebar='collapsed'] .nav-item {
+    position: relative;
+  }
+
+  :root[data-sidebar='collapsed'] .live-dot {
+    position: absolute;
+    top: 6px;
+    right: 8px;
+  }
+
+  :root[data-sidebar='collapsed'] .switcher-menu,
+  :root[data-sidebar='collapsed'] .account-menu {
+    right: auto;
+    width: 240px;
+  }
 }
 
 .account-menu {
@@ -1675,6 +1737,12 @@ select.input {
 
 .card-danger .card-head h2 {
   color: var(--bad);
+}
+
+/* A card that is only a heading row: no gap under it. */
+.card-compact > .card-head {
+  align-items: center;
+  margin-bottom: 0;
 }
 
 .toolbar {
@@ -2056,7 +2124,7 @@ select.input {
 
 .domain-bars li {
   display: grid;
-  grid-template-columns: 20px minmax(0, 1.3fr) minmax(60px, 1fr) 56px;
+  grid-template-columns: 30px minmax(0, 1.3fr) minmax(60px, 1fr) 124px;
   align-items: center;
   gap: 10px;
   font-size: 13px;
@@ -2085,6 +2153,24 @@ select.input {
 
 .domain-count {
   text-align: right;
+  white-space: nowrap;
+}
+
+.domain-bars li.is-unseen .domain-unseen {
+  grid-column: 3 / -1;
+  font-size: 12px;
+}
+
+/* Top sources fills its card next to the engine breakdown. */
+.card-fill {
+  display: flex;
+  flex-direction: column;
+}
+
+.card-fill > .domain-bars {
+  flex: 1;
+  align-content: space-between;
+  gap: 12px;
 }
 
 .favicon {
@@ -3563,6 +3649,10 @@ select.input {
     display: inline-grid;
   }
 
+  .sidebar-collapse {
+    display: none;
+  }
+
   .scrim {
     display: block;
     position: fixed;
@@ -3912,4 +4002,59 @@ select.input {
   .engine-rows-meta {
     grid-column: 2 / -1;
   }
+}
+
+/* ── Sources ──────────────────────────────────────────────────────────────── */
+
+.table-sources {
+  table-layout: fixed;
+  width: 100%;
+}
+
+.table-sources .col-num {
+  width: 76px;
+}
+
+.table-sources .col-date {
+  width: 92px;
+}
+
+.table-sources th.num,
+.table-sources td.num {
+  text-align: right;
+}
+
+.card-foot-inline {
+  margin: 4px -20px -20px;
+}
+
+/* ── Create project: step progress ────────────────────────────────────────── */
+
+.stepper {
+  display: grid;
+  gap: 6px;
+  margin-right: auto;
+  min-width: 180px;
+  max-width: 280px;
+  flex: 1;
+}
+
+.stepper-label {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.stepper-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--surface-sunk);
+  overflow: hidden;
+}
+
+.stepper-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brand);
+  transition: width 0.2s ease;
 }

@@ -227,7 +227,8 @@ export function useWorkspace() {
       const competitors = splitList(form.competitors);
       const created = await apiCreateProject({
         brand_name: brand,
-        domain: splitList(form.domain),
+        // The main website first; Top sources highlights it.
+        domain: [...new Set([...splitList(form.domain), ...splitList(form.other_domains || '')])],
         aliases: splitList(form.aliases),
         competitors,
       });

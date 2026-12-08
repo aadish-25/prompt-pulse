@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef } from 'react';
-import { ChevronLeft, ChevronRight, Loader2, Search, X } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Eye, EyeOff, Loader2, Search, X } from 'lucide-react';
 import { cx } from '../../utils/formatters';
 
 export function Button({ children, icon: Icon, variant = 'primary', size, loading = false, className, type = 'button', disabled, ...props }) {
@@ -242,4 +242,20 @@ export function paginate(rows, page, size = 10) {
   const pages = Math.max(1, Math.ceil(rows.length / size));
   const current = Math.min(page, pages);
   return { pages, page: current, rows: rows.slice((current - 1) * size, current * size) };
+}
+
+/** A password or secret field with a show/hide eye button. No eye while disabled. */
+export function PasswordInput({ className, disabled, ...props }) {
+  const [show, setShow] = useState(false);
+  const label = show ? 'Hide' : 'Show';
+  return (
+    <span className="input-affix">
+      <input className={cx('input', className)} type={show && !disabled ? 'text' : 'password'} disabled={disabled} {...props} />
+      {!disabled && (
+        <button type="button" className="input-eye" onClick={() => setShow((v) => !v)} aria-label={`${label} password`} title={`${label} password`}>
+          {show ? <EyeOff size={16} aria-hidden /> : <Eye size={16} aria-hidden />}
+        </button>
+      )}
+    </span>
+  );
 }

@@ -94,9 +94,14 @@ export function OverviewPage({ project, summary, prompts = [], dataVersion, cita
           )}
         </Card>
 
-        <Card title="Top sources" actions={<LinkAction onClick={() => onNavigate('sources')}>All sources</LinkAction>}>
+        <Card
+          title="Top sources"
+          description="Sites the answers read, ranked by how often search found them."
+          className="card-fill"
+          actions={<LinkAction onClick={() => onNavigate('sources')}>All sources</LinkAction>}
+        >
           <DomainBars citations={citations} ownDomains={project.domain || []} />
-          {citations.length > 0 && <BarLegend />}
+          <BarLegend />
         </Card>
       </div>
 
