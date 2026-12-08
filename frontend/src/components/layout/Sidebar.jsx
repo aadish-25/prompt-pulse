@@ -97,8 +97,23 @@ function AccountMenu({ profile, onNavigate, onSignOut }) {
   );
 }
 
-function TrialMeter({ trial, onNavigate }) {
+function TrialMeter({ trial, ownKeys, onNavigate }) {
   if (!trial || trial.is_unlimited) return null;
+  if (ownKeys) {
+    return (
+      <div className="quota">
+        <div className="quota-row">
+          <span>Using your own keys</span>
+        </div>
+        <p>
+          No run limits on engines your keys cover.{' '}
+          <button type="button" className="link" onClick={() => onNavigate('profile')}>
+            Manage keys
+          </button>
+        </p>
+      </div>
+    );
+  }
   const used = Math.min(trial.runs_used || 0, trial.runs_limit || 0);
   const ratio = trial.runs_limit ? used / trial.runs_limit : 1;
   return (
@@ -123,7 +138,7 @@ function TrialMeter({ trial, onNavigate }) {
   );
 }
 
-export function Sidebar({ open, onClose, project, projects, projectId, onSelectProject, onCreateProject, page, onNavigate, cycleActive, trial, profile, onSignOut }) {
+export function Sidebar({ open, onClose, project, projects, projectId, onSelectProject, onCreateProject, page, onNavigate, cycleActive, trial, ownKeys = false, profile, onSignOut }) {
   return (
     <aside className={cx('sidebar', open && 'is-open')} aria-label="Main">
       <div className="sidebar-top">
@@ -158,7 +173,7 @@ export function Sidebar({ open, onClose, project, projects, projectId, onSelectP
       </nav>
 
       <div className="sidebar-foot">
-        <TrialMeter trial={trial} onNavigate={onNavigate} />
+        <TrialMeter trial={trial} ownKeys={ownKeys} onNavigate={onNavigate} />
         <AccountMenu profile={profile} onNavigate={onNavigate} onSignOut={onSignOut} />
       </div>
     </aside>

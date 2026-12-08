@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   apiChangePassword,
+  apiConfirmPasswordReset,
   apiGetMe,
   apiLogin,
   apiLogout,
@@ -94,8 +95,16 @@ export function AuthProvider({ children }) {
     [startSession]
   );
 
+  const resetPassword = useCallback(
+    async (token, newPassword) => {
+      const data = await apiConfirmPasswordReset(token, newPassword);
+      startSession(data.user);
+    },
+    [startSession]
+  );
+
   const updateProfile = useCallback(async (data) => {
-    const updated = await apiUpdateMe(data);
+    const { access_token: _token, ...updated } = await apiUpdateMe(data);
     setProfile((prev) => ({ ...prev, ...updated }));
   }, []);
 
@@ -110,9 +119,11 @@ export function AuthProvider({ children }) {
       register,
       logout,
       updateProfile,
+      resetPassword,
+      // Stores the fresh token the server returns; other sessions end.
       changePassword: apiChangePassword,
     }),
-    [isAuthenticated, profile, loading, error, login, register, logout, updateProfile]
+    [isAuthenticated, profile, loading, error, login, register, logout, updateProfile, resetPassword]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

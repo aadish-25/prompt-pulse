@@ -649,6 +649,71 @@ select.input {
   color: var(--text-3);
 }
 
+/* Saved API keys: one row per provider */
+.key-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.key-list li {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 16px;
+  min-height: 52px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.key-list li:first-child {
+  border-top: 0;
+}
+
+.key-list li.muted {
+  display: block;
+  min-height: 0;
+  padding-top: 12px;
+}
+
+.key-name {
+  font-weight: 500;
+}
+
+.key-form,
+.key-saved {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.key-form .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.key-saved .mono {
+  margin-right: auto;
+}
+
+@media (max-width: 640px) {
+  .key-list li {
+    grid-template-columns: 1fr;
+  }
+}
+
+.schedule {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.schedule p {
+  margin: 0;
+}
+
 /* ── Badges, status, meters ───────────────────────────────────────────────── */
 
 .badge {

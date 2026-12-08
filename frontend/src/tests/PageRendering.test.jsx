@@ -61,21 +61,35 @@ describe('Page rendering and role guarding', () => {
     expect(screen.queryByText('hits')).not.toBeInTheDocument();
   });
 
-  it('shows only real readings on DiagnosticsPage, including a failed health check', () => {
-    render(
-      <DiagnosticsPage
-        profile={{ username: 'admin', is_admin: true }}
-        cacheStats={{ hits: 45, misses: 5 }}
-        apiHealth={{ status: 'error' }}
-        sessionKeys={{ openrouter: 'sk-or-x' }}
-        onRefresh={vi.fn()}
-      />
-    );
+  it('shows only real readings on the Admin page, including a failed health check', () => {
+    const usage = {
+      users: {
+        total: 2,
+        new_7d: 1,
+        trial_runs_used: 3,
+        list: [{ id: 1, username: 'alice', email: 'a@x.com', role: 'user', created_at: '2026-12-01T10:00:00', trial_runs_used: 2, projects: 1, answers: 14, saved_keys: ['groq'] }],
+      },
+      answers: { '24h': { completed: 4, failed: 1 }, '7d': {}, '30d': {} },
+      answers_by_engine_30d: { 'GROQ: llama-3.3-70b-versatile': 14 },
+      cycles_running: 0,
+      system: {
+        queue_mode: 'qstash',
+        cron: { last_tick_at: null },
+        email: false,
+        key_storage: true,
+        trial: { runs: 2, prompts_per_run: 5, engines: [] },
+        keys: { server: { openrouter: true }, trial: { openrouter: false } },
+      },
+    };
+    render(<DiagnosticsPage profile={{ username: 'admin', is_admin: true }} usage={usage} cacheStats={{ hits: 45, misses: 5 }} apiHealth={{ status: 'error' }} onRefresh={vi.fn()} />);
 
     expect(screen.getByText('error')).toBeInTheDocument();
     expect(screen.queryByText(/healthy|online/i)).not.toBeInTheDocument();
     expect(screen.getByText('hits')).toBeInTheDocument();
-    expect(screen.getByText('Set')).toBeInTheDocument();
+    expect(screen.getByText('Never ran')).toBeInTheDocument(); // the scheduler has never checked in
+    expect(screen.getByText('alice')).toBeInTheDocument();
+    expect(screen.getByText('Upstash QStash')).toBeInTheDocument();
+    expect(screen.getByText(/no engines \(no trial keys set\)/)).toBeInTheDocument();
   });
 
   it('renders NotificationsPage items and actions', () => {
@@ -94,20 +108,18 @@ describe('Page rendering and role guarding', () => {
     expect(onRead).toHaveBeenCalledWith(7);
   });
 
-  it('locks profile editing for the environment-configured admin and explains why', () => {
+  it('locks the admin’s username and password, which are set on the server', () => {
     render(
       <ProfilePage
-        profile={{ username: 'admin', email: 'admin@promptpulse.local', is_admin: true }}
+        profile={{ id: 1, username: 'admin', email: 'admin@promptpulse.local', is_admin: true }}
         onSaveProfile={vi.fn()}
         onChangePassword={vi.fn()}
-        onSaveKeys={vi.fn()}
       />
     );
 
     const note = screen.getByTestId('locked-profile-note');
     expect(note).toHaveTextContent(/ADMIN_USERNAME/);
     expect(note).toHaveTextContent(/ADMIN_PASSWORD/);
-    expect(screen.getByRole('button', { name: /save profile/i })).toBeDisabled();
     expect(screen.getByRole('button', { name: /update password/i })).toBeDisabled();
     expect(screen.getByDisplayValue('admin')).toBeDisabled();
   });
@@ -120,7 +132,6 @@ describe('Page rendering and role guarding', () => {
         profile={{ id: 42, username: 'regular_user', email: 'user@example.com' }}
         onSaveProfile={onSaveProfile}
         onChangePassword={onChangePassword}
-        onSaveKeys={vi.fn()}
       />
     );
 
@@ -136,11 +147,31 @@ describe('Page rendering and role guarding', () => {
     await waitFor(() => expect(onChangePassword).toHaveBeenCalledWith({ current_password: 'oldpassword', new_password: 'newpassword123' }));
   });
 
-  it('passes entered API keys to onSaveKeys', () => {
-    const onSaveKeys = vi.fn();
-    render(<ProfilePage profile={{ id: 1, username: 'u', email: 'u@x.com' }} onSaveProfile={vi.fn()} onChangePassword={vi.fn()} onSaveKeys={onSaveKeys} />);
+  it('keeps keys in this tab when the server can’t store them', () => {
+    const applyMemoryKeys = vi.fn();
+    render(<ProfilePage profile={{ id: 1, username: 'u', email: 'u@x.com' }} keys={{ storageEnabled: false, byokKeys: {}, applyMemoryKeys }} onSaveProfile={vi.fn()} onChangePassword={vi.fn()} />);
     fireEvent.change(screen.getByLabelText(/openrouter/i), { target: { value: 'sk-or-123' } });
     fireEvent.click(screen.getByRole('button', { name: /use these keys/i }));
-    expect(onSaveKeys).toHaveBeenCalledWith(expect.objectContaining({ openrouter: 'sk-or-123' }));
+    expect(applyMemoryKeys).toHaveBeenCalledWith(expect.objectContaining({ openrouter: 'sk-or-123' }));
+  });
+
+  it('saves keys to the account, showing only the last 4 characters', async () => {
+    const saveKey = vi.fn().mockResolvedValue(undefined);
+    const removeKey = vi.fn().mockResolvedValue(undefined);
+    render(
+      <ProfilePage
+        profile={{ id: 1, username: 'u', email: 'u@x.com' }}
+        keys={{ storageEnabled: true, savedKeys: [{ provider: 'tavily', last4: 'abcd' }], byokKeys: { tavily: true }, saveKey, removeKey }}
+        onSaveProfile={vi.fn()}
+        onChangePassword={vi.fn()}
+      />
+    );
+    expect(screen.getByText('•••• abcd')).toBeInTheDocument();
+    const groq = screen.getByLabelText(/groq key/i);
+    fireEvent.change(groq, { target: { value: 'gsk_123' } });
+    fireEvent.click(groq.closest('form').querySelector('button[type="submit"]'));
+    await waitFor(() => expect(saveKey).toHaveBeenCalledWith('groq', 'gsk_123'));
+    fireEvent.click(screen.getByRole('button', { name: /remove/i }));
+    await waitFor(() => expect(removeKey).toHaveBeenCalledWith('tavily'));
   });
 });

@@ -2,7 +2,72 @@ import { useEffect, useState } from 'react';
 import { Pencil, Trash2 } from 'lucide-react';
 import { Button, Card, Field, PageHeader } from '../components/common/ui';
 import { EngineGrid } from '../components/EngineGrid';
-import { splitList } from '../utils/formatters';
+import { dateTime, splitList } from '../utils/formatters';
+import { browserTimeZone } from '../context/ProjectContext';
+
+const FREQUENCIES = [
+  ['manual', 'Manual only'],
+  ['daily', 'Every day'],
+  ['weekly', 'Every week'],
+  ['monthly', 'Every 30 days'],
+];
+
+/**
+ * Who can schedule: the admin, or anyone with a saved Tavily key and a saved key for an
+ * engine. Scheduled runs happen while nobody is signed in, so they can't use the free trial.
+ */
+function scheduleBlocker({ isAdmin, keyStorage, byokKeys }) {
+  if (isAdmin) return '';
+  if (!keyStorage) return 'Scheduled runs need saved API keys, and this server isn’t set up to store them.';
+  const hasAiKey = ['openrouter', 'groq', 'gemini', 'deepseek'].some((p) => byokKeys[p]);
+  if (!byokKeys.tavily || !hasAiKey) return 'Scheduled runs use your own keys. Save a Tavily key and a key for at least one engine in Profile.';
+  return '';
+}
+
+function ScheduleFields({ draft, setDraft, blocker, schedulesRunning, onNavigate }) {
+  const on = draft.frequency && draft.frequency !== 'manual';
+  const setSchedule = (patch) => setDraft((d) => ({ ...d, ...patch, timezone: browserTimeZone() }));
+  return (
+    <div className="schedule">
+      <div className="form-grid form-grid-tight">
+        <Field label="Automatic runs">
+          <select className="input" value={blocker && !on ? 'manual' : draft.frequency || 'manual'} disabled={Boolean(blocker) && !on} onChange={(e) => setSchedule({ frequency: e.target.value })}>
+            {FREQUENCIES.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        {on && (
+          <Field label="At" hint={draft.timezone || browserTimeZone()}>
+            <input className="input" type="time" value={draft.scheduleTime || '09:00'} onChange={(e) => setSchedule({ scheduleTime: e.target.value })} required />
+          </Field>
+        )}
+      </div>
+      {blocker && (
+        <p className="muted small">
+          {blocker}{' '}
+          {onNavigate && (
+            <button type="button" className="link" onClick={() => onNavigate('profile')}>
+              Go to Profile
+            </button>
+          )}
+        </p>
+      )}
+      {on && !blocker && <p className="muted small">Runs every active prompt on the engines above that you have a key for. Uses your keys, not free runs.</p>}
+      {on && draft.scheduleStatus && (
+        <p className="alert alert-error small" role="status">
+          <span>Last scheduled run skipped: {draft.scheduleStatus}</span>
+        </p>
+      )}
+      {on && draft.lastScheduledRunAt && !draft.scheduleStatus && <p className="muted small">Last scheduled run or schedule change: {dateTime(draft.lastScheduledRunAt)}.</p>}
+      {on && !schedulesRunning && (
+        <p className="muted small">The scheduler hasn’t checked in recently, so runs may be late. An admin can see its status on the Admin page.</p>
+      )}
+    </div>
+  );
+}
 
 function TagList({ items, empty }) {
   return items?.length ? (
@@ -16,7 +81,20 @@ function TagList({ items, empty }) {
   );
 }
 
-export function SettingsPage({ project, projectConfig, supportedModels, byokKeys, trial, onSaveConfig, onEditProject, onDeleteProject }) {
+export function SettingsPage({
+  project,
+  projectConfig,
+  supportedModels,
+  byokKeys,
+  trial,
+  isAdmin = false,
+  serverConfig = {},
+  onSaveConfig,
+  onEditProject,
+  onDeleteProject,
+  onNavigate,
+}) {
+  const blocker = scheduleBlocker({ isAdmin, keyStorage: serverConfig.key_storage_enabled, byokKeys });
   const [draft, setDraft] = useState(projectConfig);
   const [topics, setTopics] = useState('');
   const [saving, setSaving] = useState('');
@@ -110,7 +188,7 @@ export function SettingsPage({ project, projectConfig, supportedModels, byokKeys
           </form>
         </Card>
 
-        <Card title="Default engines" description="Engines used by default when you start a tracking cycle.">
+        <Card title="Engines and schedule" description="Engines used by default when you start a tracking cycle, and for scheduled runs.">
           <EngineGrid
             selected={draft.models || []}
             onChange={(models) => setDraft((d) => ({ ...d, models }))}
@@ -118,17 +196,13 @@ export function SettingsPage({ project, projectConfig, supportedModels, byokKeys
             byokKeys={byokKeys}
             trial={trial}
           />
-          <div className="form-grid form-grid-tight">
-            <Field label="Automatic runs" hint="Scheduled runs need a job runner this app doesn’t have yet. Start runs by hand for now.">
-              <select className="input" value="manual" disabled>
-                <option value="manual">Manual only (schedules coming soon)</option>
-              </select>
-            </Field>
-          </div>
+          <ScheduleFields draft={draft} setDraft={setDraft} blocker={blocker} schedulesRunning={serverConfig.schedules_running} onNavigate={onNavigate} />
           <div className="form-foot">
-            <span className="muted small">{(draft.models || []).length} engines selected</span>
-            <Button onClick={() => save('engines', { ...draft, frequency: 'manual' })} loading={saving === 'engines'} disabled={!(draft.models || []).length}>
-              Save engines
+            <span className="muted small">
+              {(draft.models || []).length} {(draft.models || []).length === 1 ? 'engine' : 'engines'} selected
+            </span>
+            <Button onClick={() => save('engines', draft)} loading={saving === 'engines'} disabled={!(draft.models || []).length}>
+              Save
             </Button>
           </div>
         </Card>

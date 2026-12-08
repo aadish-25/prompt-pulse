@@ -46,10 +46,15 @@ function configFromSettings(cfg) {
   return {
     models: cfg?.models?.length ? cfg.models : [DEFAULT_ENGINE],
     brandContext: cfg?.brand_context || {},
-    frequency: cfg?.schedule?.frequency || 'manual',
+    frequency: cfg?.schedule?.enabled === false ? 'manual' : cfg?.schedule?.frequency || 'manual',
     scheduleTime: cfg?.schedule?.time || '09:00',
+    timezone: cfg?.schedule?.timezone || '',
+    scheduleStatus: cfg?.schedule_status || '',
+    lastScheduledRunAt: cfg?.last_scheduled_run_at || null,
   };
 }
+
+export const browserTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
 export function settingsPayload(config) {
   return {
@@ -58,7 +63,8 @@ export function settingsPayload(config) {
     schedule: {
       frequency: config.frequency || 'manual',
       enabled: (config.frequency || 'manual') !== 'manual',
-      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+      // Keep the zone the schedule was set in; a save from another zone mustn't move it.
+      timezone: config.timezone || browserTimeZone(),
       time: config.scheduleTime || '09:00',
     },
   };

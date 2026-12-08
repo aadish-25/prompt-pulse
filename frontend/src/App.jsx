@@ -27,8 +27,24 @@ import { ProfilePage } from './pages/ProfilePage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import { DiagnosticsPage } from './pages/DiagnosticsPage';
 import { AUTH_PATHS, authViewFromPath, pageFromPath, pathForPage } from './constants/navigation';
-import { PROVIDER_PRESETS, pickUsableModel } from './constants/providers';
-import { getByokKeys, setProviderKeys } from './services/api';
+import { PROVIDER_PRESETS, pickUsableModel, usesOwnKeys } from './constants/providers';
+import { useAccountKeys } from './hooks/useAccountKeys';
+import { apiGetConfig } from './services/api';
+
+/** The server's optional features (email, saved keys, schedules); all off until known. */
+function useServerConfig(signedIn) {
+  const [config, setConfig] = useState({});
+  useEffect(() => {
+    let live = true;
+    apiGetConfig()
+      .then((c) => live && setConfig(c || {}))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [signedIn]);
+  return config;
+}
 
 const PROJECTLESS_PAGES = ['profile', 'notifications', 'diagnostics'];
 
@@ -52,7 +68,7 @@ function CycleBanner({ cycle, onView }) {
   );
 }
 
-function Workspace() {
+function Workspace({ serverConfig }) {
   const auth = useAuth();
   const proj = useProject();
   const ws = useWorkspace();
@@ -62,7 +78,8 @@ function Workspace() {
   const [page, setPage] = useState(() => pageFromPath(window.location.pathname));
   const [navOpen, setNavOpen] = useState(false);
   const [searches, setSearches] = useState({ prompts: '', runs: '', sources: '', competitors: '' });
-  const [byokKeys, setByokKeys] = useState(getByokKeys);
+  const accountKeys = useAccountKeys();
+  const { byokKeys } = accountKeys;
   const setSearch = (key) => (value) => setSearches((s) => ({ ...s, [key]: value }));
 
   const go = useCallback(
@@ -190,11 +207,14 @@ function Workspace() {
             supportedModels={supportedModels}
             byokKeys={byokKeys}
             trial={proj.trial}
+            isAdmin={Boolean(profile?.is_admin)}
+            serverConfig={serverConfig}
             onSaveConfig={async (config) => {
               await ws.handleSaveConfig(config);
             }}
             onEditProject={() => ws.setModal('edit-project')}
             onDeleteProject={ws.handleDeleteProject}
+            onNavigate={go}
           />
         );
         break;
@@ -203,14 +223,10 @@ function Workspace() {
           <ProfilePage
             profile={profile}
             trial={proj.trial}
-            sessionKeys={byokKeys}
+            keys={accountKeys}
+            emailEnabled={Boolean(serverConfig.email_enabled)}
             onSaveProfile={(data) => ws.runAction(() => auth.updateProfile(data), 'Profile saved.')}
-            onChangePassword={(data) => ws.runAction(() => auth.changePassword(data), 'Password changed.')}
-            onSaveKeys={(keys) => {
-              setProviderKeys(keys);
-              setByokKeys(getByokKeys());
-              ws.notify('API keys will be used for this session.');
-            }}
+            onChangePassword={(data) => ws.runAction(() => auth.changePassword(data), 'Password changed. Other devices were logged out.')}
           />
         );
         break;
@@ -232,7 +248,7 @@ function Workspace() {
             apiHealth={ws.apiHealth}
             loading={ws.diagnosticsLoading}
             onRefresh={ws.loadDiagnostics}
-            sessionKeys={byokKeys}
+            usage={ws.adminUsage}
           />
         );
         break;
@@ -276,6 +292,7 @@ function Workspace() {
         onNavigate={go}
         cycleActive={cycleActive}
         trial={proj.trial}
+        ownKeys={usesOwnKeys(byokKeys)}
         profile={profile}
         onSignOut={auth.logout}
       />
@@ -385,6 +402,7 @@ function Root() {
   const [view, setView] = useState(() => authViewFromPath(window.location.pathname));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const serverConfig = useServerConfig(auth.isAuthenticated);
 
   const navigate = useCallback((next) => {
     setView(next);
@@ -428,10 +446,12 @@ function Root() {
         error={error || auth.error}
         onSignIn={submit(({ username, password }) => auth.login(username, password))}
         onRegister={submit(auth.register)}
+        onReset={submit(({ token, password }) => auth.resetPassword(token, password))}
+        resetEnabled={Boolean(serverConfig.password_reset_enabled)}
       />
     );
   }
-  return <Workspace />;
+  return <Workspace serverConfig={serverConfig} />;
 }
 
 export default function App() {

@@ -124,8 +124,21 @@ async function storeToken(promise) {
 export const apiLogin = (username, password) => storeToken(api('/auth/login', send('POST', { username, password })));
 export const apiRegister = (userData) => storeToken(api('/auth/register', send('POST', userData)));
 export const apiGetMe = () => api('/auth/me');
-export const apiUpdateMe = (data) => api('/auth/me', send('PATCH', data));
-export const apiChangePassword = (data) => api('/auth/change-password', send('POST', data));
+// Returns a fresh token too: sessions carry the username, so a rename needs one.
+export const apiUpdateMe = (data) => storeToken(api('/auth/me', send('PATCH', data)));
+// Returns a fresh session token: the server ends every other session on a password change.
+export const apiChangePassword = (data) => storeToken(api('/auth/change-password', send('POST', data)));
+export const apiRequestPasswordReset = (email) => api('/auth/password-reset', send('POST', { email }));
+export const apiConfirmPasswordReset = (token, newPassword) =>
+  storeToken(api('/auth/password-reset/confirm', send('POST', { token, new_password: newPassword })));
+
+/** Which optional features this server has on: email, saved keys, queue, schedules. */
+export const apiGetConfig = () => api('/config');
+/** `{ storage_enabled, keys: [{ provider, last4, updated_at }] }`; never the keys themselves. */
+export const apiListKeys = () => api('/auth/keys');
+export const apiSaveKey = (provider, key) => api(`/auth/keys/${provider}`, send('PUT', { key }));
+export const apiDeleteKey = (provider) => api(`/auth/keys/${provider}`, { method: 'DELETE' });
+export const apiGetAdminUsage = () => api('/admin/usage');
 /** Free-trial runs and prompt suggestions used and left for this account. */
 export const apiGetTrial = () => api('/auth/trial');
 
