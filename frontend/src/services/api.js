@@ -25,6 +25,7 @@ export function getToken() {
 }
 
 export function setToken(value) {
+  clearApiCache();
   try {
     if (value) localStorage.setItem(TOKEN_KEY, value);
     else localStorage.removeItem(TOKEN_KEY);
@@ -74,7 +75,45 @@ function errorMessage(payload, status) {
   return detail?.message || payload?.message || `Request failed (${status})`;
 }
 
+// ── Response cache ────────────────────────────────────────────────────────────
+// GET responses are kept in memory for a minute, per session, and identical
+// requests already in flight share one fetch. Switching tabs or pages back and
+// forth therefore costs nothing. Anything that changes data clears it all.
+// Live status (cycles, notifications), auth and admin readings are never cached.
+
+const CACHE_TTL_MS = 60_000;
+const UNCACHED = [/^\/cycles\//, /^\/notifications/, /^\/notification-preferences/, /^\/auth\//, /^\/admin\//, /^\/health/, /^\/cache\//, /^\/config/];
+const responseCache = new Map();
+
+export function clearApiCache() {
+  responseCache.clear();
+}
+
+function cacheable(path, options) {
+  const method = (options.method || 'GET').toUpperCase();
+  return method === 'GET' && !options.fresh && !UNCACHED.some((re) => re.test(path));
+}
+
 export async function api(path, options = {}) {
+  if (!cacheable(path, options)) {
+    const result = await request(path, options);
+    if ((options.method || 'GET').toUpperCase() !== 'GET') clearApiCache();
+    return result;
+  }
+  const key = `${getToken()}|${path}`;
+  const hit = responseCache.get(key);
+  if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.promise;
+  const promise = request(path, options);
+  responseCache.set(key, { at: Date.now(), promise });
+  promise.catch(() => {
+    if (responseCache.get(key)?.promise === promise) responseCache.delete(key);
+  });
+  return promise;
+}
+
+async function request(path, options = {}) {
+  const { fresh: _fresh, ...fetchOptions } = options;
+  options = fetchOptions;
   const headers = new Headers(options.headers || {});
   const token = getToken();
   if (token && !headers.has('Authorization')) headers.set('Authorization', `Bearer ${token}`);

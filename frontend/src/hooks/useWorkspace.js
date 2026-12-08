@@ -24,6 +24,7 @@ import {
   apiUpdatePrompt,
   apiUpdatePromptContent,
   getByokKeys,
+  clearApiCache,
 } from '../services/api';
 import { settingsPayload, useProject } from '../context/ProjectContext';
 import { useAuth } from '../context/AuthContext';
@@ -198,6 +199,7 @@ export function useWorkspace() {
       const finished = TERMINAL.includes(cycle.status);
       if (progress !== lastProgress.current || finished) {
         lastProgress.current = progress;
+        clearApiCache(); // new answers: every cached reading is out of date
         await loadProjectData(projectId, { quiet: true });
       }
       if (!finished || cancelled) return;

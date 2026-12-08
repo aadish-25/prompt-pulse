@@ -177,3 +177,26 @@ describe('Unified API Client & Storage Contract', () => {
   });
 
 });
+
+describe('response cache', () => {
+  it('shares one GET within a minute and clears on any change', async () => {
+    const { api, clearApiCache } = await import('../services/api');
+    clearApiCache();
+    const fetchMock = vi.spyOn(global, 'fetch').mockImplementation(async () => ({
+      status: 200,
+      ok: true,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      json: async () => ({ ok: true }),
+    }));
+    await Promise.all([api('/projects'), api('/projects')]);
+    await api('/projects');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await api('/projects', { method: 'POST', body: '{}' });
+    await api('/projects');
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    await api('/cycles/5');
+    await api('/cycles/5');
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+    fetchMock.mockRestore();
+  });
+});
