@@ -146,6 +146,7 @@ def list_runs(
             status=ex.status,
             error=ex.error,
             model=ex.model,
+            answered_by=ex.answered_by,
             duration_ms=ex.duration_ms,
             mentioned=bool(was_mentioned),
         )

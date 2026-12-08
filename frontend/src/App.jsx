@@ -194,7 +194,7 @@ function Workspace({ serverConfig }) {
             report={ws.compareReport}
             loading={ws.compareLoading}
             onCompare={ws.handleCompareModels}
-            hasOwnKeys={Boolean(profile?.is_admin || (byokKeys.openrouter && byokKeys.groq))}
+            hasOwnKeys={Boolean(profile?.is_admin || byokKeys.openrouter || byokKeys.gemini)}
             onNavigate={go}
           />
         );

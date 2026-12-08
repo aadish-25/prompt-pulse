@@ -69,15 +69,26 @@ describe('Page rendering and role guarding', () => {
     expect(screen.queryByText('hits')).not.toBeInTheDocument();
   });
 
-  it('shows only real readings on the Admin page, including a failed health check', () => {
+  it('shows only real readings on the Admin page, including a failed health check', async () => {
+    vi.spyOn(global, 'fetch').mockImplementation(async () => ({
+      status: 200,
+      ok: true,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      json: async () => ({
+        page: 1,
+        size: 25,
+        total: 1,
+        pages: 1,
+        items: [{ id: 1, username: 'alice', email: 'a@x.com', role: 'user', created_at: '2026-12-01T10:00:00', trial_runs_used: 2, projects: 1, answers: 14, saved_keys: ['groq'] }],
+      }),
+    }));
     const usage = {
       users: {
         total: 2,
         new_7d: 1,
         trial_runs_used: 3,
-        list: [{ id: 1, username: 'alice', email: 'a@x.com', role: 'user', created_at: '2026-12-01T10:00:00', trial_runs_used: 2, projects: 1, answers: 14, saved_keys: ['groq'] }],
       },
-      answers: { '24h': { completed: 4, failed: 1 }, '7d': {}, '30d': {} },
+      answers: { '24h': { done: 4, failed: 1, queued: 0, running: 0, other: 0, total: 5 }, '7d': {}, '30d': {} },
       answers_by_engine_30d: { 'GROQ: openai/gpt-oss-120b': 14 },
       cycles_running: 0,
       system: {
@@ -95,9 +106,13 @@ describe('Page rendering and role guarding', () => {
     expect(screen.queryByText(/healthy|online/i)).not.toBeInTheDocument();
     expect(screen.getByText('hits')).toBeInTheDocument();
     expect(screen.getByText('Never ran')).toBeInTheDocument(); // the scheduler has never checked in
-    expect(screen.getByText('alice')).toBeInTheDocument();
     expect(screen.getByText('Upstash QStash')).toBeInTheDocument();
     expect(screen.getByText(/no engines \(no trial keys set\)/)).toBeInTheDocument();
+    expect(screen.getByText(/4 done, 1 failed/)).toBeInTheDocument();
+    // Accounts come a page at a time from /admin/users.
+    expect(await screen.findByText('alice')).toBeInTheDocument();
+    expect(global.fetch.mock.calls.some((c) => String(c[0]).includes('/admin/users?page=1&size=25'))).toBe(true);
+    vi.restoreAllMocks();
   });
 
   it('renders NotificationsPage items and actions', () => {
