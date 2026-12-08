@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import update
 from app.db import SessionLocal
 from app import models
-from app.config import CONCURRENT_WORKERS
+from app.config import MODEL, CONCURRENT_WORKERS
 from app.services.llm import run_prompt
 from app.services.extraction import find_target_mentions, analyze_answer
 from app.logger import logger, log_span
@@ -19,8 +19,9 @@ def execute_single_execution(
     model: str | None = None,
     user_keys: dict[str, str] | None = None,
 ) -> models.PromptExecution:
+    # Record the engine up front so failed answers still show (and filter by) their engine.
     execution = models.PromptExecution(
-        prompt_id=prompt.id, round=round_num, batch_id=batch_id, status="running"
+        prompt_id=prompt.id, round=round_num, batch_id=batch_id, status="running", model=(model or MODEL)
     )
     db.add(execution)
     db.commit()

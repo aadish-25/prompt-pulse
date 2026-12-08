@@ -146,3 +146,20 @@ def test_old_results_endpoint_is_gone(client, user_factory, project_factory):
     user = user_factory()
     project = project_factory(user["headers"])
     assert client.get(f"/api/projects/{project['id']}/results", headers=user["headers"]).status_code == 405
+
+
+def test_failed_answer_keeps_its_engine(client, user_factory, project_factory, monkeypatch):
+    """The engine used to be saved only on success, so failed rows showed no engine."""
+    import app.services.runner as runner
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("provider down")
+
+    monkeypatch.setattr(runner, "run_prompt", broken)
+    user = user_factory()
+    project = project_factory(user["headers"])
+    prompt = client.post(f"/api/projects/{project['id']}/prompts", json={"text": "best crm"}, headers=user["headers"]).json()
+    client.post(f"/api/prompts/{prompt['id']}/run-once?model=GROQ: llama-3.3-70b-versatile", headers=user["headers"])
+    rows = client.get(f"/api/projects/{project['id']}/runs", headers=user["headers"]).json()["items"]
+    assert rows and rows[0]["status"] == "failed"
+    assert rows[0]["model"] == "GROQ: llama-3.3-70b-versatile"
