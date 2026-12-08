@@ -7,7 +7,7 @@ import {
   apiGetProjects,
   apiGetPrompts,
   apiGetTrial,
-  apiGetResults,
+  apiGetRunStats,
   apiGetSummary,
   apiUpdateProjectSettings,
 } from '../services/api';
@@ -40,7 +40,7 @@ const DEFAULT_CONFIG = {
   brandContext: {},
 };
 
-const EMPTY_DATA = { project: null, prompts: [], summary: null, citations: [], results: [], trial: null };
+const EMPTY_DATA = { project: null, prompts: [], summary: null, citations: [], runStats: null, trial: null, version: 0 };
 
 function configFromSettings(cfg) {
   return {
@@ -97,12 +97,12 @@ export function ProjectProvider({ children }) {
     if (!id) return;
     const seq = ++requestSeq.current;
     if (!quiet) setPageLoading(true);
-    const [p, prompts, summary, citations, results, trial, settings] = await Promise.allSettled([
+    const [p, prompts, summary, citations, runStats, trial, settings] = await Promise.allSettled([
       apiGetProject(id),
       apiGetPrompts(id),
       apiGetSummary(id),
       apiGetCitations(id),
-      apiGetResults(id),
+      apiGetRunStats(id),
       apiGetTrial(),
       apiGetProjectSettings(id),
     ]);
@@ -116,14 +116,16 @@ export function ProjectProvider({ children }) {
         prompts: value(prompts, same ? old.prompts : []),
         summary: value(summary, same ? old.summary : null),
         citations: value(citations, same ? old.citations : []),
-        results: value(results, same ? old.results : []),
+        runStats: value(runStats, same ? old.runStats : null),
         trial: value(trial, old.trial),
+        // Bumped on every load so pages that fetch their own run data refetch too.
+        version: old.version + 1,
       };
     });
     if (settings.status === 'fulfilled') setProjectConfig(configFromSettings(settings.value));
     setDataProjectId(String(id));
 
-    const failed = [p, prompts, summary, citations, results, trial, settings].find((r) => r.status === 'rejected');
+    const failed = [p, prompts, summary, citations, runStats, trial, settings].find((r) => r.status === 'rejected');
     setLoadError(failed && !failed.reason?.isAuthExpired ? failed.reason?.message || 'Some project data could not be loaded.' : '');
     if (!quiet) setPageLoading(false);
   }, []);
@@ -206,7 +208,8 @@ export function ProjectProvider({ children }) {
       prompts: ready ? data.prompts : [],
       summary: ready ? data.summary : null,
       citations: ready ? data.citations : [],
-      results: ready ? data.results : [],
+      runStats: ready ? data.runStats : null,
+      dataVersion: data.version,
       trial: data.trial,
       refreshTrial,
       setPrompts,

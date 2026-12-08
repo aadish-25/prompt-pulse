@@ -7,13 +7,22 @@ import { NotificationsPage } from '../pages/NotificationsPage';
 import { ProfilePage } from '../pages/ProfilePage';
 
 describe('Page rendering and role guarding', () => {
-  it('renders OverviewPage KPIs with their sample size', () => {
+  it('renders OverviewPage KPIs, the trend and recent runs from their own endpoints', async () => {
+    const run = { id: 101, prompt_id: 1, prompt_text: 'Top AI tools', model: 'OR: openai/gpt-4o-mini', status: 'done', duration_ms: 1200, created_at: new Date().toISOString() };
+    vi.spyOn(global, 'fetch').mockImplementation(async (url) => ({
+      status: 200,
+      ok: true,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      json: async () => (String(url).includes('/visibility-trend') ? [{ date: '2026-12-01', total: 4, mentioned: 3 }] : { items: [run], next_cursor: null }),
+    }));
+
     render(
       <OverviewPage
-        project={{ brand_name: 'Acme AI', domain: ['acme.ai'] }}
+        project={{ id: 9, brand_name: 'Acme AI', domain: ['acme.ai'] }}
         summary={{ visibility_percentage: 65.5, own_domain_citation_percentage: 42, total_runs: 10, mentioned_count: 7, own_domain_cited_count: 4 }}
         prompts={[{ id: 1, text: 'Top AI tools', active: true }]}
-        results={[{ id: 101, prompt_text: 'Top AI tools', model: 'gpt-4o', status: 'done', duration_ms: 1200, created_at: new Date().toISOString() }]}
+        runStats={{ total: 12, by_status: { done: 10, failed: 2 }, by_model: {} }}
+        dataVersion={1}
         citations={[{ domain: 'acme.ai', retrieved: 10, cited: 5 }]}
         onRun={vi.fn()}
         onNavigate={vi.fn()}
@@ -24,7 +33,12 @@ describe('Page rendering and role guarding', () => {
     expect(screen.getByText(/how ai answers talk about acme ai/i)).toBeInTheDocument();
     expect(screen.getByText('65.5%')).toBeInTheDocument();
     expect(screen.getByText('7 of 10 answers')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Top AI tools' })).toBeInTheDocument();
+    expect(screen.getByText('2 other')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Top AI tools' })).toBeInTheDocument();
+    expect(await screen.findByRole('img', { name: /brand mention rate by day, 1 days/i })).toBeInTheDocument();
+    const urls = global.fetch.mock.calls.map((c) => String(c[0]));
+    expect(urls.some((u) => u.includes('/projects/9/runs?limit=6'))).toBe(true);
+    vi.restoreAllMocks();
   });
 
   it('filters prompts by the search text', () => {

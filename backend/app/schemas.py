@@ -140,6 +140,56 @@ class DomainStatsOut(BaseModel):
     cited: int
 
 
+class RunRowOut(BaseModel):
+    """One answer in a run list: no sources or answer text (fetch /executions/{id} for those)."""
+    id: int
+    prompt_id: int
+    prompt_text: str | None = None
+    batch_id: int | None = None
+    created_at: datetime | None = None
+    round: int
+    status: str
+    error: str | None = None
+    model: str | None = None
+    duration_ms: int | None = None
+    mentioned: bool = False
+
+
+class RunPageOut(BaseModel):
+    items: list[RunRowOut]
+    next_cursor: str | None = None
+
+
+class RunStatsOut(BaseModel):
+    total: int
+    by_status: dict[str, int]
+    by_model: dict[str, int]
+
+
+class PromptRunStatsOut(BaseModel):
+    prompt_id: int
+    text: str
+    runs: int
+    done: int
+    mentioned: int
+    last_run_at: datetime | None = None
+
+
+class TrendPointOut(BaseModel):
+    date: str  # YYYY-MM-DD
+    total: int
+    mentioned: int
+
+
+class SourcePageOut(BaseModel):
+    url: str
+    title: str | None = None
+    domain: str
+    retrieved: int
+    cited: int
+    last_seen: datetime | None = None
+
+
 class SupportedModelsOut(BaseModel):
     default_model: str
     supported_models: list[str]

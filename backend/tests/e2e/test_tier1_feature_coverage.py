@@ -572,26 +572,30 @@ class TestFeature8BrandMentionAndCitationOutput:
         p_res = client.post(f"/api/projects/{proj['id']}/prompts", json={"text": "results listing query"}, headers=user["headers"])
         client.post(f"/api/prompts/{p_res.json()['id']}/run-once", headers=user["headers"])
 
-        results_res = client.get(f"/api/projects/{proj['id']}/results", headers=user["headers"])
+        results_res = client.get(f"/api/projects/{proj['id']}/runs", headers=user["headers"])
         assert results_res.status_code == 200
-        runs = results_res.json()
+        runs = results_res.json()["items"]
         assert len(runs) >= 1
         assert runs[0]["status"] == "done"
-        assert len(runs[0]["web_search_results"]) >= 1
+        assert "web_search_results" not in runs[0]  # list rows are light; details come per run
 
-    def test_f8_04_project_results_filter_by_round_number(self, client, user_factory, project_factory, mock_external_ai):
+        detail = client.get(f"/api/executions/{runs[0]['id']}", headers=user["headers"])
+        assert detail.status_code == 200
+        assert len(detail.json()["web_search_results"]) >= 1
+
+    def test_f8_04_project_runs_filter_by_status(self, client, user_factory, project_factory, mock_external_ai):
         user = user_factory()
         proj = project_factory(user["headers"])
         p_res = client.post(f"/api/projects/{proj['id']}/prompts", json={"text": "round filter query"}, headers=user["headers"])
         client.post(f"/api/prompts/{p_res.json()['id']}/run-once", headers=user["headers"])
 
-        res_r1 = client.get(f"/api/projects/{proj['id']}/results?round=1", headers=user["headers"])
-        assert res_r1.status_code == 200
-        assert len(res_r1.json()) >= 1
+        res_done = client.get(f"/api/projects/{proj['id']}/runs?status=done", headers=user["headers"])
+        assert res_done.status_code == 200
+        assert len(res_done.json()["items"]) >= 1
 
-        res_r99 = client.get(f"/api/projects/{proj['id']}/results?round=99", headers=user["headers"])
-        assert res_r99.status_code == 200
-        assert len(res_r99.json()) == 0
+        res_failed = client.get(f"/api/projects/{proj['id']}/runs?status=failed", headers=user["headers"])
+        assert res_failed.status_code == 200
+        assert len(res_failed.json()["items"]) == 0
 
     def test_f8_05_gap_analysis_endpoint_returns_structured_recommendations(self, client, user_factory, project_factory, mock_external_ai):
         user = user_factory()
@@ -679,13 +683,13 @@ class TestFeature9SessionTerminationAndCredentials:
         client.post(f"/api/prompts/{p_res.json()['id']}/run-once", headers=user["headers"])
 
         # Confirm results exist
-        before_res = client.get(f"/api/projects/{proj['id']}/results", headers=user["headers"])
-        assert len(before_res.json()) >= 1
+        before_res = client.get(f"/api/projects/{proj['id']}/runs", headers=user["headers"])
+        assert len(before_res.json()["items"]) >= 1
 
         # Clear results
         clear_res = client.delete(f"/api/projects/{proj['id']}/results", headers=user["headers"])
         assert clear_res.status_code == 200
 
         # Confirm 0 results remain
-        after_res = client.get(f"/api/projects/{proj['id']}/results", headers=user["headers"])
-        assert len(after_res.json()) == 0
+        after_res = client.get(f"/api/projects/{proj['id']}/runs", headers=user["headers"])
+        assert len(after_res.json()["items"]) == 0

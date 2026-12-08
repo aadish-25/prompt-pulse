@@ -173,7 +173,28 @@ export const apiStartMultiModelRun = (projectId, { rounds = 1, models = [], prom
   );
 
 export const apiGetCycle = (id) => api(`/cycles/${id}`);
-export const apiGetResults = (projectId) => api(`/projects/${projectId}/results`);
+const query = (params) => {
+  const search = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && v !== '') search.set(k, v);
+  });
+  const s = search.toString();
+  return s ? `?${s}` : '';
+};
+
+/** One page of answers, newest first, without sources: `{ items, next_cursor }`. */
+export const apiListRuns = (projectId, { limit = 50, cursor, status, model, promptId, q, from, to } = {}) =>
+  api(`/projects/${projectId}/runs${query({ limit, cursor, status, model, prompt_id: promptId, q, date_from: from, date_to: to })}`);
+/** `{ total, by_status, by_model }` */
+export const apiGetRunStats = (projectId) => api(`/projects/${projectId}/runs/stats`);
+/** One row per prompt with runs: counts of runs, completed and mentioned. */
+export const apiGetRunsByPrompt = (projectId) => api(`/projects/${projectId}/runs/by-prompt`);
+/** Mention rate per day: `[{ date, total, mentioned }]`. */
+export const apiGetVisibilityTrend = (projectId) => api(`/projects/${projectId}/visibility-trend`);
+/** One row per web page the engines read. */
+export const apiGetSourcePages = (projectId) => api(`/projects/${projectId}/sources`);
+/** One answer with its searches, pages, mentions and analysis. */
+export const apiGetExecution = (id) => api(`/executions/${id}`);
 export const apiDeleteExecution = (id) => api(`/executions/${id}`, { method: 'DELETE' });
 export const apiClearProjectResults = (projectId) => api(`/projects/${projectId}/results`, { method: 'DELETE' });
 

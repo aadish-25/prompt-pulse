@@ -101,7 +101,7 @@ class TestResultsOrdering:
         test_db.add_all([old_batched, new_single])
         test_db.commit()
 
-        rows = client.get(f"/api/projects/{project['id']}/results", headers=user["headers"]).json()
+        rows = client.get(f"/api/projects/{project['id']}/runs", headers=user["headers"]).json()["items"]
         assert [r["id"] for r in rows] == [new_single.id, old_batched.id]
 
 

@@ -1,4 +1,8 @@
+import base64
+import binascii
+from datetime import date, datetime, time, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from sqlalchemy import and_, case, exists, func, or_
 from sqlalchemy.orm import Session, selectinload
 from app.db import get_db
 from app import models, schemas
@@ -52,12 +56,211 @@ def list_batch_runs(batch_id: int, db: Session = Depends(get_db), user: UserCont
     )
 
 
-@router.get("/projects/{project_id}/results", response_model=list[schemas.PromptExecutionOut])
-def project_results(
-    project_id: int, round: int | None = Query(None), db: Session = Depends(get_db), user: UserContext = Depends(get_current_user_optional)
+# ── Run listings ──────────────────────────────────────────────────────────────
+# The old /projects/{id}/results sent every answer with all its sources in one
+# response, and each page filtered it in the browser. These endpoints each return
+# just what one view needs; the full answer is fetched per run.
+
+_ORDER_TS = func.coalesce(models.PromptExecution.created_at, datetime(1970, 1, 1))
+
+
+def _project_executions(db: Session, project_id: int):
+    return (
+        db.query(models.PromptExecution)
+        .join(models.Prompt, models.Prompt.id == models.PromptExecution.prompt_id)
+        .filter(models.Prompt.project_id == project_id)
+    )
+
+
+def _encode_cursor(created_at, execution_id: int) -> str:
+    stamp = (created_at or datetime(1970, 1, 1)).isoformat()
+    return base64.urlsafe_b64encode(f"{stamp}|{execution_id}".encode()).decode()
+
+
+def _decode_cursor(cursor: str) -> tuple[datetime, int]:
+    try:
+        stamp, raw_id = base64.urlsafe_b64decode(cursor.encode()).decode().split("|", 1)
+        return datetime.fromisoformat(stamp), int(raw_id)
+    except (ValueError, UnicodeDecodeError, binascii.Error):
+        raise HTTPException(422, "Invalid cursor")
+
+
+@router.get("/projects/{project_id}/runs", response_model=schemas.RunPageOut)
+def list_runs(
+    project_id: int,
+    limit: int = Query(50, ge=1, le=200),
+    cursor: str | None = Query(None, description="next_cursor from the previous page"),
+    status: str | None = Query(None, description="done, failed, or running (queued/running/in progress)"),
+    model: str | None = None,
+    prompt_id: int | None = None,
+    q: str | None = Query(None, max_length=200, description="Search prompt text and model"),
+    date_from: date | None = Query(None, description="Only runs on or after this day"),
+    date_to: date | None = Query(None, description="Only runs on or before this day"),
+    db: Session = Depends(get_db),
+    user: UserContext = Depends(get_current_user_optional),
 ):
+    """Answers newest first, a page at a time. Stable while new runs are added."""
     get_project_or_404(db, project_id, user)
-    q = (
+    mentioned = (
+        exists().where(models.BrandMention.execution_id == models.PromptExecution.id).correlate(models.PromptExecution)
+    )
+    query = (
+        db.query(models.PromptExecution, models.Prompt.text, mentioned.label("mentioned"))
+        .join(models.Prompt, models.Prompt.id == models.PromptExecution.prompt_id)
+        .filter(models.Prompt.project_id == project_id)
+    )
+    if status == "running":
+        query = query.filter(models.PromptExecution.status.notin_(("done", "failed")))
+    elif status:
+        query = query.filter(models.PromptExecution.status == status)
+    if model:
+        query = query.filter(models.PromptExecution.model == model)
+    if prompt_id is not None:
+        query = query.filter(models.PromptExecution.prompt_id == prompt_id)
+    if q and q.strip():
+        like = f"%{q.strip()}%"
+        query = query.filter(or_(models.Prompt.text.ilike(like), models.PromptExecution.model.ilike(like)))
+    if date_from:
+        query = query.filter(_ORDER_TS >= datetime.combine(date_from, time.min))
+    if date_to:
+        query = query.filter(_ORDER_TS < datetime.combine(date_to + timedelta(days=1), time.min))
+    if cursor:
+        stamp, last_id = _decode_cursor(cursor)
+        query = query.filter(
+            or_(_ORDER_TS < stamp, and_(_ORDER_TS == stamp, models.PromptExecution.id < last_id))
+        )
+
+    rows = query.order_by(_ORDER_TS.desc(), models.PromptExecution.id.desc()).limit(limit + 1).all()
+    has_more = len(rows) > limit
+    rows = rows[:limit]
+    items = [
+        schemas.RunRowOut(
+            id=ex.id,
+            prompt_id=ex.prompt_id,
+            prompt_text=text,
+            batch_id=ex.batch_id,
+            created_at=ex.created_at,
+            round=ex.round,
+            status=ex.status,
+            error=ex.error,
+            model=ex.model,
+            duration_ms=ex.duration_ms,
+            mentioned=bool(was_mentioned),
+        )
+        for ex, text, was_mentioned in rows
+    ]
+    next_cursor = _encode_cursor(rows[-1][0].created_at, rows[-1][0].id) if has_more and rows else None
+    return schemas.RunPageOut(items=items, next_cursor=next_cursor)
+
+
+@router.get("/projects/{project_id}/runs/stats", response_model=schemas.RunStatsOut)
+def run_stats(project_id: int, db: Session = Depends(get_db), user: UserContext = Depends(get_current_user_optional)):
+    """Counts by status and by engine, for filter chips and headline numbers."""
+    get_project_or_404(db, project_id, user)
+    base = _project_executions(db, project_id)
+    by_status = dict(
+        base.with_entities(models.PromptExecution.status, func.count(models.PromptExecution.id))
+        .group_by(models.PromptExecution.status)
+        .all()
+    )
+    by_model = {
+        (m or "unknown"): n
+        for m, n in base.with_entities(models.PromptExecution.model, func.count(models.PromptExecution.id))
+        .group_by(models.PromptExecution.model)
+        .all()
+    }
+    return schemas.RunStatsOut(total=sum(by_status.values()), by_status=by_status, by_model=by_model)
+
+
+@router.get("/projects/{project_id}/runs/by-prompt", response_model=list[schemas.PromptRunStatsOut])
+def runs_by_prompt(project_id: int, db: Session = Depends(get_db), user: UserContext = Depends(get_current_user_optional)):
+    """One row per prompt that has runs, most recent activity first."""
+    get_project_or_404(db, project_id, user)
+    has_mention = exists().where(models.BrandMention.execution_id == models.PromptExecution.id).correlate(models.PromptExecution)
+    done = models.PromptExecution.status == "done"
+    rows = (
+        _project_executions(db, project_id)
+        .with_entities(
+            models.Prompt.id,
+            models.Prompt.text,
+            func.count(models.PromptExecution.id),
+            func.sum(case((done, 1), else_=0)),
+            func.sum(case((and_(done, has_mention), 1), else_=0)),
+            func.max(models.PromptExecution.created_at),
+        )
+        .group_by(models.Prompt.id, models.Prompt.text)
+        .order_by(func.max(models.PromptExecution.created_at).desc())
+        .all()
+    )
+    return [
+        schemas.PromptRunStatsOut(
+            prompt_id=pid, text=text, runs=runs, done=int(n_done or 0), mentioned=int(n_mentioned or 0), last_run_at=last
+        )
+        for pid, text, runs, n_done, n_mentioned, last in rows
+    ]
+
+
+@router.get("/projects/{project_id}/visibility-trend", response_model=list[schemas.TrendPointOut])
+def visibility_trend(
+    project_id: int,
+    days: int = Query(14, ge=1, le=90),
+    db: Session = Depends(get_db),
+    user: UserContext = Depends(get_current_user_optional),
+):
+    """Brand-mention rate per day over completed answers: the last `days` days that have data."""
+    get_project_or_404(db, project_id, user)
+    has_mention = exists().where(models.BrandMention.execution_id == models.PromptExecution.id).correlate(models.PromptExecution)
+    day = func.date(models.PromptExecution.created_at)
+    rows = (
+        _project_executions(db, project_id)
+        .filter(models.PromptExecution.status == "done", models.PromptExecution.created_at.isnot(None))
+        .with_entities(day, func.count(models.PromptExecution.id), func.sum(case((has_mention, 1), else_=0)))
+        .group_by(day)
+        .order_by(day.desc())
+        .limit(days)
+        .all()
+    )
+    return [schemas.TrendPointOut(date=str(d)[:10], total=n, mentioned=int(m or 0)) for d, n, m in reversed(rows)]
+
+
+@router.get("/projects/{project_id}/sources", response_model=list[schemas.SourcePageOut])
+def source_pages(
+    project_id: int,
+    limit: int = Query(500, ge=1, le=2000),
+    db: Session = Depends(get_db),
+    user: UserContext = Depends(get_current_user_optional),
+):
+    """One row per web page the engines read, most-cited first."""
+    get_project_or_404(db, project_id, user)
+    cited = func.sum(case((models.WebSearchResult.cited.is_(True), 1), else_=0))
+    retrieved = func.count(models.WebSearchResult.id)
+    rows = (
+        db.query(
+            models.WebSearchResult.url,
+            func.max(models.WebSearchResult.title),
+            func.max(models.WebSearchResult.domain),
+            retrieved,
+            cited,
+            func.max(models.PromptExecution.created_at),
+        )
+        .join(models.PromptExecution, models.PromptExecution.id == models.WebSearchResult.execution_id)
+        .join(models.Prompt, models.Prompt.id == models.PromptExecution.prompt_id)
+        .filter(models.Prompt.project_id == project_id)
+        .group_by(models.WebSearchResult.url)
+        .order_by(cited.desc(), retrieved.desc())
+        .limit(limit)
+        .all()
+    )
+    return [
+        schemas.SourcePageOut(url=url, title=title, domain=domain or "", retrieved=n, cited=int(c or 0), last_seen=last)
+        for url, title, domain, n, c, last in rows
+    ]
+
+
+@router.get("/executions/{execution_id}", response_model=schemas.PromptExecutionOut)
+def get_execution(execution_id: int, db: Session = Depends(get_db), user: UserContext = Depends(get_current_user_optional)):
+    """One answer with everything behind it: searches, pages, mentions and analysis."""
+    execution = (
         db.query(models.PromptExecution)
         .options(
             selectinload(models.PromptExecution.brand_mentions),
@@ -66,15 +269,13 @@ def project_results(
             selectinload(models.PromptExecution.analysis),
             selectinload(models.PromptExecution.prompt),
         )
-        .join(models.Prompt)
-        .filter(models.Prompt.project_id == project_id)
+        .filter(models.PromptExecution.id == execution_id)
+        .first()
     )
-    if round is not None:
-        q = q.filter(models.PromptExecution.round == round)
-    results = q.all()
-    # Newest first. Sorting by batch_id pushed single runs (batch_id NULL) to the end.
-    results.sort(key=lambda x: (x.created_at is not None, x.created_at, x.id), reverse=True)
-    return results
+    if not execution:
+        raise HTTPException(404, "Run not found")
+    get_project_or_404(db, execution.prompt.project_id, user)
+    return execution
 
 
 @router.delete("/executions/{execution_id}", status_code=200)

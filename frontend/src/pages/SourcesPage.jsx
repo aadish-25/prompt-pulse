@@ -4,10 +4,12 @@ import { Badge, Card, EmptyState, PageHeader, Pagination, SearchField, Tabs, pag
 import { BarLegend, DomainBars } from '../components/common/DomainBars';
 import { Favicon } from '../components/common/brand';
 import { cx, domainName, includesText, matchesOwnDomain, number, pct, shortDate } from '../utils/formatters';
+import { apiGetSourcePages } from '../services/api';
+import { useProjectQuery } from '../hooks/useProjectQuery';
 
 const PAGE_SIZE = 15;
 
-export function SourcesPage({ citations = [], results = [], project, search, setSearch }) {
+export function SourcesPage({ citations = [], project, dataVersion, search, setSearch }) {
   const [kind, setKind] = useState('all');
   const [page, setPage] = useState(1);
   useEffect(() => setPage(1), [search, kind]);
@@ -19,20 +21,12 @@ export function SourcesPage({ citations = [], results = [], project, search, set
     return { retrieved, cited, rate: retrieved ? (cited / retrieved) * 100 : 0 };
   }, [citations]);
 
-  // One row per page URL, counting how many runs surfaced it.
-  const pages = useMemo(() => {
-    const byUrl = new Map();
-    results.forEach((r) =>
-      (r.web_search_results || []).forEach((s) => {
-        const row = byUrl.get(s.url) || { url: s.url, title: s.title, domain: domainName(s.domain || s.url), retrieved: 0, cited: 0, last: r.created_at };
-        row.retrieved += 1;
-        if (s.cited) row.cited += 1;
-        if (new Date(r.created_at) > new Date(row.last)) row.last = r.created_at;
-        byUrl.set(s.url, row);
-      })
-    );
-    return [...byUrl.values()].sort((a, b) => b.cited - a.cited || b.retrieved - a.retrieved);
-  }, [results]);
+  // One row per page URL, aggregated on the server.
+  const sourcePages = useProjectQuery(() => apiGetSourcePages(project.id), [project.id, dataVersion]);
+  const pages = useMemo(
+    () => (sourcePages.data || []).map((p) => ({ ...p, domain: domainName(p.domain || p.url), last: p.last_seen })),
+    [sourcePages.data]
+  );
 
   const filtered = pages.filter(
     (p) =>

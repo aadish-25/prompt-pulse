@@ -80,7 +80,7 @@ class TestTier3PairwiseInteractions:
         assert batch_poll["total_runs"] == 3
 
         # 8. Inspect results
-        results_res = client.get(f"/api/projects/{proj_id}/results", headers=auth_headers)
+        results_res = client.get(f"/api/projects/{proj_id}/runs", headers=auth_headers)
         assert results_res.status_code == 200
 
         # 9. Verify summary metrics calculate properly

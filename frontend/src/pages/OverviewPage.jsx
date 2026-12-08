@@ -1,4 +1,6 @@
 import { Activity, ArrowRight, Play } from 'lucide-react';
+import { apiGetVisibilityTrend, apiListRuns } from '../services/api';
+import { useProjectQuery } from '../hooks/useProjectQuery';
 import { Button, Card, EmptyState, PageHeader, StatusPill } from '../components/common/ui';
 import { VisibilityChart } from '../components/common/VisibilityChart';
 import { BarLegend, DomainBars } from '../components/common/DomainBars';
@@ -23,8 +25,12 @@ function LinkAction({ children, onClick }) {
   );
 }
 
-export function OverviewPage({ project, summary, prompts = [], results = [], citations = [], onRun, onNavigate, onOpenRun, cycleActive }) {
-  const done = results.filter((r) => r.status === 'done');
+export function OverviewPage({ project, summary, prompts = [], runStats, dataVersion, citations = [], onRun, onNavigate, onOpenRun, cycleActive }) {
+  const trend = useProjectQuery(() => apiGetVisibilityTrend(project.id), [project.id, dataVersion]);
+  const recent = useProjectQuery(() => apiListRuns(project.id, { limit: 6 }), [project.id, dataVersion]);
+  const recentRuns = recent.data?.items || [];
+  const total = runStats?.total || 0;
+  const doneCount = runStats?.by_status?.done || 0;
   const competitors = summary?.top_competitors || [];
   const maxMentions = Math.max(1, ...competitors.slice(0, 6).map((c) => c.count));
   const activePrompts = prompts.filter((p) => p.active).length;
@@ -52,13 +58,13 @@ export function OverviewPage({ project, summary, prompts = [], results = [], cit
           value={pct(summary?.own_domain_citation_percentage)}
           detail={summary?.total_runs ? `${summary.own_domain_cited_count} answers cite it` : '—'}
         />
-        <Stat label="Completed runs" value={number(done.length)} detail={`${results.length - done.length} other`} />
+        <Stat label="Completed runs" value={number(doneCount)} detail={`${number(total - doneCount)} other`} />
         <Stat label="Active prompts" value={number(activePrompts)} detail={`${prompts.length} in library`} />
       </div>
 
       <div className="grid grid-main">
         <Card title="Mention rate by day" description="Share of completed answers that mention your brand.">
-          <VisibilityChart results={results} />
+          <VisibilityChart trend={trend.data || []} />
         </Card>
 
         <Card title="Top sources" actions={<LinkAction onClick={() => onNavigate('sources')}>All sources</LinkAction>}>
@@ -69,7 +75,7 @@ export function OverviewPage({ project, summary, prompts = [], results = [], cit
 
       <div className="grid grid-main">
         <Card title="Recent runs" flush actions={<LinkAction onClick={() => onNavigate('runs')}>All runs</LinkAction>}>
-          {results.length ? (
+          {recentRuns.length ? (
             <div className="table-wrap">
               <table className="table">
                 <thead>
@@ -82,7 +88,7 @@ export function OverviewPage({ project, summary, prompts = [], results = [], cit
                   </tr>
                 </thead>
                 <tbody>
-                  {results.slice(0, 6).map((r) => (
+                  {recentRuns.map((r) => (
                     <tr key={r.id} className="is-clickable" onClick={() => onOpenRun(r)}>
                       <td className="cell-main">
                         <button type="button" className="row-link truncate" onClick={(e) => { e.stopPropagation(); onOpenRun(r); }}>
