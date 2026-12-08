@@ -42,6 +42,7 @@ export const PROVIDER_KEY_HEADERS = {
   openrouter: 'X-OpenRouter-Key',
   groq: 'X-Groq-Key',
   deepseek: 'X-DeepSeek-Key',
+  gemini: 'X-Gemini-Key',
   tavily: 'X-Tavily-Key',
 };
 
@@ -212,6 +213,9 @@ export const apiGetNotifications = () => api('/notifications');
 export const apiMarkNotificationRead = (id) => api(`/notifications/${id}/read`, { method: 'PATCH' });
 export const apiMarkAllNotificationsRead = () => api('/notifications/bulk-read', { method: 'PATCH' });
 export const apiDeleteNotification = (id) => api(`/notifications/${id}`, { method: 'DELETE' });
+export const apiGetNotificationPreferences = () => api('/notification-preferences');
+export const apiUpdateNotificationPreferences = (changes) =>
+  api('/notification-preferences', send('PUT', changes));
 
 // ── Diagnostics ───────────────────────────────────────────────────────────────
 

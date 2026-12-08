@@ -2,7 +2,7 @@
 // See engineAvailability() for when each one can be picked.
 export const PROVIDER_PRESETS = [
   { id: 'openai', name: 'ChatGPT', model: 'OR: openai/gpt-4o-mini', route: 'OpenRouter', keyProvider: 'openrouter', mark: 'O', icon: 'openai' },
-  { id: 'gemini', name: 'Gemini', model: 'OR: google/gemini-2.5-flash', route: 'OpenRouter', keyProvider: 'openrouter', mark: 'G', icon: 'googlegemini' },
+  { id: 'gemini', name: 'Gemini', model: 'GM: gemini-2.5-flash', route: 'Google', keyProvider: 'gemini', mark: 'G', icon: 'googlegemini' },
   { id: 'claude', name: 'Claude', model: 'OR: anthropic/claude-3.5-sonnet', route: 'OpenRouter', keyProvider: 'openrouter', mark: 'C', icon: 'claude' },
   { id: 'perplexity', name: 'Perplexity', model: 'OR: perplexity/sonar-pro', route: 'OpenRouter', keyProvider: 'openrouter', mark: 'P', icon: 'perplexity' },
   { id: 'llama', name: 'Llama 3.3', model: 'GROQ: llama-3.3-70b-versatile', route: 'Groq', keyProvider: 'groq', mark: 'L', icon: 'meta' },
@@ -35,7 +35,7 @@ export function providerForModel(model = '') {
   const preset = presetFor(model);
   if (preset) return preset.keyProvider;
   const prefix = String(model).split(':')[0].trim().toUpperCase();
-  return { GROQ: 'groq', DS: 'deepseek', AR: 'agentrouter' }[prefix] || 'openrouter';
+  return { GROQ: 'groq', DS: 'deepseek', AR: 'agentrouter', GM: 'gemini' }[prefix] || 'openrouter';
 }
 
 /** True when the user's own keys pay for every engine and for web search, so no trial limits apply. */
@@ -48,7 +48,7 @@ export function pickUsableModel(models = [], trial = null, byokKeys = {}) {
   return models.find(usable) || (trial && !trial.is_unlimited ? trial.trial_models?.[0] : models[0]);
 }
 
-const stripPrefix = (model) => String(model || '').replace(/^(OR|GROQ|DS|AR):\s*/, '');
+const stripPrefix = (model) => String(model || '').replace(/^(OR|GROQ|DS|AR|GM):\s*/, '');
 
 /** Human name for a model ID: the preset's name if known, else the ID without its vendor path. */
 export const shortModel = (model = '') => {

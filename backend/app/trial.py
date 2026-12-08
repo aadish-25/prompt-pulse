@@ -36,6 +36,8 @@ TRIAL_PROMPT_SUGGESTIONS = _int_env("TRIAL_PROMPT_SUGGESTIONS", 3)
 # Cheap models only: GPT-4o, Claude and Perplexity cost many times more per answer.
 _DEFAULT_TRIAL_MODELS = [
     "OR: openai/gpt-4o-mini",
+    "GM: gemini-2.5-flash",
+    # Gemini through OpenRouter: the UI now uses the direct route, but projects may have it saved.
     "OR: google/gemini-2.5-flash",
     "OR: meta-llama/llama-3.3-70b-instruct",
     "GROQ: llama-3.3-70b-versatile",
@@ -44,6 +46,12 @@ _DEFAULT_TRIAL_MODELS = [
 TRIAL_MODELS = [
     m.strip() for m in os.environ.get("TRIAL_MODELS", ",".join(_DEFAULT_TRIAL_MODELS)).split(",") if m.strip()
 ]
+
+
+def available_trial_models() -> list[str]:
+    from app.config import has_trial_key
+
+    return [m for m in TRIAL_MODELS if has_trial_key(m)]
 
 
 class Credentials(dict):
@@ -240,5 +248,6 @@ def usage(db: Session, user) -> dict:
         "engines_per_run": TRIAL_ENGINES_PER_RUN,
         "suggestions_used": suggestions_used,
         "suggestions_limit": TRIAL_PROMPT_SUGGESTIONS,
-        "trial_models": TRIAL_MODELS,
+        # Only engines the trial has a key for, so nobody is offered one that can't run.
+        "trial_models": available_trial_models(),
     }
