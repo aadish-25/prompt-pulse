@@ -65,18 +65,15 @@ describe('App Root Component', () => {
     expect(screen.getByPlaceholderText(/you@company\.com/i)).toBeInTheDocument();
   });
 
-  it('navigates to reset view and shows user-friendly recovery copy', async () => {
+  it('shows Forgot password as disabled until reset exists', async () => {
     render(<App />);
 
-    const loginNavBtn = await screen.findByRole('button', { name: /^log in$/i });
-    fireEvent.click(loginNavBtn);
-
+    fireEvent.click(await screen.findByRole('button', { name: /^log in$/i }));
     const forgotBtn = await screen.findByRole('button', { name: /forgot password\?/i });
+    expect(forgotBtn).toBeDisabled();
+    expect(forgotBtn).toHaveTextContent(/coming soon/i);
     fireEvent.click(forgotBtn);
-
-    // The reset view is honest that email reset doesn't exist, and offers real ways forward.
-    expect(screen.getByText(/email password reset isn.t available yet/i)).toBeInTheDocument();
-    expect(screen.queryByText(/we sent|check your inbox/i)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /back to log in/i })).toBeInTheDocument();
+    // Still on the login form.
+    expect(screen.getByPlaceholderText(/enter your password/i)).toBeInTheDocument();
   });
 });

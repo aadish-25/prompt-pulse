@@ -1,6 +1,6 @@
 import hmac
 import re
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 from app.db import get_db
@@ -19,6 +19,7 @@ from app.auth import (
     _shared_demo_run_count,
 )
 from app.logger import logger
+from app.core import ratelimit
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -36,12 +37,14 @@ def user_payload(user: models.User) -> dict:
 
 
 @router.post("/login")
-def login(creds: schemas.LoginRequest, db: Session = Depends(get_db)):
+def login(creds: schemas.LoginRequest, request: Request, db: Session = Depends(get_db)):
+    ratelimit.check_login_allowed(request, creds.username)
     if (
         ADMIN_PASSWORD
         and creds.username == ADMIN_USERNAME
         and hmac.compare_digest(creds.password.encode(), ADMIN_PASSWORD.encode())
     ):
+        ratelimit.record_login_success(request, creds.username)
         token = create_access_token({"sub": ADMIN_USERNAME, "role": "admin"})
         return {"access_token": token, "token_type": "bearer", "user": {"username": ADMIN_USERNAME, "role": "admin", "is_admin": True, "is_demo": False}}
     if creds.username == "demo" and creds.password == "demo":
@@ -51,13 +54,16 @@ def login(creds: schemas.LoginRequest, db: Session = Depends(get_db)):
     user = db.query(models.User).filter(models.User.username == creds.username).first()
     if not user or not verify_password(creds.password, user.password_hash):
         logger.warning("Failed login attempt for username: %s", creds.username)
+        ratelimit.record_login_failure(request, creds.username)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Incorrect username or password")
+    ratelimit.record_login_success(request, creds.username)
     token = create_access_token({"sub": user.username, "role": user.role, "user_id": user.id})
     return {"access_token": token, "token_type": "bearer", "user": user_payload(user)}
 
 
 @router.post("/register")
-def register(body: schemas.RegisterRequest, db: Session = Depends(get_db)):
+def register(body: schemas.RegisterRequest, request: Request, db: Session = Depends(get_db)):
+    ratelimit.check_signup_allowed(request)
     email = body.email.strip().lower()
     if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
         raise HTTPException(422, "Enter a valid email address")
@@ -71,6 +77,7 @@ def register(body: schemas.RegisterRequest, db: Session = Depends(get_db)):
     db.add(user)
     db.commit()
     db.refresh(user)
+    ratelimit.record_signup(request)
     token = create_access_token({"sub": user.username, "role": user.role, "user_id": user.id})
     logger.info("Registered account: %s", user.username)
     return {"access_token": token, "token_type": "bearer", "user": user_payload(user)}
@@ -82,9 +89,14 @@ def demo_login():
     return {"access_token": token, "token_type": "bearer", "user": {"username": DEMO_USERNAME, "role": "demo", "is_admin": False, "is_demo": True}}
 
 
-@router.post("/password-reset")
-def password_reset(body: schemas.PasswordResetRequest, db: Session = Depends(get_db)):
-    return {"message": "If this email is registered, password reset instructions have been sent."}
+@router.post("/password-reset", status_code=status.HTTP_501_NOT_IMPLEMENTED)
+def password_reset(body: schemas.PasswordResetRequest):
+    # No email provider is configured, so nothing can be sent. Saying "instructions sent"
+    # left people waiting for an email that never came.
+    raise HTTPException(
+        status_code=status.HTTP_501_NOT_IMPLEMENTED,
+        detail="Password reset isn't available yet.",
+    )
 
 
 @router.get("/me")
