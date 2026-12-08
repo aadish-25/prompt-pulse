@@ -53,7 +53,7 @@ export function pageFromPath(pathname) {
 
 export const pathForPage = (id) => (id === 'overview' ? '/dashboard' : `/${id}`);
 
-export const AUTH_PATHS = { landing: '/', login: '/login', register: '/register', reset: '/forgot-password' };
+export const AUTH_PATHS = { landing: '/', login: '/login', register: '/register' };
 
 export function authViewFromPath(pathname) {
   return Object.entries(AUTH_PATHS).find(([, p]) => p === pathname)?.[0] || 'landing';

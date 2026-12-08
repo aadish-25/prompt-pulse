@@ -89,8 +89,9 @@ function AuthForm({ view, setView, onSignIn, onRegister, onDemo, loading, error 
             </Button>
           </form>
           <p className="auth-alt">
-            <button type="button" className="link" onClick={() => setView('reset')}>
-              Forgot password?
+            {/* Kept visible but disabled until an email provider is set up. */}
+            <button type="button" className="link" disabled aria-disabled="true" title="Password reset is coming soon">
+              Forgot password? <span className="muted">(coming soon)</span>
             </button>
             <span>
               New here?{' '}
@@ -137,23 +138,6 @@ function AuthForm({ view, setView, onSignIn, onRegister, onDemo, loading, error 
         </>
       )}
 
-      {view === 'reset' && (
-        <>
-          <h1>Reset password</h1>
-          <p className="muted">
-            Email password reset isn’t available yet. If you’re locked out, ask your PromptPulse administrator to reset your account. If you just want to look around, the
-            demo needs no account.
-          </p>
-          <div className="stack-sm">
-            <Button variant="secondary" className="btn-block" onClick={onDemo} loading={loading}>
-              Open the demo
-            </Button>
-            <button type="button" className="link" onClick={() => setView('login')}>
-              Back to log in
-            </button>
-          </div>
-        </>
-      )}
     </div>
   );
 }

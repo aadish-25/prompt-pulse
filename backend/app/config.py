@@ -80,6 +80,18 @@ def mask_key(k: str) -> str:
     return f"{k[:4]}...{k[-4:]}"
 
 
+def _base_url_for(provider_url: str, is_byok: bool) -> str:
+    """
+    LLM_BASE_URL redirects requests to a gateway (a proxy in front of the providers).
+    A user's own key must never be sent there: whoever runs the gateway would receive
+    it. So the override applies only to the server's own keys, and only when the
+    gateway's key (LLM_API_KEY) is configured alongside it.
+    """
+    if CUSTOM_LLM_BASE_URL and CUSTOM_LLM_API_KEY and not is_byok:
+        return CUSTOM_LLM_BASE_URL
+    return provider_url
+
+
 def resolve_llm(
     model_name: str | None = None,
     user_keys: dict[str, str] | None = None,
@@ -123,7 +135,7 @@ def resolve_llm(
                 f"Key: {mask_key(chosen_key)}"
             )
 
-            client = OpenAI(base_url=CUSTOM_LLM_BASE_URL or cfg["base_url"], api_key=chosen_key or "no-key")
+            client = OpenAI(base_url=_base_url_for(cfg["base_url"], is_byok), api_key=chosen_key or "no-key")
             return client, clean_model
 
     # Fallback for models without prefix
@@ -133,7 +145,10 @@ def resolve_llm(
     if not chosen_key:
         chosen_key = os.environ.get("OPENROUTER_API_KEY", OPENROUTER_API_KEY)
 
-    client = OpenAI(base_url=CUSTOM_LLM_BASE_URL or OPENROUTER_BASE_URL, api_key=chosen_key or "no-key")
+    client = OpenAI(
+        base_url=_base_url_for(OPENROUTER_BASE_URL, bool(user_keys.get("openrouter"))),
+        api_key=chosen_key or "no-key",
+    )
     return client, raw
 
 

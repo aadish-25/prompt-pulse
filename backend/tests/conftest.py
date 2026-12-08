@@ -22,6 +22,11 @@ _TEST_ENV = {
     "JWT_SECRET_KEY": "test-jwt-secret-not-for-production",
     "LLM_BASE_URL": "",
     "LLM_API_KEY": "",
+    # Many tests sign up and log in from the same test client; the rate-limit
+    # tests lower these back down with monkeypatch.
+    "SIGNUPS_PER_IP_PER_DAY": "100000",
+    "LOGIN_MAX_FAILURES": "100000",
+    "LOGIN_MAX_FAILURES_PER_IP": "100000",
 }
 for _name in (
     "OPENROUTER_API_KEY", "AGENTROUTER_API_KEY", "GROQ_API_KEY", "DEEPSEEK_API_KEY",

@@ -81,9 +81,12 @@ def decode_token(token: str) -> TokenData:
             )
         return TokenData(username=username, role=role, exp=payload.get("exp"))
     except jwt.PyJWTError as e:
+        # The library's message ("Signature verification failed", "Not enough segments")
+        # tells an attacker how the token was checked; log it, return a plain message.
+        logger.info(f"[AUTH] Rejected token: {type(e).__name__}")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Invalid or expired credentials: {str(e)}",
+            detail="Your session has expired or is invalid. Log in again.",
             headers={"WWW-Authenticate": "Bearer"},
         )
 

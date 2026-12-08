@@ -64,6 +64,9 @@ def isolate_test_state(monkeypatch):
     monkeypatch.setattr(app.api.runs, "SessionLocal", TestingSessionLocal)
     monkeypatch.setattr("app.services.runner.SessionLocal", TestingSessionLocal)
 
+    from app.core import ratelimit
+    ratelimit.reset_all()
+
     # Invalidate and reset application cache
     app_cache.invalidate_prefix("")
     if hasattr(app_cache, "_cache"):
