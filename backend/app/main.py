@@ -1,6 +1,7 @@
 import os
 import time
 import uuid
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, Depends, Request, Response
 from sqlalchemy import text, inspect
 from sqlalchemy.orm import Session
@@ -11,7 +12,13 @@ from app import models
 from app.api import projects, runs, results, auth, notifications
 from app.logger import logger
 
-app = FastAPI(title="PromptPulse API", version="1.0.0")
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    init_db()
+    yield
+
+
+app = FastAPI(title="PromptPulse API", version="1.0.0", lifespan=lifespan)
 
 # Request Logging and Profiling Middleware
 class RequestLoggingMiddleware(BaseHTTPMiddleware):
@@ -78,7 +85,18 @@ app.include_router(results.router)
 app.include_router(notifications.router)
 
 
-if engine:
+_db_ready = False
+
+
+def init_db() -> None:
+    """
+    Creates missing tables and columns. Called by the server entry points (uvicorn's
+    lifespan below, api/index.py on Vercel) and by the test setup, never at import time:
+    importing the app used to write to whatever DATABASE_URL pointed at.
+    """
+    global _db_ready
+    if _db_ready or not engine:
+        return
     try:
         Base.metadata.create_all(engine)
         # Additive migration for installations created before project ownership was introduced.
@@ -96,6 +114,7 @@ if engine:
                 connection.execute(text("ALTER TABLE tracking_batches ADD COLUMN model VARCHAR(100)"))
     except Exception as e:
         logger.warning(f"Database initialization warning: {e}")
+    _db_ready = True
 
 
 @app.get("/health")
