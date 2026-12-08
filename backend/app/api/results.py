@@ -609,10 +609,13 @@ def compare_models(
         else:
             raise HTTPException(400, "No prompt text or prompt_id provided, and project has no prompts.")
 
+    from app.auth import byok_covers
+
+    keys = keystore.keys_for(request, db, user)
     preset_models = [p["model_id"] for p in COMPARISON_PRESETS]
-    user_keys = trial.authorize_own_keys_only(
-        user, keystore.keys_for(request, db, user), preset_models, "Model comparison"
-    )
+    # Compare on the engines the user's own keys cover (all of them for the admin).
+    covered = preset_models if user.is_admin else [m for m in preset_models if byok_covers([m], keys)]
+    user_keys = trial.authorize_own_keys_only(user, keys, covered or preset_models, "Model comparison")
 
     return compare_prompt_across_models(
         prompt_text=prompt_text,
@@ -620,6 +623,7 @@ def compare_models(
         aliases=project.aliases,
         prompt_id=prompt_id,
         user_keys=user_keys,
+        models=covered or None,
     )
 
 

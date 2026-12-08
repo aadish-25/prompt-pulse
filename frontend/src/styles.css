@@ -41,7 +41,7 @@
   /* One colour per AI engine, for charts. */
   --eng-openai: #2563eb;
   --eng-gemini: #c27803;
-  --eng-llama: #7c3aed;
+  --eng-aimode: #7c3aed;
   --eng-deepseek: #0e7490;
   --eng-claude: #c2410c;
   --eng-perplexity: #be185d;
@@ -63,7 +63,7 @@
 :root[data-theme='dark'] {
   --eng-openai: #6ea8ff;
   --eng-gemini: #f2b544;
-  --eng-llama: #b394ff;
+  --eng-aimode: #b394ff;
   --eng-deepseek: #3cc6dd;
   --eng-claude: #ff9a62;
   --eng-perplexity: #f47bb4;

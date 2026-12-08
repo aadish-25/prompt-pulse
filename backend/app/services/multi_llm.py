@@ -167,12 +167,14 @@ def compare_prompt_across_models(
     aliases: list[str] | None = None,
     prompt_id: int | None = None,
     user_keys: dict[str, str] | None = None,
+    models: list[str] | None = None,
 ) -> MultiLLMComparisonReport:
-    """Runs the prompt simultaneously across the comparison models."""
+    """Runs the prompt simultaneously across the comparison models (all, or `models`)."""
+    presets = [p for p in COMPARISON_PRESETS if models is None or p["model_id"] in models]
     with log_span("multi_llm_comparison", prompt=prompt_text[:40], brand=brand_name):
         evaluations: list[ModelEvaluationResult] = []
 
-        with concurrent.futures.ThreadPoolExecutor(max_workers=len(COMPARISON_PRESETS)) as executor:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(presets))) as executor:
             future_to_preset = {
                 executor.submit(
                     _evaluate_single_model,
@@ -182,7 +184,7 @@ def compare_prompt_across_models(
                     aliases or [],
                     user_keys,
                 ): preset
-                for preset in COMPARISON_PRESETS
+                for preset in presets
             }
 
             for future in concurrent.futures.as_completed(future_to_preset):

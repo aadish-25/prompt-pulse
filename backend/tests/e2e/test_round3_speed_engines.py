@@ -101,7 +101,8 @@ class TestCooldowns:
         fake_openrouter.limited.add("openai/gpt-4o-mini")
         first = _chat_completion_with_retry(model="OR: openai/gpt-4o-mini", messages=[])
         assert "nemotron" in first.choices[0].message.content
-        assert fake_openrouter.log.count("openai/gpt-4o-mini") == 3  # 1 attempt + 2 retries
+        # A 429 with another key or model to try hands over at once, without retries.
+        assert fake_openrouter.log.count("openai/gpt-4o-mini") == 1
 
         # The original is not tried again while it cools down, even after the limit clears.
         fake_openrouter.limited.clear()
@@ -134,10 +135,11 @@ class TestCooldowns:
         now = time.time()
         assert model_health.reset_at(_api_error(openai.RateLimitError, 429), now=now) == pytest.approx(now + 24 * 3600)
 
-    def test_only_openrouter_paid_models_have_free_fallbacks(self):
-        assert model_health.fallbacks_for("OR: openai/gpt-4o-mini")
+    def test_openrouter_and_gemini_engines_have_free_fallbacks(self):
+        assert model_health.fallbacks_for("GM: gemini-flash-lite-latest")
+        assert "GM: gemini-flash-lite-latest" not in model_health.fallbacks_for("GM: gemini-flash-lite-latest")
+        assert model_health.fallbacks_for("GM: gemini-3-flash-preview")[0] == "OR: nvidia/nemotron-3.5-lightning:free"
         assert model_health.fallbacks_for("GROQ: openai/gpt-oss-20b") == []
-        assert model_health.fallbacks_for("OR: recursive/flint-v1.1:free") == []
 
 
 # ── Answer pipeline ─────────────────────────────────────────────────────────────
@@ -205,10 +207,13 @@ class TestPipeline:
 # ── Engines ─────────────────────────────────────────────────────────────────────
 
 class TestEngines:
-    def test_every_engine_goes_through_openrouter(self):
+    def test_engines_run_on_free_models(self):
         from app.config import ENGINES
 
-        assert ENGINES and all(e["model"].startswith("OR: ") for e in ENGINES)
+        names = [e["name"] for e in ENGINES]
+        assert names == ["ChatGPT", "Perplexity", "Gemini", "Claude", "AI Mode", "DeepSeek"]
+        for e in ENGINES:
+            assert e["model"].endswith(":free") or e["model"].startswith("GM: "), e
 
     def test_retired_models_map_to_current_ones(self):
         from app.config import SUPPORTED_MODELS, current_model
@@ -252,16 +257,18 @@ def test_engine_performance_groups_by_engine_day_and_prompt(client, user_factory
             test_db.add(models.WebSearchResult(execution_id=ex.id, url="https://pulsemetrics.io/a", domain="pulsemetrics.io", title="A", cited=True))
     test_db.commit()
 
+    from app.config import CHATGPT, GEMINI, PERPLEXITY
+
     data = client.get(f"/api/projects/{project['id']}/engine-performance", headers=user["headers"]).json()
     engines = {e["model"]: e for e in data["engines"]}
-    assert engines["OR: openai/gpt-4o-mini"]["answers"] == 2
-    assert engines["OR: openai/gpt-4o-mini"]["mentioned"] == 1
-    assert engines["OR: google/gemini-2.5-flash-lite"]["answers"] == 2
-    assert engines["OR: google/gemini-2.5-flash-lite"]["own_cited"] == 2
+    assert engines[CHATGPT]["answers"] == 2
+    assert engines[CHATGPT]["mentioned"] == 1
+    assert engines[GEMINI]["answers"] == 2
+    assert engines[GEMINI]["own_cited"] == 2
     assert len(data["trend"]) == 2
-    assert data["prompts"][0]["engines"]["OR: openai/gpt-4o-mini"] == {"answers": 2, "mentioned": 1}
+    assert data["prompts"][0]["engines"][CHATGPT] == {"answers": 2, "mentioned": 1}
     # The fallback's answer says nothing about Perplexity: counted, not scored.
-    assert "OR: perplexity/sonar" not in engines
+    assert PERPLEXITY not in engines
     assert data["answers"] == 4 and data["fallback_answers"] == 1
 
 
@@ -351,3 +358,32 @@ def test_an_empty_answer_fails_instead_of_counting_as_done(monkeypatch):
     monkeypatch.setattr(llm, "searches_itself", lambda m: False)
     with pytest.raises(RuntimeError, match="empty answer"):
         llm.run_prompt("best crm", model="OR: openai/gpt-4o-mini", user_keys={"openrouter": "k", "tavily": "t"})
+
+
+def test_a_rate_limited_key_hands_over_to_the_next_key_in_the_pool(monkeypatch):
+    """Free models have a daily allowance per key: the next server key goes first,
+    before the engine falls back to another model."""
+    from app.core import model_health as mh
+
+    monkeypatch.setenv("OPENROUTER_API_KEYS", "key-a,key-b")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "key-a")
+    mh._local.clear()
+    used = []
+
+    def call(candidate, client, clean):
+        used.append((candidate, client.api_key))
+        if client.api_key == "key-a":
+            raise _api_error(openai.RateLimitError, 429)
+        return "ok"
+
+    monkeypatch.setattr(mh, "cool_down", lambda *a, **k: None)
+    result, model = mh.call_with_fallback("OR: nvidia/nemotron-3.5-super-vl:free", {}, call)
+    assert (result, model) == ("ok", "OR: nvidia/nemotron-3.5-super-vl:free")
+    assert used == [("OR: nvidia/nemotron-3.5-super-vl:free", "key-a"), ("OR: nvidia/nemotron-3.5-super-vl:free", "key-b")]
+
+
+def test_an_upstream_provider_limit_cools_down_for_minutes_not_a_day():
+    now = time.time()
+    body = {"error": {"code": 429, "message": "Provider returned error", "metadata": {"provider_name": "Google AI Studio", "raw": "rate-limited upstream"}}}
+    exc = _api_error(openai.RateLimitError, 429, body=body)
+    assert model_health.reset_at(exc, now=now) == pytest.approx(now + model_health.UPSTREAM_COOLDOWN)

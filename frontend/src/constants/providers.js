@@ -1,29 +1,43 @@
 // AI engines offered in the UI. `keyProvider` is the BYOK key a run bills to.
 // See engineAvailability() for when each one can be picked.
-// Every engine is reached through OpenRouter (`route`), under the model its
-// maker sells today. Keep in step with ENGINES in backend/app/config.py.
+// The name is what people see; the model is what answers. Most engines run on free
+// OpenRouter models (":free"); Gemini uses Google's free API.
+// Keep in step with ENGINES and RETIRED_MODELS in backend/app/config.py.
+const CHATGPT = 'OR: nvidia/nemotron-3.5-super-vl:free';
+const PERPLEXITY = 'GM: gemini-flash-lite-latest';
+const GEMINI = 'GM: gemini-3-flash-preview';
+const CLAUDE = 'OR: nvidia/nemotron-3-ultra-550b-a55b:free';
+const AI_MODE = 'GM: gemini-3.5-flash-lite';
+const DEEPSEEK = 'OR: nvidia/nemotron-3.5-lightning:free';
+
 export const PROVIDER_PRESETS = [
-  { id: 'openai', name: 'ChatGPT', model: 'OR: openai/gpt-4o-mini', route: 'OpenRouter', keyProvider: 'openrouter', mark: 'O', icon: null } /* simpleicons no longer serves the OpenAI logo */,
-  { id: 'gemini', name: 'Gemini', model: 'OR: google/gemini-2.5-flash-lite', route: 'OpenRouter', keyProvider: 'openrouter', mark: 'G', icon: 'googlegemini' },
-  { id: 'llama', name: 'Llama', model: 'OR: meta-llama/llama-3.3-70b-instruct', route: 'OpenRouter', keyProvider: 'openrouter', mark: 'L', icon: 'meta' },
-  { id: 'deepseek', name: 'DeepSeek', model: 'OR: deepseek/deepseek-v4-flash', route: 'OpenRouter', keyProvider: 'openrouter', mark: 'D', icon: 'deepseek' },
-  { id: 'claude', name: 'Claude', model: 'OR: anthropic/claude-haiku-5.5', route: 'OpenRouter', keyProvider: 'openrouter', mark: 'C', icon: 'claude' },
-  { id: 'perplexity', name: 'Perplexity', model: 'OR: perplexity/sonar', route: 'OpenRouter', keyProvider: 'openrouter', mark: 'P', icon: 'perplexity' },
+  { id: 'openai', name: 'ChatGPT', model: CHATGPT, route: 'OpenRouter', keyProvider: 'openrouter', mark: 'O', icon: null } /* simpleicons no longer serves the OpenAI logo */,
+  { id: 'perplexity', name: 'Perplexity', model: PERPLEXITY, route: 'Google', keyProvider: 'gemini', mark: 'P', icon: 'perplexity' },
+  { id: 'gemini', name: 'Gemini', model: GEMINI, route: 'Google', keyProvider: 'gemini', mark: 'G', icon: 'googlegemini' },
+  { id: 'claude', name: 'Claude', model: CLAUDE, route: 'OpenRouter', keyProvider: 'openrouter', mark: 'C', icon: 'claude' },
+  { id: 'aimode', name: 'AI Mode', model: AI_MODE, route: 'Google', keyProvider: 'gemini', mark: 'A', icon: 'google' },
+  { id: 'deepseek', name: 'DeepSeek', model: DEEPSEEK, route: 'OpenRouter', keyProvider: 'openrouter', mark: 'D', icon: 'deepseek' },
 ];
 
-// Engines saved under a model that has since been retired or moved to OpenRouter.
-// Mirrors RETIRED_MODELS in backend/app/config.py.
+// Engines saved under a paid, removed or no-longer-tracked model.
 export const RETIRED_MODELS = {
-  'GROQ: llama-3.3-70b-versatile': 'OR: meta-llama/llama-3.3-70b-instruct',
-  'GROQ: llama-3.1-8b-instant': 'OR: meta-llama/llama-3.3-70b-instruct',
-  'GROQ: mixtral-8x7b-32768': 'OR: meta-llama/llama-3.3-70b-instruct',
-  'OR: google/gemini-2.5-flash': 'OR: google/gemini-2.5-flash-lite',
-  'OR: anthropic/claude-3.5-sonnet': 'OR: anthropic/claude-haiku-5.5',
-  'OR: perplexity/sonar-pro': 'OR: perplexity/sonar',
-  'GM: gemini-2.5-flash': 'OR: google/gemini-2.5-flash-lite',
-  'GM: gemini-2.5-flash-lite': 'OR: google/gemini-2.5-flash-lite',
-  'DS: deepseek-chat': 'OR: deepseek/deepseek-v4-flash',
-  'DS: deepseek-reasoner': 'OR: deepseek/deepseek-v4-flash',
+  'OR: openai/gpt-4o-mini': CHATGPT,
+  'OR: openai/gpt-4o': CHATGPT,
+  'OR: google/gemini-2.5-flash': GEMINI,
+  'OR: google/gemini-2.5-flash-lite': GEMINI,
+  'GM: gemini-2.5-flash': GEMINI,
+  'GM: gemini-2.5-flash-lite': GEMINI,
+  'OR: anthropic/claude-haiku-5.5': CLAUDE,
+  'OR: anthropic/claude-3.5-sonnet': CLAUDE,
+  'OR: perplexity/sonar': PERPLEXITY,
+  'OR: perplexity/sonar-pro': PERPLEXITY,
+  'OR: deepseek/deepseek-v4-flash': DEEPSEEK,
+  'DS: deepseek-chat': DEEPSEEK,
+  'DS: deepseek-reasoner': DEEPSEEK,
+  'OR: meta-llama/llama-3.3-70b-instruct': CHATGPT,
+  'GROQ: llama-3.3-70b-versatile': CHATGPT,
+  'GROQ: llama-3.1-8b-instant': CHATGPT,
+  'GROQ: mixtral-8x7b-32768': CHATGPT,
 };
 
 /** The model to use for a saved engine id, following RETIRED_MODELS. */

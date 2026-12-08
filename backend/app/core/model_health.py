@@ -23,29 +23,42 @@ from app.core.retry import retry_after
 from app.logger import logger
 
 DEFAULT_COOLDOWN = 24 * 60 * 60
+# A limit at the model's own provider, passed on by OpenRouter ("Provider returned
+# error"), not our key's allowance. It usually lifts within minutes.
+UPSTREAM_COOLDOWN = 5 * 60
 MIN_COOLDOWN = 60
 LOCAL_TTL = 30.0
 
 # Free OpenRouter models that handle our web-search tool (checked with a real
 # call on 2026-12-08), tried in order after the engine's own fallbacks.
 FREE_POOL = [
+    "OR: nvidia/nemotron-3.5-lightning:free",
     "OR: nvidia/nemotron-3.5-super-vl:free",
     "OR: nvidia/nemotron-3-ultra-550b-a55b:free",
-    "OR: recursive/flint-v1.1:free",
 ]
-FALLBACKS = {
-    "OR: google/gemini-2.5-flash-lite": ["OR: google/gemma-4-31b-it:free"],
-}
+FALLBACKS: dict[str, list[str]] = {}
 
 _local: dict[str, tuple[float, float | None]] = {}
 
 
 def fallbacks_for(model: str) -> list[str]:
-    """Free models to use, in order, when `model` is cooling down. OpenRouter only."""
-    if not model.upper().startswith("OR:") or model.endswith(":free"):
+    """Free models to use, in order, while `model` is rate-limited on every key.
+    Only for OpenRouter and Gemini engines."""
+    if model.split(":", 1)[0].strip().upper() not in ("OR", "GM"):
         return []
     chain = FALLBACKS.get(model, []) + FREE_POOL
     return list(dict.fromkeys(m for m in chain if m != model))
+
+
+def _keys_for(candidate: str, client, user_keys) -> list[str]:
+    """The key resolve_llm chose, then the rest of the server pool. A user's own
+    key is used alone: their requests never spend our keys."""
+    from app.config import server_key_pool
+
+    first = client.api_key or ""
+    if first in set((user_keys or {}).values()) or not hasattr(client, "with_options"):
+        return [first]
+    return list(dict.fromkeys([first] + server_key_pool(candidate)))
 
 
 def _key(model: str, api_key: str) -> str:
@@ -73,9 +86,12 @@ def reset_at(exc: BaseException, now: float | None = None) -> float:
             body = json.loads(body)
         except ValueError:
             body = None
+    upstream = False
     if isinstance(body, dict):
         err = body.get("error", body)
-        headers = ((err or {}).get("metadata") or {}).get("headers") or {}
+        metadata = (err or {}).get("metadata") or {}
+        upstream = bool(metadata.get("provider_name") or metadata.get("raw"))
+        headers = metadata.get("headers") or {}
         raw = headers.get("X-RateLimit-Reset") or headers.get("x-ratelimit-reset")
         try:
             value = float(raw)
@@ -83,7 +99,7 @@ def reset_at(exc: BaseException, now: float | None = None) -> float:
         except (TypeError, ValueError):
             pass
     future = [c for c in candidates if c > now]
-    until = max(future) if future else now + DEFAULT_COOLDOWN
+    until = max(future) if future else now + (UPSTREAM_COOLDOWN if upstream else DEFAULT_COOLDOWN)
     return max(until, now + MIN_COOLDOWN)
 
 
@@ -157,16 +173,17 @@ def call_with_fallback(model: str, user_keys, call):
     last_exc: BaseException | None = None
     for candidate in candidates:
         client, clean = resolve_llm(candidate, user_keys=user_keys)
-        key = client.api_key or ""
-        if cooling_until(candidate, key):
-            continue
-        try:
-            return call(candidate, client, clean), candidate
-        except Exception as exc:
-            if not is_limit_error(exc):
-                raise
-            cool_down(candidate, key, reset_at(exc), str(exc))
-            last_exc = exc
+        for key in _keys_for(candidate, client, user_keys):
+            if cooling_until(candidate, key):
+                continue
+            keyed = client if key == client.api_key else client.with_options(api_key=key)
+            try:
+                return call(candidate, keyed, clean), candidate
+            except Exception as exc:
+                if not is_limit_error(exc):
+                    raise
+                cool_down(candidate, key, reset_at(exc), str(exc))
+                last_exc = exc
     if last_exc is not None:
         raise last_exc
     # Everything is cooling down: try the original anyway rather than fail without asking.

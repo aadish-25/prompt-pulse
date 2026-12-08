@@ -5,7 +5,7 @@ import { engineAvailability, pickUsableModel, PROVIDER_PRESETS, shortModel, uses
 import { toDate } from '../utils/formatters';
 
 const preset = (id) => PROVIDER_PRESETS.find((p) => p.id === id);
-const TRIAL = { is_unlimited: false, trial_models: ['OR: openai/gpt-4o-mini', 'GROQ: openai/gpt-oss-120b'] };
+const TRIAL = { is_unlimited: false, trial_models: ['OR: nvidia/nemotron-3.5-super-vl:free', 'GROQ: openai/gpt-oss-120b'] };
 
 describe('engines with your own keys', () => {
   it('counts as own keys only with a search key and an AI key', () => {
@@ -14,22 +14,24 @@ describe('engines with your own keys', () => {
     expect(usesOwnKeys({ groq: true, tavily: true })).toBe(true);
   });
 
-  it('an OpenRouter key covers every engine, since they all go through OpenRouter', () => {
+  it('an OpenRouter key covers the OpenRouter engines; the Google ones need a Gemini key', () => {
     const keys = { openrouter: true, tavily: true };
     for (const p of PROVIDER_PRESETS) {
-      expect(engineAvailability(p, [], keys, TRIAL)).toMatchObject({ available: true, reason: 'Your key' });
+      const expected = p.keyProvider === 'gemini' ? { available: false, locked: true } : { available: true, reason: 'Your key' };
+      expect(engineAvailability(p, [], keys, TRIAL)).toMatchObject(expected);
     }
-    expect(pickUsableModel(['OR: perplexity/sonar'], TRIAL, keys)).toBe('OR: perplexity/sonar');
+    expect(engineAvailability(preset('gemini'), [], { gemini: true, tavily: true }, TRIAL)).toMatchObject({ available: true });
   });
 
   it('a key that covers no engine leaves them all locked once you use your own keys', () => {
     const keys = { groq: true, tavily: true };
-    expect(engineAvailability(preset('llama'), [], keys, TRIAL)).toMatchObject({ available: false, locked: true });
+    expect(engineAvailability(preset('claude'), [], keys, TRIAL)).toMatchObject({ available: false, locked: true });
   });
 
-  it('saved engines that were retired show under their new name', () => {
-    expect(shortModel('GROQ: llama-3.3-70b-versatile')).toBe('Llama');
+  it('saved engines on old paid models show under their engine name', () => {
+    expect(shortModel('OR: openai/gpt-4o-mini')).toBe('ChatGPT');
     expect(shortModel('GM: gemini-2.5-flash')).toBe('Gemini');
+    expect(shortModel('OR: perplexity/sonar')).toBe('Perplexity');
   });
 });
 
