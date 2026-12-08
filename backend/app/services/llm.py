@@ -4,8 +4,9 @@ from datetime import date
 from urllib.parse import urlparse
 from pydantic import BaseModel
 from openai import OpenAI
-from tenacity import retry, stop_after_attempt, wait_exponential
+from tenacity import retry, retry_if_not_exception_type, stop_after_attempt, wait_exponential
 from app.services.search import search
+from app.trial import TrialNotConfigured, is_trial
 from app.services.citations import extract_cited
 from app.config import (
     MAX_SEARCH_STEPS,
@@ -22,6 +23,7 @@ MAX_STEPS = MAX_SEARCH_STEPS + 1
 @retry(
     stop=stop_after_attempt(3),
     wait=wait_exponential(multiplier=1, min=2, max=8),
+    retry=retry_if_not_exception_type(TrialNotConfigured),
     reraise=True,
 )
 def _chat_completion_with_retry(user_keys: dict[str, str] | None = None, **kwargs):
@@ -106,7 +108,7 @@ def run_prompt(
         def web_search(query: str) -> str:
             queries.append(query)
             lines = []
-            for r in search(query, api_key=tavily_key):
+            for r in search(query, api_key=tavily_key, trial=is_trial(user_keys)):
                 url = r.url
                 if url not in number_of:
                     sources.append(

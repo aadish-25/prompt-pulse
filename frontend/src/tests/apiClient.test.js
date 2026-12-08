@@ -9,7 +9,7 @@ import {
   saveByokKeys,
   setProviderKeys,
   apiLogin,
-  apiDemoLogin,
+  apiStartMultiModelRun,
 } from '../services/api';
 
 describe('Unified API Client & Storage Contract', () => {
@@ -161,16 +161,19 @@ describe('Unified API Client & Storage Contract', () => {
     expect(getToken()).toBe('login-token-xyz');
   });
 
-  it('apiDemoLogin starts demo session and stores token', async () => {
+  it('apiStartMultiModelRun sends the chosen prompt ids for a free-trial run', async () => {
     global.fetch = vi.fn().mockResolvedValue({
       status: 200,
       ok: true,
       headers: new Headers({ 'content-type': 'application/json' }),
-      json: async () => ({ access_token: 'demo-token-abc', user: { username: 'demo', is_demo: true } }),
+      json: async () => ({ id: 1 }),
     });
 
-    const res = await apiDemoLogin();
-    expect(res.access_token).toBe('demo-token-abc');
-    expect(getToken()).toBe('demo-token-abc');
+    await apiStartMultiModelRun(7, { models: ['OR: openai/gpt-4o-mini'], promptIds: [3, 4] });
+    expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toMatchObject({ prompt_ids: [3, 4], rounds: 1 });
+
+    await apiStartMultiModelRun(7, { models: ['OR: openai/gpt-4o-mini'] });
+    expect(JSON.parse(global.fetch.mock.calls[1][1].body)).not.toHaveProperty('prompt_ids');
   });
+
 });

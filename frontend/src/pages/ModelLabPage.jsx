@@ -6,7 +6,7 @@ import { pct, sentimentTone } from '../utils/formatters';
 
 const TONE = { positive: 'ok', negative: 'bad', neutral: 'muted' };
 
-export function ModelLabPage({ prompts = [], report, loading, onCompare, hasOwnKeys }) {
+export function ModelLabPage({ prompts = [], report, loading, onCompare, hasOwnKeys, onNavigate }) {
   const [text, setText] = useState('');
 
   return (
@@ -38,8 +38,21 @@ export function ModelLabPage({ prompts = [], report, loading, onCompare, hasOwnK
             <textarea className="input" rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="Which brands offer the best value in this category?" />
           </Field>
           <div className="form-foot">
-            <span className="muted small">{hasOwnKeys ? 'Billed to your own keys.' : 'Uses 4 free runs (one per engine).'}</span>
-            <Button type="submit" icon={FlaskConical} loading={loading} disabled={!text.trim()}>
+            <span className="muted small">
+              {hasOwnKeys ? (
+                'Billed to your own keys.'
+              ) : (
+                <>
+                  Not part of the free trial: needs your own OpenRouter and Groq keys.{' '}
+                  {onNavigate && (
+                    <button type="button" className="link" onClick={() => onNavigate('profile')}>
+                      Add keys
+                    </button>
+                  )}
+                </>
+              )}
+            </span>
+            <Button type="submit" icon={FlaskConical} loading={loading} disabled={!text.trim() || !hasOwnKeys}>
               {loading ? 'Asking 4 engines…' : 'Compare engines'}
             </Button>
           </div>

@@ -50,14 +50,27 @@ GROQ_API_KEY=gsk_...
 DEEPSEEK_API_KEY=...
 AGENTROUTER_API_KEY=...
 
-# Optional shared gateway overrides
+# Optional gateway for the server's own keys (used only when both are set;
+# users' own keys always go straight to the provider)
 LLM_BASE_URL=
 LLM_API_KEY=
 
-# Optional separate demo credentials (not yet wired: the demo account currently uses the main keys)
+# Free-trial keys: every free run is paid by these, never by the main keys above.
+# If one is missing, trial runs on that provider fail instead of using a main key.
 DEMO_OPENROUTER_API_KEY=
 DEMO_GROQ_API_KEY=
 DEMO_TAVILY_API_KEY=
+
+# Free-trial size (defaults shown)
+TRIAL_RUNS=2
+TRIAL_PROMPTS_PER_RUN=5
+TRIAL_ENGINES_PER_RUN=2
+TRIAL_PROMPT_SUGGESTIONS=3
+
+# Rate limits (defaults shown); counters use REDIS_URL when set
+LOGIN_MAX_FAILURES=5
+LOGIN_MAX_FAILURES_PER_IP=30
+SIGNUPS_PER_IP_PER_DAY=3
 
 # CORS: origins allowed to call the API from a browser. Defaults to localhost only.
 # Set this to your deployed frontend, e.g. https://promptpulse\.example\.com
@@ -110,7 +123,7 @@ Vite serves the frontend at `http://localhost:5173` and proxies `/api` to `http:
 - `users` stores registered accounts, unique usernames/emails, password hashes and optional profile images.
 - Passwords are hashed with PBKDF2-HMAC-SHA256; plaintext passwords are never stored.
 - `projects.owner_id` scopes each registered user's projects. Project, prompt, batch, execution, settings, summary and citation endpoints enforce ownership.
-- Administrator access is cross-project and is disabled unless `ADMIN_PASSWORD` is configured. The demo account can access legacy projects without an owner.
+- Administrator access is cross-project and is disabled unless `ADMIN_PASSWORD` is configured. Only the administrator can open legacy projects without an owner (left over from the removed demo account).
 - `project_settings` stores brand context, selected engines and schedule preferences independently of account profile settings.
 - Existing databases receive an additive startup migration for `projects.owner_id` and its index. New tables are created through SQLAlchemy metadata initialization.
 
@@ -119,7 +132,8 @@ Vite serves the frontend at `http://localhost:5173` and proxies `/api` to `http:
 | Method | Route | Purpose |
 |---|---|---|
 | `POST` | `/auth/register` | Create an account and issue a token |
-| `POST` | `/auth/login` | Authenticate a registered, demo or administrator account |
+| `POST` | `/auth/login` | Authenticate a registered or administrator account (rate-limited) |
+| `GET` | `/auth/trial` | Free-trial runs and suggestions used and left |
 | `GET` / `PATCH` | `/auth/me` | Read or update account profile |
 | `POST` | `/auth/change-password` | Verify and change the account password |
 | `GET` | `/projects` | List projects visible to the current account |
@@ -142,20 +156,22 @@ The backend mounts its API routers with and without the `/api` prefix. The front
 
 ## Usage limits
 
-- Runs paid for with the server's keys count against the free-run quota. Model comparison (4 runs) and prompt suggestions (1 run) count too.
-- A run is only free of quota when the user's own keys cover **every** provider it bills to. A key for one provider does not unlock runs on another.
-- Server-funded runs are limited to the models in `SUPPORTED_MODELS`. Users can pick other models only with their own key for that provider.
-- The demo account shares one quota across all demo projects; creating a new demo project does not reset it. Comparison and suggestions on the demo need the user's own key.
-- `/cache/stats` is admin-only.
+Every account gets a free trial, paid by the `DEMO_*` trial keys:
+
+- **2 free runs.** A run is one tracking cycle of up to 5 prompts on up to 2 engines, once. A run with fewer prompts still uses a whole run. Re-running a single prompt also uses a run. A run where every answer failed is given back.
+- **Cheap engines only:** GPT-4o mini, Gemini Flash, Llama 3.3 (OpenRouter and Groq) and Llama 3.1 8B. Other engines need the user's own key for that provider.
+- **Web search on the trial uses Tavily "basic" depth** (1 credit per search instead of 2).
+- **3 free prompt-suggestion requests.** Model comparison isn't part of the trial and needs the user's own keys.
+- **The limits are lifted** when the user's own keys cover every engine in the run **and** they add a Tavily key. An AI key alone still leaves web search on the trial.
+- The administrator is unlimited and uses the main keys. `/cache/stats` is admin-only.
 
 ## Current limitations
 
 - Project schedule preferences are persisted, but automatic daily/weekly/monthly execution requires a scheduler/worker service to be configured.
 - Password changes are supported. Password-reset email delivery is not enabled until an email provider and reset-token flow are configured.
 - Tracking cycles run as FastAPI background tasks. On serverless hosts (Vercel) these can be stopped once the response is sent; a worker queue is needed for reliable long cycles.
-- Web search (Tavily) always uses the server's key when one is set, even when the user supplies their own LLM keys.
 - Provider API keys entered in My Profile remain in frontend memory and are cleared on logout or refresh. They are not persisted to the user account.
-- The demo and administrator accounts are managed through environment-configured credentials and cannot edit their profile through the registered-account profile endpoint.
+- The administrator account is configured through environment variables and can't edit its profile through the registered-account profile endpoint.
 
 ## Tests and checks
 

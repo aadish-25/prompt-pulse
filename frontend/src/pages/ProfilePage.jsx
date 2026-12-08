@@ -9,13 +9,9 @@ const KEY_FIELDS = [
   ['tavily', 'Tavily (web search)', 'tvly-…'],
 ];
 
-export function ProfilePage({ profile = {}, sessionKeys = {}, onSaveProfile, onChangePassword, onSaveKeys }) {
-  const isDemo = Boolean(profile.is_demo);
-  const isEnvAdmin = Boolean(profile.is_admin && !profile.id);
-  const locked = isDemo || isEnvAdmin;
-  const lockReason = isEnvAdmin
-    ? 'The system administrator account is configured with ADMIN_USERNAME / ADMIN_PASSWORD on the server.'
-    : 'The demo account is shared, so its details can’t be changed. Create an account to edit your profile.';
+export function ProfilePage({ profile = {}, trial = null, sessionKeys = {}, onSaveProfile, onChangePassword, onSaveKeys }) {
+  const locked = Boolean(profile.is_admin && !profile.id);
+  const lockReason = 'The system administrator account is configured with ADMIN_USERNAME / ADMIN_PASSWORD on the server.';
 
   const [details, setDetails] = useState({ username: '', email: '', avatar_url: null });
   const [avatarError, setAvatarError] = useState('');
@@ -124,7 +120,19 @@ export function ProfilePage({ profile = {}, sessionKeys = {}, onSaveProfile, onC
         </Card>
       </div>
 
-      <Card title="API keys" description="Runs that use an engine you have a key for are billed to you and don’t count against free runs.">
+      <Card
+        title="API keys"
+        description="With a key for every engine in a run plus a Tavily key, runs are billed to you and have no limits. Keys stay in this browser tab only."
+      >
+        {trial && !trial.is_unlimited && (
+          <div className="trial-note">
+            <p>
+              <strong>Free trial:</strong> {trial.runs_left} of {trial.runs_limit} free runs left (up to {trial.prompts_per_run} prompts on{' '}
+              {trial.engines_per_run} engines each). Add an AI key <em>and</em> a Tavily key to track without limits; with only an AI key, web search
+              still uses your free runs.
+            </p>
+          </div>
+        )}
         <form
           className="form"
           onSubmit={(e) => {

@@ -28,7 +28,7 @@ def test_models_endpoint_returns_supported_models():
 
 
 def test_cache_stats_endpoint():
-    assert client.get("/api/cache/stats").status_code == 403
+    assert client.get("/api/cache/stats").status_code == 401
     from app.auth import ADMIN_USERNAME, create_access_token
     admin = {"Authorization": f"Bearer {create_access_token({'sub': ADMIN_USERNAME, 'role': 'admin'})}"}
     response = client.get("/api/cache/stats", headers=admin)
@@ -194,21 +194,19 @@ def test_free_tier_quota_enforcement_and_byok_bypass():
     }, headers=headers)
     prompt_id = pr_res.json()["id"]
 
-    # Simulate quota consumption (5 runs)
+    # Use up the free trial (2 runs)
     db = SessionLocal()
     user = db.query(models.User).filter(models.User.username == username).first()
-    user.free_runs_used = 5
-    for _ in range(5):
-        db.add(models.PromptExecution(prompt_id=prompt_id, round=1, status="done", raw_answer="mock"))
+    user.trial_runs_used = 2
     db.commit()
     db.close()
 
-    # 6th execution attempt without BYOK keys -> 402 Payment Required
+    # Another run without own keys -> 402 Payment Required
     exhausted_res = client.post(f"/api/prompts/{prompt_id}/run-once", headers=headers)
     assert exhausted_res.status_code == 402
-    assert exhausted_res.json()["detail"]["code"] == "FREE_TIER_EXHAUSTED"
+    assert exhausted_res.json()["detail"]["code"] == "TRIAL_EXHAUSTED"
 
-    # Execution with BYOK header bypasses quota (does not return 402)
-    byok_headers = {**headers, "X-OpenRouter-Key": "sk-test-byok-key"}
+    # Own AI + Tavily keys lift the limit (does not return 402)
+    byok_headers = {**headers, "X-OpenRouter-Key": "sk-test-byok-key", "X-Tavily-Key": "tvly-test-key"}
     bypass_res = client.post(f"/api/prompts/{prompt_id}/run-once", headers=byok_headers)
     assert bypass_res.status_code != 402

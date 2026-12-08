@@ -91,11 +91,11 @@ class TestTier4RealWorldApplicationScenarios:
         variant_data = variant_res.json()
         assert len(variant_data["variants"]) >= 3
 
-        # Step 6: Verify User Quota Status Before Batch Run
-        quota_res = client.get(f"/api/auth/quota/{proj_id}", headers=headers)
-        assert quota_res.status_code == 200
-        assert quota_res.json()["used_prompts"] == 0
-        assert quota_res.json()["remaining"] == 5
+        # Step 6: Verify Free Trial Status Before Batch Run (suggestions used own key, so no runs spent)
+        trial_res = client.get("/api/auth/trial", headers=headers)
+        assert trial_res.status_code == 200
+        assert trial_res.json()["runs_used"] == 0
+        assert trial_res.json()["runs_left"] == 2
 
         # Step 7: Trigger Tracking Batch
         batch_res = client.post(f"/api/projects/{proj_id}/runs", json={
@@ -138,25 +138,23 @@ class TestTier4RealWorldApplicationScenarios:
     ):
         """
         Scenario 2: Multi-Role Access Control Matrix.
-        Validates the strict three-tier privilege model:
-        1. Administrator: Unlimited quota, global project visibility, unrestricted access.
-        2. Member (Standard User): Strict tenant isolation, 5-run free quota ceiling.
-        3. Demo Guest: Ephemeral access, prohibited from modifying profiles or changing passwords.
+        Validates the privilege model:
+        1. Administrator: unlimited, global project visibility, unrestricted access.
+        2. Member (standard user): strict tenant isolation, free-trial allowance.
+        3. Old demo tokens: rejected everywhere (the shared demo account was removed).
         """
         # Role 1: Standard Member Creates Workspaces
         member = user_factory(username="standard_member_1")
         m_proj = project_factory(member["headers"], brand_name="MemberWorkspace")
 
-        # Verify Member Quota is bounded to 5
-        m_quota = client.get(f"/api/auth/quota/{m_proj['id']}", headers=member["headers"]).json()
-        assert m_quota["limit"] == 5
-        assert m_quota["is_unlimited"] is False
-        assert m_quota["remaining"] <= 5
+        # Verify the member is on the bounded free trial
+        m_trial = client.get("/api/auth/trial", headers=member["headers"]).json()
+        assert m_trial["runs_limit"] == 2
+        assert m_trial["is_unlimited"] is False
 
         # Verify Member Profile
         m_profile = client.get("/api/auth/me", headers=member["headers"]).json()
         assert m_profile["is_admin"] is False
-        assert m_profile["is_demo"] is False
         assert m_profile["role"] == "user"
 
         # Role 2: Administrator Access
@@ -164,10 +162,9 @@ class TestTier4RealWorldApplicationScenarios:
         assert admin_profile["is_admin"] is True
         assert admin_profile["role"] == "admin"
 
-        # Admin checks quota on Member's project -> Unlimited
-        admin_quota = client.get(f"/api/auth/quota/{m_proj['id']}", headers=admin_headers).json()
-        assert admin_quota["is_unlimited"] is True
-        assert admin_quota["remaining"] >= 999999
+        # Admin is unlimited
+        admin_trial = client.get("/api/auth/trial", headers=admin_headers).json()
+        assert admin_trial["is_unlimited"] is True
 
         # Admin can view all projects globally
         admin_all_projects = client.get("/api/projects", headers=admin_headers).json()
@@ -178,19 +175,13 @@ class TestTier4RealWorldApplicationScenarios:
         assert stats_res.status_code == 200
         assert client.get("/api/cache/stats", headers=member["headers"]).status_code == 403
 
-        # Role 3: Demo Guest Restrictions
-        demo_profile = client.get("/api/auth/me", headers=demo_headers).json()
-        assert demo_profile["is_demo"] is True
-        assert demo_profile["is_admin"] is False
-
-        # Demo user cannot edit profile (403)
-        assert client.patch("/api/auth/me", json={"username": "newdemo", "email": "newdemo@example.com"}, headers=demo_headers).status_code == 403
-
-        # Demo user cannot change password (403)
+        # Role 3: old demo tokens are rejected outright
+        assert client.get("/api/auth/me", headers=demo_headers).status_code == 401
+        assert client.patch("/api/auth/me", json={"username": "newdemo", "email": "newdemo@example.com"}, headers=demo_headers).status_code == 401
         assert client.post("/api/auth/change-password", json={
             "current_password": "demo",
             "new_password": "NewDemoPassword@2026!"
-        }, headers=demo_headers).status_code == 403
+        }, headers=demo_headers).status_code == 401
 
     def test_tier4_scenario_brand_intelligence_citation_audit(
         self, client, user_factory, project_factory, test_db
@@ -337,9 +328,11 @@ class TestTier4RealWorldApplicationScenarios:
             "text": "what is the best tool for ai answer engine optimization?"
         }, headers=headers).json()
 
+        # Model comparison runs on the user's own keys (it isn't part of the free trial).
+        own_keys = {"X-OpenRouter-Key": "sk-or-user", "X-Groq-Key": "gsk-user", "X-Tavily-Key": "tvly-user"}
         comp_res = client.post(f"/api/projects/{proj['id']}/compare-models", json={
             "prompt_id": target_prompt["id"]
-        }, headers=headers)
+        }, headers={**headers, **own_keys})
         assert comp_res.status_code == 200
         comp_data = comp_res.json()
 

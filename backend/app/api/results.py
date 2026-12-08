@@ -7,9 +7,8 @@ from app.auth import (
     get_byok_keys_from_request,
     get_current_user_optional,
     UserContext,
-    byok_covers,
-    charge_untracked_llm_calls,
 )
+from app import trial
 from app.api.projects import get_project_or_404
 from app.services.gap_analysis import generate_gap_analysis
 from app.services.multi_llm import COMPARISON_PRESETS, compare_prompt_across_models
@@ -303,10 +302,9 @@ def compare_models(
         else:
             raise HTTPException(400, "No prompt text or prompt_id provided, and project has no prompts.")
 
-    user_keys = get_byok_keys_from_request(request)
     preset_models = [p["model_id"] for p in COMPARISON_PRESETS]
-    charge_untracked_llm_calls(
-        db, project_id, user, byok_covers(preset_models, user_keys), len(preset_models)
+    user_keys = trial.authorize_own_keys_only(
+        user, get_byok_keys_from_request(request), preset_models, "Model comparison"
     )
 
     return compare_prompt_across_models(

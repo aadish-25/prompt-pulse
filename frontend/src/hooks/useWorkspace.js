@@ -22,10 +22,12 @@ import {
   apiUpdateProjectSettings,
   apiUpdatePrompt,
   apiUpdatePromptContent,
+  getByokKeys,
 } from '../services/api';
 import { settingsPayload, useProject } from '../context/ProjectContext';
 import { useAuth } from '../context/AuthContext';
 import { splitList } from '../utils/formatters';
+import { pickUsableModel } from '../constants/providers';
 
 const POLL_MS = 3500;
 const TERMINAL = ['done', 'completed', 'failed', 'cancelled'];
@@ -55,6 +57,8 @@ export function useWorkspace() {
     setActiveCycle,
     projectConfig,
     saveProjectConfig,
+    trial,
+    refreshTrial,
   } = useProject();
 
   const [modal, setModal] = useState('');
@@ -199,8 +203,8 @@ export function useWorkspace() {
       const ok = cycle.status !== 'failed';
       const summary = `${cycle.completed_runs || 0} completed, ${cycle.failed_runs || 0} failed.`;
       notify(ok ? `Tracking cycle finished: ${summary}` : `Tracking cycle failed: ${summary}`);
-      // Registered accounts get a server-side notification for the cycle; the shared
-      // demo session doesn't, so it gets a local one instead.
+      // Registered accounts get a server-side notification for the cycle; the
+      // administrator has no account row, so it gets a local one instead.
       if (hasAccount) loadNotifications();
       else addLocalNotification(ok ? 'Tracking cycle finished' : 'Tracking cycle failed', `Cycle #${cycle.id}: ${summary}`, ok ? 'success' : 'warning');
       setActiveCycle(null);
@@ -282,9 +286,10 @@ export function useWorkspace() {
 
   // ── Runs ────────────────────────────────────────────────────────────────────
 
-  const handleStartCycle = ({ rounds, models }) =>
+  const handleStartCycle = ({ rounds, models, promptIds }) =>
     attempt(async () => {
-      const cycle = await apiStartMultiModelRun(projectId, { rounds, models });
+      const cycle = await apiStartMultiModelRun(projectId, { rounds, models, promptIds });
+      refreshTrial();
       setActiveCycle({
         id: cycle.cycle_id || cycle.id,
         status: cycle.status || 'queued',
@@ -300,7 +305,8 @@ export function useWorkspace() {
     attempt(async () => {
       setRunningPromptIds((ids) => [...ids, prompt.id]);
       try {
-        const result = await apiRunPromptOnce(prompt.id, projectConfig.models?.[0]);
+        // The project's first engine may be outside the free trial; use one the user can run.
+        const result = await apiRunPromptOnce(prompt.id, pickUsableModel(projectConfig.models, trial, getByokKeys()));
         await loadProjectData(projectId, { quiet: true });
         setSelectedRun(result);
         setModal('run-detail');
@@ -382,8 +388,9 @@ export function useWorkspace() {
     attempt(async () => {
       setVariantLoading(true);
       try {
-        setVariantData(await apiGenerateVariants(projectId, count, topic, projectConfig.models?.[0]));
+        setVariantData(await apiGenerateVariants(projectId, count, topic, pickUsableModel(projectConfig.models, trial, getByokKeys())));
       } finally {
+        refreshTrial();
         setVariantLoading(false);
       }
     });

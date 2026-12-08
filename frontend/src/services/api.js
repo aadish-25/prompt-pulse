@@ -121,12 +121,12 @@ async function storeToken(promise) {
 }
 
 export const apiLogin = (username, password) => storeToken(api('/auth/login', send('POST', { username, password })));
-export const apiDemoLogin = () => storeToken(api('/auth/demo-login', { method: 'POST' }));
 export const apiRegister = (userData) => storeToken(api('/auth/register', send('POST', userData)));
 export const apiGetMe = () => api('/auth/me');
 export const apiUpdateMe = (data) => api('/auth/me', send('PATCH', data));
 export const apiChangePassword = (data) => api('/auth/change-password', send('POST', data));
-export const apiGetQuota = (projectId) => api(`/auth/quota/${projectId}`);
+/** Free-trial runs and prompt suggestions used and left for this account. */
+export const apiGetTrial = () => api('/auth/trial');
 
 export function apiLogout() {
   setToken('');
@@ -166,8 +166,11 @@ export const apiGenerateVariants = (projectId, count, seedTopic, model) =>
 
 // ── Runs ──────────────────────────────────────────────────────────────────────
 
-export const apiStartMultiModelRun = (projectId, { rounds = 1, models = [] } = {}) =>
-  api(`/projects/${projectId}/runs/multi-model`, send('POST', { rounds: Number(rounds), models, prompt_scope: 'active' }));
+export const apiStartMultiModelRun = (projectId, { rounds = 1, models = [], promptIds = null } = {}) =>
+  api(
+    `/projects/${projectId}/runs/multi-model`,
+    send('POST', { rounds: Number(rounds), models, prompt_scope: 'active', ...(promptIds?.length ? { prompt_ids: promptIds } : {}) })
+  );
 
 export const apiGetCycle = (id) => api(`/cycles/${id}`);
 export const apiGetResults = (projectId) => api(`/projects/${projectId}/results`);

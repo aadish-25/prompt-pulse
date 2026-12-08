@@ -15,10 +15,8 @@ from app.auth import (
     decode_token,
     payload_user_id,
     get_byok_keys_from_request,
-    enforce_free_tier_prompt_quota,
     TokenData,
     UserContext,
-    FREE_TIER_PROMPT_LIMIT,
 )
 
 
@@ -144,30 +142,3 @@ class TestByokHeadersAndQuota:
         }
         keys = get_byok_keys_from_request(mock_req)
         assert keys == {}
-
-    def test_enforce_free_tier_prompt_quota_admin_bypass(self):
-        mock_db = MagicMock()
-        admin_ctx = UserContext(username="admin", role="admin", is_admin=True, is_demo=False, user_id=1)
-        # Must not raise even if usage exceeds limit
-        enforce_free_tier_prompt_quota(mock_db, project_id=1, user=admin_ctx, byok_provided=False, prompt_count_requested=100)
-
-    def test_enforce_free_tier_prompt_quota_byok_bypass(self):
-        mock_db = MagicMock()
-        user_ctx = UserContext(username="free_user", role="user", is_admin=False, is_demo=False, user_id=2)
-        # Must not raise when BYOK is provided
-        enforce_free_tier_prompt_quota(mock_db, project_id=1, user=user_ctx, byok_provided=True, prompt_count_requested=50)
-
-    def test_enforce_free_tier_prompt_quota_exhausted_raises_402(self):
-        mock_db = MagicMock()
-        # Mock query count returning 5 runs
-        mock_query = MagicMock()
-        mock_query.join.return_value.join.return_value.filter.return_value.count.return_value = 5
-        mock_db.query.return_value = mock_query
-
-        user_ctx = UserContext(username="free_user", role="user", is_admin=False, is_demo=False, user_id=2)
-        with pytest.raises(HTTPException) as exc_info:
-            enforce_free_tier_prompt_quota(mock_db, project_id=1, user=user_ctx, byok_provided=False, prompt_count_requested=1)
-        assert exc_info.value.status_code == 402
-        assert exc_info.value.detail["code"] == "FREE_TIER_EXHAUSTED"
-        assert exc_info.value.detail["limit"] == FREE_TIER_PROMPT_LIMIT
-        assert exc_info.value.detail["requires_byok"] is True

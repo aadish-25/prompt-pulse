@@ -7,11 +7,9 @@ from app.services.runner import execute_single_execution, execute_batch
 from app.auth import (
     get_current_user_optional,
     get_byok_keys_from_request,
-    enforce_free_tier_prompt_quota,
-    byok_covers,
-    ensure_models_allowed,
     UserContext,
 )
+from app import trial
 from app.logger import logger
 from app.core.cache import app_cache
 from app.api.projects import get_project_or_404
@@ -41,23 +39,19 @@ def run_once(
         raise HTTPException(404, "Prompt not found")
 
     project = get_project_or_404(db, prompt.project_id, user)
-    user_keys = get_byok_keys_from_request(request)
-    byok_provided = byok_covers([model], user_keys)
-    ensure_models_allowed([model], byok_provided)
-
-    # Free-tier quota guard
-    enforce_free_tier_prompt_quota(
-        db, prompt.project_id, user, byok_provided=byok_provided, prompt_count_requested=1
+    engine = (model or MODEL).strip()
+    user_keys = trial.authorize_tracking(
+        db, user, get_byok_keys_from_request(request), engines=[engine], prompt_count=1
     )
 
-    res = execute_single_execution(
-        db, prompt, project, model=model, user_keys=user_keys
-    )
-    if not byok_provided and not user.is_admin and user.user_id:
-        user_rec = db.get(models.User, user.user_id)
-        if user_rec:
-            user_rec.free_runs_used = (user_rec.free_runs_used or 0) + 1
-            db.commit()
+    try:
+        res = execute_single_execution(db, prompt, project, model=model, user_keys=user_keys)
+    except Exception:
+        if trial.is_trial(user_keys):
+            trial.refund_run(db, user.user_id)
+        raise
+    if trial.is_trial(user_keys) and getattr(res, "status", None) == "failed":
+        trial.refund_run(db, user.user_id)
     app_cache.invalidate_prefix(f"project:{prompt.project_id}")
     return res
 
@@ -68,17 +62,10 @@ def _run_batch_background(
     rounds: int,
     model: str | None,
     user_keys: dict[str, str] | None = None,
-    user_id: int | None = None,
-    total_runs_requested: int = 0,
 ):
     db = SessionLocal()
     try:
         execute_batch(db, batch_id, project_id, rounds, model=model, user_keys=user_keys)
-        if user_id and total_runs_requested > 0:
-            user_rec = db.get(models.User, user_id)
-            if user_rec and user_rec.role != "admin":
-                user_rec.free_runs_used = (user_rec.free_runs_used or 0) + total_runs_requested
-                db.commit()
         app_cache.invalidate_prefix(f"project:{project_id}")
     except Exception as exc:
         logger.error(f"[BATCH TASK ERROR] Batch #{batch_id}: {exc}", exc_info=True)
@@ -90,6 +77,15 @@ def _run_batch_background(
         except Exception:
             pass
     finally:
+        try:
+            batch = db.get(models.TrackingBatch, batch_id)
+            # A free run where nothing succeeded (outage, missing trial key) is given back.
+            if batch and batch.trial_user_id and not batch.completed_runs:
+                trial.refund_run(db, batch.trial_user_id)
+                batch.trial_user_id = None
+                db.commit()
+        except Exception as exc:
+            logger.error(f"[BATCH TASK ERROR] Refund check for batch #{batch_id}: {exc}")
         db.close()
 
 
@@ -125,20 +121,21 @@ def start_batch(
     if prompt_count == 0:
         raise HTTPException(400, "Project has no active prompts")
 
-    user_keys = get_byok_keys_from_request(request)
-    byok_provided = byok_covers([body.model], user_keys)
-    ensure_models_allowed([body.model], byok_provided)
-    total_requested_runs = prompt_count * body.rounds
-
-    # Free-tier quota guard
-    enforce_free_tier_prompt_quota(
-        db, project_id, user, byok_provided=byok_provided, prompt_count_requested=total_requested_runs
+    user_keys = trial.authorize_tracking(
+        db,
+        user,
+        get_byok_keys_from_request(request),
+        engines=[(body.model or MODEL).strip()],
+        prompt_count=prompt_count,
+        rounds=body.rounds,
     )
+    total_requested_runs = prompt_count * body.rounds
 
     batch = models.TrackingBatch(
         project_id=project_id,
         rounds=body.rounds,
         total_runs=total_requested_runs,
+        trial_user_id=user.user_id if trial.is_trial(user_keys) else None,
     )
     db.add(batch)
     db.commit()
@@ -146,7 +143,7 @@ def start_batch(
 
     logger.info(
         f"[START BATCH] Created Batch #{batch.id} for Project #{project_id} ({project.brand_name}) "
-        f"with {total_requested_runs} runs | BYOK: {byok_provided} | User: {user.username}"
+        f"with {total_requested_runs} runs | Free trial: {trial.is_trial(user_keys)} | User: {user.username}"
     )
 
     background_tasks.add_task(
@@ -156,8 +153,6 @@ def start_batch(
         body.rounds,
         body.model,
         user_keys,
-        user.user_id,
-        0 if byok_provided else total_requested_runs,
     )
     return batch
 
@@ -177,7 +172,6 @@ def _run_cycle_background(
     batch_specs: list[dict],
     user_keys: dict[str, str] | None = None,
     user_id: int | None = None,
-    total_runs_requested: int = 0,
 ):
     db = SessionLocal()
     try:
@@ -223,12 +217,6 @@ def _run_cycle_background(
                 )
                 db.commit()
 
-        if user_id and total_runs_requested > 0:
-            user_rec = db.get(models.User, user_id)
-            if user_rec and user_rec.role != "admin":
-                user_rec.free_runs_used = (user_rec.free_runs_used or 0) + total_runs_requested
-                db.commit()
-
         app_cache.invalidate_prefix(f"project:{project_id}")
     except Exception as exc:
         logger.error(f"[CYCLE TASK ERROR] Cycle #{cycle_id}: {exc}", exc_info=True)
@@ -240,7 +228,23 @@ def _run_cycle_background(
         except Exception:
             pass
     finally:
+        try:
+            _refund_cycle_if_nothing_succeeded(db, cycle_id)
+        except Exception as exc:
+            logger.error(f"[CYCLE TASK ERROR] Refund check for cycle #{cycle_id}: {exc}")
         db.close()
+
+
+def _refund_cycle_if_nothing_succeeded(db: Session, cycle_id: int) -> None:
+    """A free run where no answer succeeded (outage, missing trial key) is given back once."""
+    cycle = db.get(models.TrackingCycle, cycle_id)
+    if not cycle or not cycle.trial_user_id or cycle.status in ("queued", "running"):
+        return
+    completed = sum(b.completed_runs or 0 for b in db.query(models.TrackingBatch).filter_by(cycle_id=cycle_id))
+    if completed == 0:
+        trial.refund_run(db, cycle.trial_user_id)
+        cycle.trial_user_id = None
+        db.commit()
 
 
 @router.post("/projects/{project_id}/runs/multi-model", response_model=schemas.MultiModelCycleOut)
@@ -272,7 +276,7 @@ def start_multi_model_cycle(
 
     # Select engines
     candidate_engines = body.engines or body.models
-    engines = [e.strip() for e in candidate_engines if e and isinstance(e, str) and e.strip()]
+    engines = list(dict.fromkeys(e.strip() for e in candidate_engines if e and isinstance(e, str) and e.strip()))
     if not engines:
         engines = [MODEL]
 
@@ -298,17 +302,13 @@ def start_multi_model_cycle(
     rounds = body.rounds
     total_requested_runs = len(prompt_ids) * len(engines) * rounds
 
-    user_keys = get_byok_keys_from_request(request)
-    byok_provided = byok_covers(engines, user_keys)
-    ensure_models_allowed(engines, byok_provided)
-
-    # Free-tier quota guard
-    enforce_free_tier_prompt_quota(
+    user_keys = trial.authorize_tracking(
         db,
-        project_id,
         user,
-        byok_provided=byok_provided,
-        prompt_count_requested=total_requested_runs,
+        get_byok_keys_from_request(request),
+        engines=engines,
+        prompt_count=len(prompt_ids),
+        rounds=rounds,
     )
 
     cycle = models.TrackingCycle(
@@ -317,6 +317,7 @@ def start_multi_model_cycle(
         engines=engines,
         options=body.options,
         status="queued",
+        trial_user_id=user.user_id if trial.is_trial(user_keys) else None,
     )
     db.add(cycle)
     db.flush()
@@ -362,7 +363,6 @@ def start_multi_model_cycle(
         batch_specs,
         user_keys,
         user.user_id,
-        0 if byok_provided else total_requested_runs,
     )
 
     return schemas.MultiModelCycleOut(

@@ -46,7 +46,7 @@ class TestSystemDiagnosticsAndCatalogs:
     def test_cache_telemetry_stats(self):
         from app.auth import ADMIN_USERNAME, create_access_token
         admin = {"Authorization": f"Bearer {create_access_token({'sub': ADMIN_USERNAME, 'role': 'admin'})}"}
-        assert client.get("/api/cache/stats").status_code == 403
+        assert client.get("/api/cache/stats").status_code == 401
         res = client.get("/api/cache/stats", headers=admin)
         assert res.status_code == 200
         stats = res.json()
@@ -171,7 +171,7 @@ class TestPromptManagement:
 
 
 class TestQuotaGuardAndExecutionSecurity:
-    """Tests lifetime free tier quota (5 runs max) and BYOK/admin bypass."""
+    """Tests the free-trial limit and the own-keys bypass."""
 
     def test_lifetime_free_tier_enforcement(self):
         uname, headers = _create_user_and_headers("quota_enforce")
@@ -185,22 +185,20 @@ class TestQuotaGuardAndExecutionSecurity:
         }, headers=headers)
         prompt_id = pr_res.json()["id"]
 
-        # Simulate 5 runs executed by user
+        # Both free runs used
         db = SessionLocal()
         user = db.query(models.User).filter(models.User.username == uname).first()
-        user.free_runs_used = 5
-        for _ in range(5):
-            db.add(models.PromptExecution(prompt_id=prompt_id, round=1, status="done", raw_answer="cached answer"))
+        user.trial_runs_used = 2
         db.commit()
         db.close()
 
-        # 6th execution without BYOK -> 402 Payment Required
+        # Another run without own keys -> 402 Payment Required
         res = client.post(f"/api/prompts/{prompt_id}/run-once", headers=headers)
         assert res.status_code == 402
-        assert res.json()["detail"]["code"] == "FREE_TIER_EXHAUSTED"
+        assert res.json()["detail"]["code"] == "TRIAL_EXHAUSTED"
 
-        # Execution with custom BYOK key header -> quota bypassed (does not return 402)
-        byok_headers = {**headers, "X-OpenRouter-Key": "sk-or-v1-custom-byok-key"}
+        # Own AI + Tavily keys -> limit lifted (does not return 402)
+        byok_headers = {**headers, "X-OpenRouter-Key": "sk-or-v1-custom-byok-key", "X-Tavily-Key": "tvly-custom-key"}
         byok_res = client.post(f"/api/prompts/{prompt_id}/run-once", headers=byok_headers)
         assert byok_res.status_code != 402
 

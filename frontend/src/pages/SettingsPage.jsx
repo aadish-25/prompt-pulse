@@ -16,7 +16,7 @@ function TagList({ items, empty }) {
   );
 }
 
-export function SettingsPage({ project, projectConfig, supportedModels, byokKeys, onSaveConfig, onEditProject, onDeleteProject }) {
+export function SettingsPage({ project, projectConfig, supportedModels, byokKeys, trial, onSaveConfig, onEditProject, onDeleteProject }) {
   const [draft, setDraft] = useState(projectConfig);
   const [topics, setTopics] = useState('');
   const [saving, setSaving] = useState('');
@@ -116,6 +116,7 @@ export function SettingsPage({ project, projectConfig, supportedModels, byokKeys
             onChange={(models) => setDraft((d) => ({ ...d, models }))}
             supportedModels={supportedModels}
             byokKeys={byokKeys}
+            trial={trial}
           />
           <div className="form-grid form-grid-tight">
             <Field label="Frequency">

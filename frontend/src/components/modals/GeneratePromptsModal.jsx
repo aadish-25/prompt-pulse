@@ -4,7 +4,9 @@ import { Modal } from '../common/Modal';
 import { Badge, Button, Field, Spinner } from '../common/ui';
 import { cx } from '../../utils/formatters';
 
-export function GeneratePromptsModal({ variantData, loading, onGenerate, onSave, onClose, hasOwnKey }) {
+export function GeneratePromptsModal({ variantData, loading, onGenerate, onSave, onClose, hasOwnKey, trial }) {
+  // Suggestions are one AI call each; on the free trial there's a small separate allowance.
+  const suggestionsLeft = trial && !trial.is_unlimited ? Math.max(0, trial.suggestions_limit - trial.suggestions_used) : null;
   const [count, setCount] = useState(5);
   const [topic, setTopic] = useState('');
   const [picked, setPicked] = useState([]);
@@ -65,7 +67,13 @@ export function GeneratePromptsModal({ variantData, loading, onGenerate, onSave,
           Suggest
         </Button>
       </form>
-      {!hasOwnKey && !variants.length && <p className="muted small">Uses one free run.</p>}
+      {!hasOwnKey && suggestionsLeft !== null && !variants.length && (
+        <p className="muted small">
+          {suggestionsLeft > 0
+            ? `Free trial: ${suggestionsLeft} of ${trial.suggestions_limit} suggestion requests left. Doesn't use your free tracking runs.`
+            : 'You’ve used your free suggestion requests. Add your own AI key in My Profile for more.'}
+        </p>
+      )}
 
       {loading && !variants.length && <Spinner label="Thinking up questions…" />}
       {variants.length > 0 && (

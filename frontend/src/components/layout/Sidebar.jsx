@@ -62,7 +62,7 @@ function AccountMenu({ profile, onNavigate, onSignOut }) {
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   const ref = useDismiss(open, close);
-  const role = profile?.is_admin ? 'Administrator' : profile?.is_demo ? 'Demo workspace' : 'Member';
+  const role = profile?.is_admin ? 'Administrator' : 'Member';
   const go = (id) => {
     close();
     onNavigate(id);
@@ -97,28 +97,33 @@ function AccountMenu({ profile, onNavigate, onSignOut }) {
   );
 }
 
-function QuotaMeter({ quota }) {
-  if (!quota) return null;
-  if (quota.is_unlimited) return null;
-  const used = Math.min(quota.used_prompts || 0, quota.limit || 0);
-  const ratio = quota.limit ? used / quota.limit : 1;
+function TrialMeter({ trial, onNavigate }) {
+  if (!trial || trial.is_unlimited) return null;
+  const used = Math.min(trial.runs_used || 0, trial.runs_limit || 0);
+  const ratio = trial.runs_limit ? used / trial.runs_limit : 1;
   return (
     <div className="quota">
       <div className="quota-row">
         <span>Free runs</span>
         <span className="num">
-          {quota.remaining} of {quota.limit} left
+          {trial.runs_left} of {trial.runs_limit} left
         </span>
       </div>
-      <div className={cx('meter', ratio >= 1 && 'is-full')} role="meter" aria-valuemin={0} aria-valuemax={quota.limit} aria-valuenow={used} aria-label="Free runs used">
+      <div className={cx('meter', ratio >= 1 && 'is-full')} role="meter" aria-valuemin={0} aria-valuemax={trial.runs_limit} aria-valuenow={used} aria-label="Free runs used">
         <span style={{ width: `${ratio * 100}%` }} />
       </div>
-      {quota.remaining === 0 && <p>Add your own API key in Profile to keep running.</p>}
+      <p>
+        {trial.runs_left === 0 ? 'Out of free runs. ' : `Up to ${trial.prompts_per_run} prompts per run. `}
+        <button type="button" className="link" onClick={() => onNavigate('profile')}>
+          Add your own keys
+        </button>{' '}
+        to remove limits.
+      </p>
     </div>
   );
 }
 
-export function Sidebar({ open, onClose, project, projects, projectId, onSelectProject, onCreateProject, page, onNavigate, cycleActive, quota, profile, onSignOut }) {
+export function Sidebar({ open, onClose, project, projects, projectId, onSelectProject, onCreateProject, page, onNavigate, cycleActive, trial, profile, onSignOut }) {
   return (
     <aside className={cx('sidebar', open && 'is-open')} aria-label="Main">
       <div className="sidebar-top">
@@ -153,7 +158,7 @@ export function Sidebar({ open, onClose, project, projects, projectId, onSelectP
       </nav>
 
       <div className="sidebar-foot">
-        <QuotaMeter quota={quota} />
+        <TrialMeter trial={trial} onNavigate={onNavigate} />
         <AccountMenu profile={profile} onNavigate={onNavigate} onSignOut={onSignOut} />
       </div>
     </aside>

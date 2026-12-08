@@ -57,7 +57,7 @@ function PasswordInput(props) {
   );
 }
 
-function AuthForm({ view, setView, onSignIn, onRegister, onDemo, loading, error }) {
+function AuthForm({ view, setView, onSignIn, onRegister, loading, error }) {
   const [login, setLogin] = useState({ username: '', password: '' });
   const [reg, setReg] = useState({ username: '', email: '', password: '' });
 
@@ -106,6 +106,9 @@ function AuthForm({ view, setView, onSignIn, onRegister, onDemo, loading, error 
       {view === 'register' && (
         <>
           <h1>Create your account</h1>
+          <p className="muted auth-sub">
+            Includes 2 free runs of up to 5 prompts each. A run with fewer prompts still counts as one. Add your own API keys anytime to remove the limits.
+          </p>
           <form
             className="form"
             onSubmit={(e) => {
@@ -142,7 +145,7 @@ function AuthForm({ view, setView, onSignIn, onRegister, onDemo, loading, error 
   );
 }
 
-export function PublicLandingPage({ view, setView, onSignIn, onRegister, onDemo, loading, error }) {
+export function PublicLandingPage({ view, setView, onSignIn, onRegister, loading, error }) {
   return (
     <div className="public">
       <header className="public-nav">
@@ -172,10 +175,7 @@ export function PublicLandingPage({ view, setView, onSignIn, onRegister, onDemo,
               </p>
               <div className="hero-actions">
                 <Button onClick={() => setView('register')}>
-                  Start tracking <ArrowRight size={15} aria-hidden />
-                </Button>
-                <Button variant="secondary" onClick={onDemo} loading={loading}>
-                  Explore the demo
+                  Start free: 2 runs included <ArrowRight size={15} aria-hidden />
                 </Button>
               </div>
               {error && <p className="error-text" role="alert">{error}</p>}
@@ -200,13 +200,13 @@ export function PublicLandingPage({ view, setView, onSignIn, onRegister, onDemo,
         </main>
       ) : (
         <main className="auth">
-          <AuthForm view={view} setView={setView} onSignIn={onSignIn} onRegister={onRegister} onDemo={onDemo} loading={loading} error={error} />
+          <AuthForm view={view} setView={setView} onSignIn={onSignIn} onRegister={onRegister} loading={loading} error={error} />
         </main>
       )}
 
       <footer className="public-foot">
         <Wordmark />
-        <small className="muted">Start with free runs; bring your own API keys to track without limits.</small>
+        <small className="muted">Start with 2 free runs; bring your own API keys to track without limits.</small>
       </footer>
     </div>
   );
