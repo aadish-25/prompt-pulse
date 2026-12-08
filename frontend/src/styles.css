@@ -212,7 +212,8 @@ td.num {
 }
 
 .mono {
-  font-family: var(--font-mono);
+  font-family: var(--font-body);
+  font-variant-numeric: tabular-nums;
   font-size: 12.5px;
 }
 
@@ -476,11 +477,35 @@ select.input {
   padding-right: 60px;
 }
 
-.input-affix .link {
+.input-affix .input {
+  padding-right: 42px;
+}
+
+.input-eye {
   position: absolute;
-  right: 10px;
+  right: 4px;
   top: 50%;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
   transform: translateY(-50%);
+}
+
+.input-eye:hover {
+  color: var(--text);
+  background: var(--surface-sunk);
+}
+
+.input-eye:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
 }
 
 .field {
@@ -2956,6 +2981,8 @@ select.input {
 /* ── Public site ──────────────────────────────────────────────────────────── */
 
 .public {
+  --public-max: 1240px;
+  --nav-h: 68px;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
@@ -2971,53 +2998,60 @@ select.input {
   justify-content: space-between;
   gap: 16px;
   width: 100%;
-  max-width: 1120px;
+  max-width: var(--public-max);
+  height: var(--nav-h);
   margin: 0 auto;
-  padding: 18px 24px;
+  padding: 0 32px;
 }
 
 .public-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .hero {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
   align-items: center;
-  gap: 56px;
-  max-width: 1120px;
+  gap: 48px;
+  max-width: var(--public-max);
+  min-height: calc(100svh - var(--nav-h));
   margin: 0 auto;
-  padding: 64px 24px 72px;
+  padding: 24px 32px 64px;
 }
 
 .hero h1 {
-  font-size: clamp(36px, 5vw, 54px);
+  display: grid;
+  font-size: clamp(40px, 5.6vw, 72px);
   font-weight: 800;
-  line-height: 1.05;
-  letter-spacing: -0.035em;
-  max-width: 13ch;
+  line-height: 1.02;
+  letter-spacing: -0.04em;
+}
+
+.hero-accent {
+  color: var(--brand);
 }
 
 .lede {
-  margin-top: 20px;
-  max-width: 48ch;
+  margin-top: 24px;
+  max-width: 50ch;
   color: var(--text-2);
-  font-size: 17px;
+  font-size: 18px;
   line-height: 1.6;
 }
 
 .hero-actions {
   display: flex;
   gap: 10px;
-  margin-top: 28px;
+  margin-top: 32px;
   flex-wrap: wrap;
 }
 
-.hero-actions .btn {
-  height: 42px;
-  padding: 0 18px;
+.hero-actions .btn,
+.land-close .btn {
+  height: 46px;
+  padding: 0 22px;
   font-size: 15px;
 }
 
@@ -3025,12 +3059,166 @@ select.input {
   margin-top: 12px;
 }
 
-.preview {
+/* The engine rings: three circles around the mark, engines placed on the outer one. */
+.rings {
+  --size: min(540px, 44vw);
+  position: relative;
+  justify-self: center;
+  width: var(--size);
+  aspect-ratio: 1;
+}
+
+.ring {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+}
+
+.ring-1 {
+  width: 34%;
+  height: 34%;
+  background: var(--brand-soft);
+  border-color: var(--brand-soft-2);
+}
+
+.ring-2 {
+  width: 64%;
+  height: 64%;
+  border-style: dashed;
+}
+
+.ring-3 {
+  width: 100%;
+  height: 100%;
+  border-color: var(--line);
+}
+
+.rings-core {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.rings-core .brand-mark-lg {
+  transform: scale(1.6);
+}
+
+.rings-orbit {
+  position: absolute;
+  inset: 0;
+  animation: orbit 90s linear infinite;
+}
+
+.ring-slot {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 0;
+  height: 0;
+  transform: rotate(var(--angle)) translateX(calc(var(--size) / 2 * 0.82)) rotate(calc(-1 * var(--angle)));
+}
+
+.ring-chip {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px 8px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+  animation: orbit 90s linear infinite reverse;
+}
+
+.ring-chip .provider-mark {
+  width: 28px;
+  height: 28px;
+}
+
+.ring-chip-text {
+  display: grid;
+  line-height: 1.2;
+}
+
+.ring-chip-text strong {
+  font-size: 13px;
+}
+
+.ring-status {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.ring-status.is-ok,
+.ring-status.is-brand {
+  color: var(--brand-text);
+}
+
+.ring-status.is-warn {
+  color: var(--warn);
+}
+
+@keyframes orbit {
+  to {
+    rotate: 360deg;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rings-orbit,
+  .ring-chip {
+    animation: none;
+  }
+}
+
+/* Sections under the hero. */
+.land-section {
+  max-width: var(--public-max);
+  margin: 0 auto;
+  padding: 96px 32px;
+  border-top: 1px solid var(--line);
+}
+
+.land-section h2,
+.land-close h2 {
+  font-size: clamp(26px, 3vw, 36px);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+.land-intro {
+  max-width: 62ch;
+}
+
+.land-intro p {
+  margin-top: 14px;
+  color: var(--text-2);
+  font-size: 17px;
+  line-height: 1.6;
+}
+
+.land-sample-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 24px;
+  margin-top: 40px;
+  align-items: start;
+}
+
+.preview,
+.rate-panel {
   margin: 0;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--surface);
-  box-shadow: var(--shadow-lg);
+  box-shadow: var(--shadow);
   overflow: hidden;
   font-size: 14px;
 }
@@ -3040,22 +3228,21 @@ select.input {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 16px;
+  padding: 14px 18px;
   border-bottom: 1px solid var(--line);
   background: var(--surface-2);
-  flex-wrap: wrap;
 }
 
-.preview-engines {
-  display: flex;
-  gap: 4px;
+.preview-q {
+  color: var(--text-2);
+  font-weight: 500;
 }
 
 .preview-body {
   display: grid;
-  gap: 14px;
-  padding: 18px 16px;
-  line-height: 1.6;
+  gap: 16px;
+  padding: 20px 18px;
+  line-height: 1.65;
 }
 
 .preview mark {
@@ -3078,7 +3265,7 @@ select.input {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 6px 10px;
+  padding: 8px 12px;
   border-radius: var(--radius-sm);
   background: var(--surface-2);
   font-size: 13px;
@@ -3088,58 +3275,124 @@ select.input {
   background: var(--brand-soft);
 }
 
-.preview-foot {
-  display: flex;
-  justify-content: space-between;
+.rate-panel figcaption {
+  display: grid;
+  gap: 2px;
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.rate-panel ul {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 18px;
+  list-style: none;
+}
+
+.rate-panel li {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr) 40px;
   align-items: center;
-  padding: 12px 16px;
-  border-top: 1px solid var(--line);
-  color: var(--text-2);
+  gap: 12px;
   font-size: 13px;
 }
 
-.preview-foot > .num {
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: 20px;
-  color: var(--brand-text);
+.rate-name {
+  color: var(--text-2);
 }
 
-.how {
+.rate-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-sunk);
+  overflow: hidden;
+}
+
+.rate-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.rate-panel .num {
+  text-align: right;
+  font-weight: 600;
+}
+
+.land-steps ol {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 32px;
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: 40px 24px 72px;
-  border-top: 1px solid var(--line);
+  gap: 40px;
+  margin: 40px 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
 }
 
-.how h2 {
-  font-size: 16px;
-  margin-bottom: 6px;
+.land-steps li {
+  counter-increment: step;
+  padding-top: 20px;
+  border-top: 2px solid var(--brand-soft-2);
 }
 
-.how p {
+.land-steps li::before {
+  content: counter(step);
+  display: block;
+  margin-bottom: 12px;
+  color: var(--brand-text);
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 800;
+}
+
+.land-steps h3 {
+  font-size: 17px;
+  margin-bottom: 8px;
+}
+
+.land-steps p {
   color: var(--text-2);
+  line-height: 1.6;
+}
+
+.land-close {
+  display: grid;
+  justify-items: center;
+  gap: 24px;
+  padding: 96px 32px;
+  background: var(--brand-soft);
+  text-align: center;
+}
+
+/* Log in and sign up: one screen, no page scroll. */
+.public-auth {
+  height: 100svh;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .auth {
   display: grid;
   place-items: center;
-  padding: 40px 24px 80px;
+  padding: 0 24px 24px;
+  overflow-y: auto;
 }
 
 .auth-card {
   display: grid;
-  gap: 20px;
+  gap: 16px;
   width: 100%;
-  max-width: 400px;
-  padding: 28px;
+  max-width: 420px;
+  padding: 26px 28px;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: var(--shadow);
+}
+
+.auth-card .form {
+  gap: 12px;
 }
 
 .auth-card h1 {
@@ -3162,16 +3415,113 @@ select.input {
 }
 
 .public-foot {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+  gap: 32px;
   width: 100%;
-  max-width: 1120px;
+  max-width: var(--public-max);
   margin: 0 auto;
-  padding: 20px 24px 28px;
+  padding: 48px 32px 32px;
+}
+
+.foot-brand p {
+  margin-top: 12px;
+  max-width: 34ch;
+  font-size: 14px;
+}
+
+.foot-col {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--text-2);
+}
+
+.foot-col h4 {
+  margin-bottom: 4px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.foot-copy {
+  grid-column: 1 / -1;
+  padding-top: 20px;
   border-top: 1px solid var(--line);
-  flex-wrap: wrap;
+}
+
+@media (max-width: 960px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+    padding-top: 32px;
+  }
+
+  .rings {
+    --size: min(460px, 88vw);
+  }
+
+  .land-sample-grid,
+  .land-steps ol {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .public-foot {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .foot-brand {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 560px) {
+  .public-nav,
+  .hero,
+  .land-section,
+  .public-foot {
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+
+  .ring-chip-text .ring-status {
+    display: none;
+  }
+
+  .ring-chip {
+    padding: 6px;
+  }
+
+  .ring-chip-text strong {
+    display: none;
+  }
+}
+
+/* ── Scrollbars, in theme colours ─────────────────────────────────────────── */
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: var(--line-strong) padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--brand) padding-box;
 }
 
 /* ── Responsive ───────────────────────────────────────────────────────────── */
@@ -3240,11 +3590,6 @@ select.input {
     max-height: 320px;
   }
 
-  .hero {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 40px;
-    padding-top: 32px;
-  }
 }
 
 @media (max-width: 720px) {
@@ -3266,8 +3611,7 @@ select.input {
   }
 
   .grid-2,
-  .form-grid,
-  .how {
+  .form-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 
