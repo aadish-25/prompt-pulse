@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from app.db import engine, Base, get_db
 from app import models
-from app.api import projects, runs, results, auth, notifications
+from app.api import projects, runs, results, auth, notifications, internal, admin
 from app.logger import logger
 from app.trial import TrialNotConfigured
 
@@ -85,6 +85,8 @@ app.include_router(projects.router, prefix="/api")
 app.include_router(runs.router, prefix="/api")
 app.include_router(results.router, prefix="/api")
 app.include_router(notifications.router, prefix="/api")
+app.include_router(internal.router, prefix="/api")
+app.include_router(admin.router, prefix="/api")
 
 app.include_router(auth.router)
 app.include_router(projects.router)
@@ -128,9 +130,27 @@ def init_db() -> None:
         with engine.begin() as connection:
             if "trial_user_id" not in cycle_columns:
                 connection.execute(text("ALTER TABLE tracking_cycles ADD COLUMN trial_user_id INTEGER"))
-            for column in ("trial_runs_used", "trial_suggestions_used"):
+            for column in ("trial_runs_used", "trial_suggestions_used", "password_version"):
                 if column not in user_columns:
                     connection.execute(text(f"ALTER TABLE users ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0"))
+
+        execution_columns = {column["name"] for column in inspect(engine).get_columns("prompt_executions")}
+        settings_columns = {column["name"] for column in inspect(engine).get_columns("project_settings")}
+        with engine.begin() as connection:
+            if "started_at" not in execution_columns:
+                connection.execute(text("ALTER TABLE prompt_executions ADD COLUMN started_at TIMESTAMP"))
+            if "last_scheduled_run_at" not in settings_columns:
+                connection.execute(text("ALTER TABLE project_settings ADD COLUMN last_scheduled_run_at TIMESTAMP"))
+            if "schedule_status" not in settings_columns:
+                connection.execute(text("ALTER TABLE project_settings ADD COLUMN schedule_status TEXT"))
+
+        # One-off: email used to be a dead switch that defaulted to on. Real email is
+        # opt-in, so nobody starts getting mail they never chose.
+        with Session(engine) as session:
+            if session.get(models.SystemState, "migration.email_opt_in") is None:
+                session.query(models.NotificationPreference).update({"email_enabled": False})
+                session.add(models.SystemState(key="migration.email_opt_in", value={}))
+                session.commit()
     except Exception as e:
         logger.warning(f"Database initialization warning: {e}")
     _db_ready = True

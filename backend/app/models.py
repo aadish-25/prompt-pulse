@@ -1,5 +1,5 @@
 from app.db import Base
-from sqlalchemy import String, Text, Boolean, Integer, JSON, ForeignKey, DateTime, func
+from sqlalchemy import String, Text, Boolean, Integer, JSON, ForeignKey, DateTime, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 
@@ -18,6 +18,8 @@ class User(Base):
     # trial keys (see app/trial.py).
     trial_runs_used: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
     trial_suggestions_used: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    # Bumped when the password changes; sessions carrying an older value are rejected.
+    password_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
     created_at: Mapped[DateTime] = mapped_column(DateTime, server_default=func.now())
 
     notifications: Mapped[list["Notification"]] = relationship(back_populates="user", cascade="all, delete-orphan")
@@ -32,6 +34,9 @@ class ProjectSettings(Base):
     brand_context: Mapped[dict] = mapped_column(JSON, default=dict)
     models: Mapped[list] = mapped_column(JSON, default=list)
     schedule: Mapped[dict] = mapped_column(JSON, default=dict)
+    # Kept apart from `schedule`, which the settings form replaces wholesale.
+    last_scheduled_run_at: Mapped[DateTime | None] = mapped_column(DateTime, nullable=True)
+    schedule_status: Mapped[str | None] = mapped_column(Text, nullable=True)
     updated_at: Mapped[DateTime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
 
 class Project(Base):
@@ -73,6 +78,9 @@ class PromptExecution(Base):
     model: Mapped[str | None] = mapped_column(String(100), nullable=True)
     duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[DateTime] = mapped_column(DateTime, server_default=func.now())
+    # When work on this answer began. Answers are queued ahead of time, so this,
+    # not created_at, shows whether a cycle is still making progress.
+    started_at: Mapped[DateTime | None] = mapped_column(DateTime, nullable=True)
 
     search_queries: Mapped[list["SearchQuery"]] = relationship(back_populates="execution", order_by="SearchQuery.id.asc()")
     web_search_results: Mapped[list["WebSearchResult"]] = relationship(back_populates="execution", order_by="WebSearchResult.id.asc()")
@@ -203,7 +211,7 @@ class NotificationPreference(Base):
     user_id: Mapped[int] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), unique=True, index=True
     )
-    email_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    email_enabled: Mapped[bool] = mapped_column(Boolean, default=False)  # opt-in
     web_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     frequency: Mapped[str] = mapped_column(String(50), default="immediate")
     batch_complete: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -211,3 +219,37 @@ class NotificationPreference(Base):
     visibility_change: Mapped[bool] = mapped_column(Boolean, default=True)
 
     user: Mapped["User"] = relationship(back_populates="notification_preference")
+
+
+class UserApiKey(Base):
+    """A user's own provider key, encrypted with ENCRYPTION_SECRET (see core/secrets_box)."""
+    __tablename__ = "user_api_keys"
+    __table_args__ = (UniqueConstraint("user_id", "provider", name="uq_user_api_keys_user_provider"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    provider: Mapped[str] = mapped_column(String(30))
+    ciphertext: Mapped[str] = mapped_column(Text)
+    last4: Mapped[str] = mapped_column(String(8))
+    updated_at: Mapped[DateTime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
+
+
+class PasswordResetToken(Base):
+    """Single-use reset link. Only a SHA-256 of the token is stored."""
+    __tablename__ = "password_reset_tokens"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[DateTime] = mapped_column(DateTime)
+    used_at: Mapped[DateTime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[DateTime] = mapped_column(DateTime, server_default=func.now())
+
+
+class SystemState(Base):
+    """Small key/value facts about the deployment, e.g. when the cron last ran."""
+    __tablename__ = "system_state"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[dict] = mapped_column(JSON, default=dict)
+    updated_at: Mapped[DateTime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())

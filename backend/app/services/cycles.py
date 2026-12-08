@@ -1,0 +1,58 @@
+"""Starting tracking cycles, shared by the Run button and the scheduler."""
+from sqlalchemy.orm import Session
+
+from app import models, trial
+from app.core import queue
+from app.logger import logger
+from app.services import runner
+
+
+def start_cycle(
+    db: Session,
+    project: models.Project,
+    *,
+    engines: list[str],
+    prompt_ids: list[int],
+    rounds: int,
+    keys,
+    trial_user_id: int | None,
+    background_tasks,
+    options: dict | None = None,
+) -> tuple[models.TrackingCycle, list[models.TrackingBatch]]:
+    """Creates the cycle, one batch per engine and every answer as a queued row, then dispatches them."""
+    cycle = models.TrackingCycle(
+        project_id=project.id,
+        total_runs=len(prompt_ids) * len(engines) * rounds,
+        engines=engines,
+        options=options or {},
+        status="queued",
+        trial_user_id=trial_user_id if trial.is_trial(keys) else None,
+    )
+    db.add(cycle)
+    db.flush()
+
+    batches, execution_ids = [], []
+    for engine in engines:
+        batch = models.TrackingBatch(
+            project_id=project.id,
+            cycle_id=cycle.id,
+            model=engine,
+            rounds=rounds,
+            total_runs=len(prompt_ids) * rounds,
+            status="queued",
+        )
+        db.add(batch)
+        db.flush()
+        batches.append(batch)
+        execution_ids += runner.plan_batch(db, batch, prompt_ids, rounds)
+    db.commit()
+    db.refresh(cycle)
+    for b in batches:
+        db.refresh(b)
+
+    used = queue.dispatch(execution_ids, keys, background_tasks, group=f"cycle-{cycle.id}")
+    logger.info(
+        f"[START CYCLE] Cycle #{cycle.id} for project #{project.id}: {len(execution_ids)} answers on "
+        f"{engines} via {used} | free trial: {trial.is_trial(keys)}"
+    )
+    return cycle, batches

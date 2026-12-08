@@ -163,7 +163,9 @@ def test_project_settings_crud():
     get_s = client.get(f"/api/projects/{proj_id}/settings", headers=headers)
     assert get_s.status_code == 200
 
-    # Update settings
+    # Update settings (a schedule needs saved keys)
+    for provider, key in (("openrouter", "sk-or-test-1234"), ("groq", "gsk-test-1234"), ("tavily", "tvly-test-1234")):
+        assert client.put(f"/api/auth/keys/{provider}", json={"key": key}, headers=headers).status_code == 200
     put_s = client.put(f"/api/projects/{proj_id}/settings", json={
         "brand_context": {"industry": "Audio", "market": "Global"},
         "models": ["OR: openai/gpt-4o-mini"],

@@ -12,6 +12,7 @@ from app.auth import (
     UserContext,
 )
 from app import trial
+from app.services import keystore, scheduler
 from app.logger import logger, log_span
 from app.core.cache import app_cache
 from app.services.intent import classify_prompt_intent, IntentClassification
@@ -92,28 +93,53 @@ def update_project(project_id: int, body: schemas.ProjectUpdate, db: Session = D
     return project
 
 
+def _settings_out(project_id: int, settings: models.ProjectSettings) -> dict:
+    return {
+        "project_id": project_id,
+        "brand_context": settings.brand_context or {},
+        "models": settings.models or [],
+        "schedule": settings.schedule or {},
+        "last_scheduled_run_at": settings.last_scheduled_run_at,
+        "schedule_status": settings.schedule_status,
+    }
+
+
 @router.get("/projects/{project_id}/settings")
 def get_project_settings(project_id: int, db: Session = Depends(get_db), user: UserContext = Depends(get_current_user_optional)):
     get_project_or_404(db, project_id, user)
     settings = db.get(models.ProjectSettings, project_id)
     if not settings:
         return {"project_id": project_id, "brand_context": {}, "models": [], "schedule": {"frequency": "manual", "enabled": False, "time": "09:00"}}
-    return {"project_id": project_id, "brand_context": settings.brand_context or {}, "models": settings.models or [], "schedule": settings.schedule or {}}
+    return _settings_out(project_id, settings)
 
 
 @router.put("/projects/{project_id}/settings")
 def update_project_settings(project_id: int, body: schemas.ProjectSettingsUpdate, db: Session = Depends(get_db), user: UserContext = Depends(get_current_user_optional)):
-    get_project_or_404(db, project_id, user)
+    project = get_project_or_404(db, project_id, user)
     settings = db.get(models.ProjectSettings, project_id)
     if not settings:
         settings = models.ProjectSettings(project_id=project_id)
         db.add(settings)
+    schedule = scheduler.normalize(body.schedule)
+    old = settings.schedule or {}
+    schedule_changed = any(old.get(k) != schedule.get(k) for k in ("enabled", "frequency", "time", "timezone"))
+    # Checked only when the schedule itself changes, so saving brand context still works
+    # after keys are removed (the scheduler then skips the run and tells the owner).
+    if schedule["enabled"] and schedule_changed:
+        owner = db.get(models.User, project.owner_id) if project.owner_id else None
+        _, _, reason = scheduler.runnable_engines(db, owner, body.models)
+        if reason:
+            raise HTTPException(422, f"Can't schedule runs yet. {reason}")
+    if schedule_changed:
+        # Start counting from now, so a schedule set at 10:00 for 09:00 doesn't fire at once.
+        settings.last_scheduled_run_at = scheduler._utcnow()
+        settings.schedule_status = None
     settings.brand_context = body.brand_context
     settings.models = body.models
-    settings.schedule = body.schedule
+    settings.schedule = schedule
     db.commit()
     db.refresh(settings)
-    return {"project_id": project_id, "brand_context": settings.brand_context, "models": settings.models, "schedule": settings.schedule}
+    return _settings_out(project_id, settings)
 
 
 @router.delete("/projects/{project_id}", status_code=204)
@@ -295,7 +321,7 @@ def generate_variants(
     count = body.count if body else 10
     selected_model = (body.model.strip() if body and body.model else None) or MODEL
     seed_topic = (body.seed_topic.strip() if body and body.seed_topic else None)
-    user_keys = trial.authorize_suggestions(db, user, get_byok_keys_from_request(request), selected_model)
+    user_keys = trial.authorize_suggestions(db, user, keystore.keys_for(request, db, user), selected_model)
 
     with log_span("generate_variants_endpoint", project=project.brand_name, model=selected_model):
         try:

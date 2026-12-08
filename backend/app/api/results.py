@@ -13,6 +13,7 @@ from app.auth import (
     UserContext,
 )
 from app import trial
+from app.services import keystore
 from app.api.projects import get_project_or_404
 from app.services.gap_analysis import generate_gap_analysis
 from app.services.multi_llm import COMPARISON_PRESETS, compare_prompt_across_models
@@ -505,7 +506,7 @@ def compare_models(
 
     preset_models = [p["model_id"] for p in COMPARISON_PRESETS]
     user_keys = trial.authorize_own_keys_only(
-        user, get_byok_keys_from_request(request), preset_models, "Model comparison"
+        user, keystore.keys_for(request, db, user), preset_models, "Model comparison"
     )
 
     return compare_prompt_across_models(

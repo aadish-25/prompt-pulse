@@ -276,6 +276,11 @@ class TestFeature4ProjectLifecycle:
             "models": ["OR: openai/gpt-4o-mini", "GROQ: llama-3.3-70b-versatile"],
             "schedule": {"frequency": "weekly", "enabled": True, "time": "08:00"}
         }
+        # Scheduled runs use the owner's saved keys, so they're refused until keys are saved.
+        refused = client.put(f"/api/projects/{proj['id']}/settings", json=settings_update, headers=user["headers"])
+        assert refused.status_code == 422
+        for provider, key in (("openrouter", "sk-or-test-1234"), ("groq", "gsk-test-1234"), ("tavily", "tvly-test-1234")):
+            assert client.put(f"/api/auth/keys/{provider}", json={"key": key}, headers=user["headers"]).status_code == 200
         res2 = client.put(f"/api/projects/{proj['id']}/settings", json=settings_update, headers=user["headers"])
         assert res2.status_code == 200
         data = res2.json()

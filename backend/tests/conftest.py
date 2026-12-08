@@ -27,11 +27,17 @@ _TEST_ENV = {
     "SIGNUPS_PER_IP_PER_DAY": "100000",
     "LOGIN_MAX_FAILURES": "100000",
     "LOGIN_MAX_FAILURES_PER_IP": "100000",
+    "PASSWORD_RESETS_PER_IP_PER_HOUR": "100000",
+    # Saved keys are encrypted with this; tests that need it unset use monkeypatch.
+    "ENCRYPTION_SECRET": "test-encryption-secret",
 }
 for _name in (
     "OPENROUTER_API_KEY", "AGENTROUTER_API_KEY", "GROQ_API_KEY", "DEEPSEEK_API_KEY",
     "GEMINI_API_KEY", "GOOGLE_API_KEY", "TAVILY_API_KEY",
     "DEMO_OPENROUTER_API_KEY", "DEMO_GROQ_API_KEY", "DEMO_TAVILY_API_KEY", "DEMO_GEMINI_API_KEY",
+    # Never call real queue or mail services from tests.
+    "QSTASH_TOKEN", "QSTASH_CURRENT_SIGNING_KEY", "QSTASH_NEXT_SIGNING_KEY", "PUBLIC_API_URL",
+    "CRON_SECRET", "RESEND_API_KEY", "EMAIL_FROM", "LLM_BASE_URL", "LLM_API_KEY",
 ):
     _TEST_ENV[_name] = ""
 
