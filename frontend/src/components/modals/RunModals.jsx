@@ -54,7 +54,7 @@ export function RunCycleModal({ prompts = [], defaultModels, supportedModels, by
       footer={
         <>
           <span className="muted small num modal-foot-note">
-            {promptCount} prompts × {models.length} engines{effectiveRounds > 1 ? ` × ${effectiveRounds} rounds` : ''} = <strong>{total} answers</strong>
+            {plural(promptCount, 'prompt')} × {plural(models.length, 'engine')}{effectiveRounds > 1 ? ` × ${effectiveRounds} rounds` : ''} = <strong>{plural(total, 'answer')}</strong>
             {trialRun && !outOfRuns && (
               <>
                 {' · '}

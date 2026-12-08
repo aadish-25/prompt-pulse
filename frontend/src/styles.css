@@ -1581,6 +1581,11 @@ select.input {
   flex-wrap: wrap;
 }
 
+/* Let wide children (tab strips) scroll inside the toolbar instead of widening the page. */
+.toolbar > * {
+  min-width: 0;
+}
+
 .toolbar-search {
   width: min(280px, 100%);
 }
@@ -1665,11 +1670,13 @@ select.input {
   padding: 3px;
   border-radius: var(--radius);
   background: var(--surface-sunk);
-  overflow-x: auto;
+  flex-wrap: wrap;
   max-width: 100%;
+  min-width: 0;
 }
 
 .tab {
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1703,6 +1710,8 @@ select.input {
 /* Tables */
 
 .table-wrap {
+  /* Positioned so visually-hidden labels in cells are clipped by the scroll, not the page. */
+  position: relative;
   overflow-x: auto;
 }
 
@@ -1748,6 +1757,8 @@ select.input {
 .cell-main {
   max-width: 0;
   width: 55%;
+  /* On phones the table scrolls rather than squeezing prompts to a few letters. */
+  min-width: 170px;
 }
 
 .cell-main small {

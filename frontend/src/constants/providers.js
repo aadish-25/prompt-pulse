@@ -1,7 +1,7 @@
 // AI engines offered in the UI. `keyProvider` is the BYOK key a run bills to.
 // See engineAvailability() for when each one can be picked.
 export const PROVIDER_PRESETS = [
-  { id: 'openai', name: 'ChatGPT', model: 'OR: openai/gpt-4o-mini', route: 'OpenRouter', keyProvider: 'openrouter', mark: 'O', icon: 'openai' },
+  { id: 'openai', name: 'ChatGPT', model: 'OR: openai/gpt-4o-mini', route: 'OpenRouter', keyProvider: 'openrouter', mark: 'O', icon: null } /* simpleicons no longer serves the OpenAI logo */,
   { id: 'gemini', name: 'Gemini', model: 'GM: gemini-2.5-flash', route: 'Google', keyProvider: 'gemini', mark: 'G', icon: 'googlegemini' },
   { id: 'claude', name: 'Claude', model: 'OR: anthropic/claude-3.5-sonnet', route: 'OpenRouter', keyProvider: 'openrouter', mark: 'C', icon: 'claude' },
   { id: 'perplexity', name: 'Perplexity', model: 'OR: perplexity/sonar-pro', route: 'OpenRouter', keyProvider: 'openrouter', mark: 'P', icon: 'perplexity' },
