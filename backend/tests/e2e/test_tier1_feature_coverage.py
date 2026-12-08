@@ -38,7 +38,7 @@ class TestFeature1UserRegistration:
         assert data["user"]["email"] == email
         assert data["user"]["role"] == "user"
         assert data["user"]["is_admin"] is False
-        assert data["user"]["is_demo"] is False
+        assert "is_demo" not in data["user"]
 
     def test_f1_02_registration_with_mixed_case_email_normalizes_to_lowercase(self, client):
         uname = f"case_{uuid.uuid4().hex[:8]}"
@@ -129,14 +129,9 @@ class TestFeature2UserLoginAndAuth:
         assert data["user"]["is_admin"] is True
         assert data["user"]["role"] == "admin"
 
-    def test_f2_03_demo_login_endpoint_returns_demo_claims(self, client):
-        res = client.post("/api/auth/demo-login")
-        assert res.status_code == 200
-        data = res.json()
-        assert "access_token" in data
-        assert data["user"]["is_demo"] is True
-        assert data["user"]["role"] == "demo"
-        assert data["user"]["username"] == "demo"
+    def test_f2_03_demo_login_endpoint_is_removed(self, client):
+        # The shared demo account was replaced by a per-account free trial.
+        assert client.post("/api/auth/demo-login").status_code in (404, 405)
 
     def test_f2_04_auth_me_returns_profile_for_authenticated_user(self, client, user_factory):
         user = user_factory()
@@ -146,14 +141,10 @@ class TestFeature2UserLoginAndAuth:
         assert data["username"] == user["username"]
         assert data["email"] == user["email"]
         assert data["role"] == "user"
-        assert data["free_prompt_limit"] >= 5
+        assert data["trial"]["runs_left"] == data["trial"]["runs_limit"]
 
-    def test_f2_05_auth_me_returns_demo_context_for_demo_token(self, client, demo_headers):
-        res = client.get("/api/auth/me", headers=demo_headers)
-        assert res.status_code == 200
-        data = res.json()
-        assert data["is_demo"] is True
-        assert data["username"] == "demo"
+    def test_f2_05_auth_me_rejects_old_demo_token(self, client, demo_headers):
+        assert client.get("/api/auth/me", headers=demo_headers).status_code == 401
 
     def test_f2_06_auth_me_returns_admin_context_for_admin_token(self, client, admin_headers):
         res = client.get("/api/auth/me", headers=admin_headers)
@@ -192,8 +183,8 @@ class TestFeature3LandingPageAndControls:
         assert len(data["supported_models"]) >= 3
 
     def test_f3_04_cache_stats_endpoint_returns_telemetry(self, client, admin_headers, demo_headers):
-        assert client.get("/api/cache/stats").status_code == 403
-        assert client.get("/api/cache/stats", headers=demo_headers).status_code == 403
+        assert client.get("/api/cache/stats").status_code == 401
+        assert client.get("/api/cache/stats", headers=demo_headers).status_code == 401
         res = client.get("/api/cache/stats", headers=admin_headers)
         assert res.status_code == 200
         data = res.json()
@@ -462,17 +453,14 @@ class TestFeature6BatchExecutionLifecycle:
         assert len(data["web_search_results"]) >= 1
         assert len(data["brand_mentions"]) >= 1
 
-    def test_f6_05_project_quota_check_returns_used_and_remaining_counts(self, client, user_factory, project_factory):
+    def test_f6_05_trial_usage_returns_used_and_remaining_runs(self, client, user_factory):
         user = user_factory()
-        proj = project_factory(user["headers"])
-        res = client.get(f"/api/auth/quota/{proj['id']}", headers=user["headers"])
+        res = client.get("/api/auth/trial", headers=user["headers"])
         assert res.status_code == 200
         data = res.json()
-        assert data["project_id"] == proj["id"]
-        assert "used_prompts" in data
-        assert "limit" in data
-        assert "remaining" in data
-        assert data["remaining"] <= data["limit"]
+        assert data["runs_used"] == 0
+        assert data["runs_left"] == data["runs_limit"]
+        assert data["prompts_per_run"] >= 1
 
 
 # ==============================================================================
@@ -623,9 +611,11 @@ class TestFeature8BrandMentionAndCitationOutput:
         proj = project_factory(user["headers"], brand_name="PulseMetrics")
         p_res = client.post(f"/api/projects/{proj['id']}/prompts", json={"text": "compare models test"}, headers=user["headers"])
 
+        # Model comparison isn't part of the free trial, so it runs on the user's own keys.
+        own_keys = {"X-OpenRouter-Key": "sk-or-user", "X-Groq-Key": "gsk-user", "X-Tavily-Key": "tvly-user"}
         compare_res = client.post(f"/api/projects/{proj['id']}/compare-models", json={
             "prompt_id": p_res.json()["id"]
-        }, headers=user["headers"])
+        }, headers={**user["headers"], **own_keys})
         assert compare_res.status_code == 200
         report = compare_res.json()
         assert report["brand_name"] == "PulseMetrics"

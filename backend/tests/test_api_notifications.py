@@ -196,18 +196,10 @@ class TestNotificationPreferences:
         assert persisted["frequency"] == "daily"
         assert persisted["batch_failed"] is False
 
-    def test_demo_user_preferences(self):
-        # Without auth header, should still return preferences without error
-        res = client.get("/api/notification-preferences")
-        assert res.status_code == 200
-        assert res.json()["frequency"] == "immediate"
-
-        put_res = client.put("/api/notification-preferences", json={
-            "email_enabled": False,
-            "frequency": "weekly"
-        })
-        assert put_res.status_code == 200
-        assert put_res.json()["frequency"] == "weekly"
+    def test_preferences_require_login(self):
+        # The shared demo account is gone, so requests without a session are rejected.
+        assert client.get("/api/notification-preferences").status_code == 401
+        assert client.put("/api/notification-preferences", json={"frequency": "weekly"}).status_code == 401
 
     def test_update_preferences_invalid_frequency_max_length(self):
         """Invalid frequency string > 50 characters returns HTTP 422."""
@@ -218,11 +210,7 @@ class TestNotificationPreferences:
         }, headers=headers)
         assert res.status_code == 422
 
-        # Anonymous / demo call with > 50 characters also returns 422
-        anon_res = client.put("/api/notification-preferences", json={
-            "frequency": too_long_frequency,
-        })
-        assert anon_res.status_code == 422
+
 
 
 class TestNotificationMultiTenantIsolation:
@@ -264,7 +252,7 @@ class TestSystemNotificationAuthorizationGuards:
             "category": "system",
         })
         assert res.status_code == 401
-        assert "Authentication required to create notifications" in res.json()["detail"]
+        assert "Authentication required" in res.json()["detail"]
 
     def test_admin_can_create_broadcast_notification(self):
         """Only administrators can create broadcast notifications with user_id = None."""
@@ -321,17 +309,10 @@ class TestSystemNotificationAuthorizationGuards:
         del_res = client.delete(f"/api/notifications/{sys_id}", headers=user_headers)
         assert del_res.status_code == 404
 
-        # Anonymous caller attempts PATCH -> 404
-        anon_patch = client.patch(f"/api/notifications/{sys_id}", json={"is_read": True})
-        assert anon_patch.status_code == 404
-
-        # Anonymous caller attempts PATCH /read -> 404
-        anon_read = client.patch(f"/api/notifications/{sys_id}/read")
-        assert anon_read.status_code == 404
-
-        # Anonymous caller attempts DELETE -> 404
-        anon_del = client.delete(f"/api/notifications/{sys_id}")
-        assert anon_del.status_code == 404
+        # Callers without a session are rejected before reaching the notification
+        assert client.patch(f"/api/notifications/{sys_id}", json={"is_read": True}).status_code == 401
+        assert client.patch(f"/api/notifications/{sys_id}/read").status_code == 401
+        assert client.delete(f"/api/notifications/{sys_id}").status_code == 401
 
     def test_admin_can_mutate_and_delete_system_notification(self):
         """Admin user can update, mark read, and delete system notifications."""
@@ -403,8 +384,7 @@ class TestSystemNotificationAuthorizationGuards:
         anon_res1 = client.patch("/api/notifications/bulk-read", json={
             "notification_ids": [sys_id]
         })
-        assert anon_res1.status_code == 200
-        assert anon_res1.json()["updated_count"] == 0
+        assert anon_res1.status_code == 401
 
         # Verify DB directly: is_read MUST be False
         db = SessionLocal()
@@ -416,8 +396,7 @@ class TestSystemNotificationAuthorizationGuards:
 
         # 2. Anonymous caller calls bulk-read with {} ("mark all read")
         anon_res2 = client.patch("/api/notifications/bulk-read", json={})
-        assert anon_res2.status_code == 200
-        assert anon_res2.json()["updated_count"] == 0
+        assert anon_res2.status_code == 401
 
         # Verify DB directly: is_read MUST remain False
         db = SessionLocal()

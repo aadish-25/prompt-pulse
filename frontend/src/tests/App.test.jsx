@@ -39,8 +39,9 @@ describe('App Root Component', () => {
     const themeBtn = screen.getByRole('button', { name: /switch to dark mode/i });
     expect(themeBtn).toBeInTheDocument();
 
-    // Should render Explore the demo and Create account CTAs
-    expect(screen.getByRole('button', { name: /explore the demo/i })).toBeInTheDocument();
+    // The free-trial CTA replaces the old shared demo
+    expect(screen.getByRole('button', { name: /start free: 2 runs included/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /demo/i })).not.toBeInTheDocument();
   });
 
   it('navigates to login view when Login button is clicked', async () => {

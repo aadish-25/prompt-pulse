@@ -27,7 +27,7 @@ import { ProfilePage } from './pages/ProfilePage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import { DiagnosticsPage } from './pages/DiagnosticsPage';
 import { AUTH_PATHS, authViewFromPath, pageFromPath, pathForPage } from './constants/navigation';
-import { PROVIDER_PRESETS } from './constants/providers';
+import { PROVIDER_PRESETS, pickUsableModel } from './constants/providers';
 import { getByokKeys, setProviderKeys } from './services/api';
 
 const PROJECTLESS_PAGES = ['profile', 'notifications', 'diagnostics'];
@@ -175,7 +175,8 @@ function Workspace() {
             report={ws.compareReport}
             loading={ws.compareLoading}
             onCompare={ws.handleCompareModels}
-            hasOwnKeys={Boolean(byokKeys.openrouter && byokKeys.groq)}
+            hasOwnKeys={Boolean(profile?.is_admin || (byokKeys.openrouter && byokKeys.groq))}
+            onNavigate={go}
           />
         );
         break;
@@ -186,6 +187,7 @@ function Workspace() {
             projectConfig={proj.projectConfig}
             supportedModels={supportedModels}
             byokKeys={byokKeys}
+            trial={proj.trial}
             onSaveConfig={async (config) => {
               await ws.handleSaveConfig(config);
             }}
@@ -198,6 +200,7 @@ function Workspace() {
         content = (
           <ProfilePage
             profile={profile}
+            trial={proj.trial}
             sessionKeys={byokKeys}
             onSaveProfile={(data) => ws.runAction(() => auth.updateProfile(data), 'Profile saved.')}
             onChangePassword={(data) => ws.runAction(() => auth.changePassword(data), 'Password changed.')}
@@ -269,7 +272,7 @@ function Workspace() {
         page={page}
         onNavigate={go}
         cycleActive={cycleActive}
-        quota={proj.quota}
+        trial={proj.trial}
         profile={profile}
         onSignOut={auth.logout}
       />
@@ -326,7 +329,7 @@ function Workspace() {
       {ws.confirmDialog && <ConfirmDialog config={ws.confirmDialog} onClose={() => ws.setConfirmDialog(null)} />}
 
       {ws.modal === 'create-project' && (
-        <CreateProjectModal onClose={() => ws.setModal('')} onSubmit={ws.handleCreateProject} supportedModels={supportedModels} byokKeys={byokKeys} />
+        <CreateProjectModal onClose={() => ws.setModal('')} onSubmit={ws.handleCreateProject} supportedModels={supportedModels} byokKeys={byokKeys} trial={proj.trial} />
       )}
       {ws.modal === 'edit-project' && project && <EditProjectModal project={project} onClose={() => ws.setModal('')} onSave={ws.handleSaveProjectDetails} />}
       {ws.modal === 'add-prompts' && <AddPromptsModal onClose={() => ws.setModal('')} onAdd={ws.handleAddBulkPrompts} />}
@@ -336,7 +339,8 @@ function Workspace() {
           loading={ws.variantLoading}
           onGenerate={ws.handleGenerateVariants}
           onSave={ws.handleSaveVariants}
-          hasOwnKey={ownKeyFor(proj.projectConfig.models?.[0])}
+          hasOwnKey={ownKeyFor(pickUsableModel(proj.projectConfig.models, proj.trial, byokKeys))}
+          trial={proj.trial}
           onClose={() => {
             ws.setModal('');
             ws.setVariantData(null);
@@ -345,11 +349,11 @@ function Workspace() {
       )}
       {ws.modal === 'run-cycle' && (
         <RunCycleModal
-          activePrompts={proj.prompts.filter((p) => p.active).length}
+          prompts={proj.prompts.filter((p) => p.active)}
           defaultModels={proj.projectConfig.models}
           supportedModels={supportedModels}
           byokKeys={byokKeys}
-          quota={proj.quota}
+          trial={proj.trial}
           onStart={ws.handleStartCycle}
           onNavigate={(id) => {
             ws.setModal('');
@@ -422,7 +426,6 @@ function Root() {
         error={error || auth.error}
         onSignIn={submit(({ username, password }) => auth.login(username, password))}
         onRegister={submit(auth.register)}
-        onDemo={submit(auth.demoLogin)}
       />
     );
   }

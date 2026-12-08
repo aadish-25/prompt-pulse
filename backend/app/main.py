@@ -6,11 +6,13 @@ from fastapi import FastAPI, Depends, Request, Response
 from sqlalchemy import text, inspect
 from sqlalchemy.orm import Session
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from app.db import engine, Base, get_db
 from app import models
 from app.api import projects, runs, results, auth, notifications
 from app.logger import logger
+from app.trial import TrialNotConfigured
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -43,6 +45,12 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
             raise exc
 
 app.add_middleware(RequestLoggingMiddleware)
+
+
+@app.exception_handler(TrialNotConfigured)
+async def trial_not_configured(_request: Request, exc: TrialNotConfigured):
+    # A free-trial call needed a trial key that isn't set; the main keys are never used instead.
+    return JSONResponse(status_code=503, content={"detail": str(exc)})
 
 # Allowed CORS origins
 allowed_origins_env = os.environ.get("ALLOWED_ORIGINS", "")
@@ -112,6 +120,17 @@ def init_db() -> None:
                 connection.execute(text("ALTER TABLE tracking_batches ADD COLUMN cycle_id INTEGER REFERENCES tracking_cycles(id)"))
             if "model" not in batch_columns:
                 connection.execute(text("ALTER TABLE tracking_batches ADD COLUMN model VARCHAR(100)"))
+            if "trial_user_id" not in batch_columns:
+                connection.execute(text("ALTER TABLE tracking_batches ADD COLUMN trial_user_id INTEGER"))
+
+        cycle_columns = {column["name"] for column in inspect(engine).get_columns("tracking_cycles")}
+        user_columns = {column["name"] for column in inspect(engine).get_columns("users")}
+        with engine.begin() as connection:
+            if "trial_user_id" not in cycle_columns:
+                connection.execute(text("ALTER TABLE tracking_cycles ADD COLUMN trial_user_id INTEGER"))
+            for column in ("trial_runs_used", "trial_suggestions_used"):
+                if column not in user_columns:
+                    connection.execute(text(f"ALTER TABLE users ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0"))
     except Exception as e:
         logger.warning(f"Database initialization warning: {e}")
     _db_ready = True

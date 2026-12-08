@@ -114,13 +114,9 @@ class TestUserLoginAndSessions:
         })
         assert res.status_code == 401
 
-    def test_demo_login_flow(self):
-        res = client.post("/api/auth/demo-login")
-        assert res.status_code == 200
-        data = res.json()
-        assert "access_token" in data
-        assert data["user"]["role"] == "demo"
-        assert data["user"]["is_demo"] is True
+    def test_demo_login_is_removed(self):
+        assert client.post("/api/auth/demo-login").status_code in (404, 405)
+        assert client.post("/api/auth/login", json={"username": "demo", "password": "demo"}).status_code == 401
 
 
 class TestProfileAndSecuritySettings:
@@ -139,7 +135,7 @@ class TestProfileAndSecuritySettings:
         data = res.json()
         assert data["username"] == uname
         assert data["email"] == f"{uname}@t.io"
-        assert "free_prompt_limit" in data
+        assert data["trial"]["runs_left"] == data["trial"]["runs_limit"]
 
     def test_patch_profile_success(self):
         uname = f"pre_patch_{uuid.uuid4().hex[:8]}"
@@ -161,15 +157,14 @@ class TestProfileAndSecuritySettings:
         assert data["username"] == updated_uname
         assert data["email"] == updated_email
 
-    def test_patch_profile_demo_blocked(self):
-        demo_res = client.post("/api/auth/demo-login")
-        token = demo_res.json()["access_token"]
-        headers = {"Authorization": f"Bearer {token}"}
+    def test_patch_profile_with_old_demo_token_rejected(self):
+        from app.auth import create_access_token
+        headers = {"Authorization": f"Bearer {create_access_token({'sub': 'demo', 'role': 'demo'})}"}
 
         res = client.patch("/api/auth/me", json={
             "username": "new_demo_name", "email": "demo@new.io"
         }, headers=headers)
-        assert res.status_code == 403
+        assert res.status_code == 401
 
     def test_change_password_success(self):
         uname = f"pwd_change_{uuid.uuid4().hex[:8]}"

@@ -386,6 +386,12 @@ td.num {
   text-underline-offset: 3px;
 }
 
+.auth-sub {
+  margin: -4px 0 16px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 .link:disabled {
   color: var(--text-3);
   cursor: not-allowed;
@@ -810,6 +816,66 @@ select.input {
 .alert-info {
   background: var(--info-soft);
   color: var(--info);
+}
+
+.alert-warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+/* Free-trial explainer in the run dialog and on the profile page. */
+.trial-note {
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--brand);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunk);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.trial-note p {
+  margin: 0;
+}
+
+.prompt-pick {
+  display: grid;
+  gap: 2px;
+  margin: 16px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.prompt-pick legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.prompt-pick-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.prompt-pick-row:hover {
+  background: var(--surface-sunk);
+}
+
+.prompt-pick-row input {
+  margin-top: 3px;
+  accent-color: var(--brand);
+}
+
+.prompt-pick-row.is-full {
+  color: var(--text-3);
+  cursor: not-allowed;
 }
 
 .toast {
@@ -2467,6 +2533,37 @@ select.input {
 
 .engine-copy small.is-warn {
   color: var(--warn);
+}
+
+.engine-copy small.is-trial {
+  color: var(--brand-text);
+  font-weight: 600;
+}
+
+.engine.is-locked .engine-check {
+  border-color: transparent;
+  background: none;
+  color: var(--text-3);
+}
+
+.engine-groups {
+  display: grid;
+  gap: 14px;
+}
+
+.engine-group {
+  display: grid;
+  gap: 8px;
+}
+
+.engine-group-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-3);
 }
 
 .engine-check {

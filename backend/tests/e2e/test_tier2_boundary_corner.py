@@ -145,12 +145,12 @@ class TestFeature2LoginBoundaries:
 class TestFeature3LandingAndProfileBoundaries:
     """Boundary cases for profile update, avatar formatting, and demo account restrictions."""
 
-    def test_f3_b01_profile_update_on_demo_account_returns_403(self, client, demo_headers):
+    def test_f3_b01_profile_update_with_old_demo_token_returns_401(self, client, demo_headers):
         res = client.patch("/api/auth/me", json={
             "username": "demo_new",
             "email": "demo_new@pulse.io"
         }, headers=demo_headers)
-        assert res.status_code == 403
+        assert res.status_code == 401
 
     def test_f3_b02_profile_update_invalid_email_returns_422(self, client, user_factory):
         user = user_factory()
@@ -335,15 +335,14 @@ class TestFeature6BatchAndQuotaBoundaries:
         p_res = client.post(f"/api/projects/{proj['id']}/prompts", json={"text": "Quota prompt"}, headers=user["headers"])
         prompt_id = p_res.json()["id"]
 
-        # Seed 5 executions to exhaust free limit
-        for i in range(5):
-            ex = models.PromptExecution(prompt_id=prompt_id, status="done")
-            test_db.add(ex)
+        # Use up the free trial's runs
+        record = test_db.get(models.User, user["id"])
+        record.trial_runs_used = 2
         test_db.commit()
 
-        # Attempt 6th run without BYOK key -> should be rejected
+        # Another run without the user's own keys -> rejected
         res = client.post(f"/api/prompts/{prompt_id}/run-once", headers=user["headers"])
-        assert res.status_code in [402, 403]
+        assert res.status_code == 402
 
 
 # ==============================================================================
@@ -455,12 +454,12 @@ class TestFeature9SessionAndSecurityBoundaries:
         }, headers=user["headers"])
         assert res.status_code == 400
 
-    def test_f9_b02_password_change_on_demo_account_returns_403(self, client, demo_headers):
+    def test_f9_b02_password_change_with_old_demo_token_returns_401(self, client, demo_headers):
         res = client.post("/api/auth/change-password", json={
             "current_password": "demo",
             "new_password": "NewDemoPassword@123"
         }, headers=demo_headers)
-        assert res.status_code == 403
+        assert res.status_code == 401
 
     def test_f9_b03_password_change_on_admin_account_returns_403(self, client, admin_headers):
         res = client.post("/api/auth/change-password", json={

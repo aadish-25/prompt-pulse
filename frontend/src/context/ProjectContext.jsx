@@ -6,7 +6,7 @@ import {
   apiGetProjectSettings,
   apiGetProjects,
   apiGetPrompts,
-  apiGetQuota,
+  apiGetTrial,
   apiGetResults,
   apiGetSummary,
   apiUpdateProjectSettings,
@@ -40,7 +40,7 @@ const DEFAULT_CONFIG = {
   brandContext: {},
 };
 
-const EMPTY_DATA = { project: null, prompts: [], summary: null, citations: [], results: [], quota: null };
+const EMPTY_DATA = { project: null, prompts: [], summary: null, citations: [], results: [], trial: null };
 
 function configFromSettings(cfg) {
   return {
@@ -83,17 +83,27 @@ export function ProjectProvider({ children }) {
   // Responses for a project the user has already switched away from are dropped.
   const requestSeq = useRef(0);
 
+  /** Re-reads the free-trial allowance, e.g. right after a run or suggestion used some. */
+  const refreshTrial = useCallback(async () => {
+    try {
+      const trial = await apiGetTrial();
+      setData((old) => ({ ...old, trial }));
+    } catch {
+      /* the next project load retries */
+    }
+  }, []);
+
   const loadProjectData = useCallback(async (id, { quiet = false } = {}) => {
     if (!id) return;
     const seq = ++requestSeq.current;
     if (!quiet) setPageLoading(true);
-    const [p, prompts, summary, citations, results, quota, settings] = await Promise.allSettled([
+    const [p, prompts, summary, citations, results, trial, settings] = await Promise.allSettled([
       apiGetProject(id),
       apiGetPrompts(id),
       apiGetSummary(id),
       apiGetCitations(id),
       apiGetResults(id),
-      apiGetQuota(id),
+      apiGetTrial(),
       apiGetProjectSettings(id),
     ]);
     if (seq !== requestSeq.current) return;
@@ -107,13 +117,13 @@ export function ProjectProvider({ children }) {
         summary: value(summary, same ? old.summary : null),
         citations: value(citations, same ? old.citations : []),
         results: value(results, same ? old.results : []),
-        quota: value(quota, same ? old.quota : null),
+        trial: value(trial, old.trial),
       };
     });
     if (settings.status === 'fulfilled') setProjectConfig(configFromSettings(settings.value));
     setDataProjectId(String(id));
 
-    const failed = [p, prompts, summary, citations, results, quota, settings].find((r) => r.status === 'rejected');
+    const failed = [p, prompts, summary, citations, results, trial, settings].find((r) => r.status === 'rejected');
     setLoadError(failed && !failed.reason?.isAuthExpired ? failed.reason?.message || 'Some project data could not be loaded.' : '');
     if (!quiet) setPageLoading(false);
   }, []);
@@ -149,11 +159,12 @@ export function ProjectProvider({ children }) {
     apiGetModels()
       .then(setModels)
       .catch(() => {});
+    refreshTrial();
     refreshProjects().catch((e) => {
       setLoadError(e.message || 'Could not load your projects.');
       setProjectsStatus('ready');
     });
-  }, [isAuthenticated, refreshProjects]);
+  }, [isAuthenticated, refreshProjects, refreshTrial]);
 
   // Project switch.
   useEffect(() => {
@@ -196,7 +207,8 @@ export function ProjectProvider({ children }) {
       summary: ready ? data.summary : null,
       citations: ready ? data.citations : [],
       results: ready ? data.results : [],
-      quota: ready ? data.quota : null,
+      trial: data.trial,
+      refreshTrial,
       setPrompts,
       setProject,
       models,
@@ -218,6 +230,7 @@ export function ProjectProvider({ children }) {
       refreshProjects,
       ready,
       data,
+      refreshTrial,
       setPrompts,
       setProject,
       models,

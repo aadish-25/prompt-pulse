@@ -1,6 +1,7 @@
 """
-Regression tests for the December 2026 audit fixes: server-funded usage must stay
-inside the free tier, and a few correctness bugs in summary/results.
+Regression tests for the December 2026 audit fixes: model allow-list, cycle
+concurrency, and a few correctness bugs in summary/results. The free-trial rules
+that replaced the old quota are covered in test_free_trial.py.
 """
 from app import models
 
@@ -12,61 +13,6 @@ def _add_prompts(client, headers, project_id, count=1):
     return res.json()
 
 
-def _seed_executions(db, prompt_id, count):
-    for _ in range(count):
-        db.add(models.PromptExecution(prompt_id=prompt_id, status="done", model="OR: openai/gpt-4o-mini"))
-    db.commit()
-
-
-class TestPartialByokDoesNotLiftQuota:
-    def test_unrelated_provider_key_is_not_byok_for_openrouter_runs(
-        self, client, user_factory, project_factory, test_db, mock_external_ai
-    ):
-        user = user_factory()
-        project = project_factory(user["headers"])
-        prompt = _add_prompts(client, user["headers"], project["id"])[0]
-        _seed_executions(test_db, prompt["id"], 5)  # free tier fully used
-
-        # A Tavily key alone must not unlock unlimited OpenRouter runs on the server key.
-        headers = {**user["headers"], "X-Tavily-Key": "tvly-anything"}
-        res = client.post(
-            f"/api/projects/{project['id']}/runs/multi-model",
-            json={"models": ["OR: openai/gpt-4o-mini"], "rounds": 1},
-            headers=headers,
-        )
-        assert res.status_code == 402
-
-    def test_matching_provider_key_still_bypasses_quota(
-        self, client, user_factory, project_factory, test_db, mock_external_ai
-    ):
-        user = user_factory()
-        project = project_factory(user["headers"])
-        prompt = _add_prompts(client, user["headers"], project["id"])[0]
-        _seed_executions(test_db, prompt["id"], 5)
-
-        headers = {**user["headers"], "X-OpenRouter-Key": "sk-or-v1-user-key"}
-        res = client.post(
-            f"/api/projects/{project['id']}/runs/multi-model",
-            json={"models": ["OR: openai/gpt-4o-mini"], "rounds": 1},
-            headers=headers,
-        )
-        assert res.status_code == 200, res.text
-
-    def test_mixed_engines_need_a_key_for_every_provider(
-        self, client, user_factory, project_factory, test_db, mock_external_ai
-    ):
-        user = user_factory()
-        project = project_factory(user["headers"])
-        prompt = _add_prompts(client, user["headers"], project["id"])[0]
-        _seed_executions(test_db, prompt["id"], 5)
-
-        headers = {**user["headers"], "X-OpenRouter-Key": "sk-or-v1-user-key"}
-        res = client.post(
-            f"/api/projects/{project['id']}/runs/multi-model",
-            json={"models": ["OR: openai/gpt-4o-mini", "GROQ: llama-3.3-70b-versatile"], "rounds": 1},
-            headers=headers,
-        )
-        assert res.status_code == 402
 
 
 class TestServerFundedModelAllowlist:
@@ -80,7 +26,7 @@ class TestServerFundedModelAllowlist:
             headers=user["headers"],
         )
         assert res.status_code == 422
-        assert "o1-pro" in res.json()["detail"]
+        assert "o1-pro isn't part of the free trial" in res.json()["detail"]
 
     def test_unsupported_model_allowed_with_own_key(self, client, user_factory, project_factory, mock_external_ai):
         user = user_factory()
@@ -93,58 +39,6 @@ class TestServerFundedModelAllowlist:
             headers=headers,
         )
         assert res.status_code == 200, res.text
-
-
-class TestDemoQuotaIsShared:
-    def test_new_demo_project_does_not_reset_allowance(self, client, demo_headers, test_db, project_factory):
-        first = project_factory(demo_headers, brand_name="DemoOne")
-        prompt = _add_prompts(client, demo_headers, first["id"])[0]
-        _seed_executions(test_db, prompt["id"], 5)
-
-        second = project_factory(demo_headers, brand_name="DemoTwo")
-        _add_prompts(client, demo_headers, second["id"])
-
-        quota = client.get(f"/api/auth/quota/{second['id']}", headers=demo_headers).json()
-        assert quota["remaining"] == 0
-
-        res = client.post(
-            f"/api/projects/{second['id']}/runs/multi-model",
-            json={"models": ["OR: openai/gpt-4o-mini"], "rounds": 1},
-            headers=demo_headers,
-        )
-        assert res.status_code == 402
-
-
-class TestUntrackedLlmEndpointsAreMetered:
-    def test_demo_compare_requires_own_key(self, client, demo_headers, project_factory, mock_external_ai):
-        project = project_factory(demo_headers, brand_name="DemoCompare")
-        res = client.post(
-            f"/api/projects/{project['id']}/compare-models",
-            json={"prompt_text": "best tools?"},
-            headers=demo_headers,
-        )
-        assert res.status_code == 402
-        assert res.json()["detail"]["code"] == "BYOK_REQUIRED"
-
-    def test_member_compare_spends_free_runs(self, client, user_factory, project_factory, mock_external_ai):
-        user = user_factory()
-        project = project_factory(user["headers"])
-        res = client.post(
-            f"/api/projects/{project['id']}/compare-models",
-            json={"prompt_text": "best tools?"},
-            headers=user["headers"],
-        )
-        assert res.status_code == 200, res.text
-        quota = client.get(f"/api/auth/quota/{project['id']}", headers=user["headers"]).json()
-        assert quota["used_prompts"] == 4
-
-        # Second comparison would exceed the 5-run allowance.
-        res = client.post(
-            f"/api/projects/{project['id']}/compare-models",
-            json={"prompt_text": "best tools?"},
-            headers=user["headers"],
-        )
-        assert res.status_code == 402
 
 
 class TestCycleConcurrencyGuard:

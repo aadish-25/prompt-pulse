@@ -10,10 +10,8 @@ from app.auth import (
     get_current_user_optional,
     require_admin_user,
     UserContext,
-    byok_covers,
-    charge_untracked_llm_calls,
-    ensure_models_allowed,
 )
+from app import trial
 from app.logger import logger, log_span
 from app.core.cache import app_cache
 from app.services.intent import classify_prompt_intent, IntentClassification
@@ -25,11 +23,10 @@ def get_project_or_404(db: Session, project_id: int, user: UserContext | None = 
     project = db.get(models.Project, project_id)
     if not project:
         raise HTTPException(404, "Project not found")
-    if user and not user.is_admin:
-        if user.user_id and project.owner_id != user.user_id:
-            raise HTTPException(404, "Project not found")
-        if not user.user_id and project.owner_id is not None:
-            raise HTTPException(404, "Project not found")
+    # Projects without an owner were made by the old shared demo account; only the
+    # administrator can still open them.
+    if user and not user.is_admin and (not user.user_id or project.owner_id != user.user_id):
+        raise HTTPException(404, "Project not found")
     return project
 
 
@@ -49,7 +46,7 @@ def list_projects(db: Session = Depends(get_db), user: UserContext = Depends(get
         return cached
     query = db.query(models.Project)
     if not user.is_admin:
-        query = query.filter(models.Project.owner_id == (user.user_id if user.user_id else None))
+        query = query.filter(models.Project.owner_id == user.user_id)
     projects = query.order_by(models.Project.id.asc()).all()
     app_cache.set(cache_key, projects, ttl_seconds=60.0)
     return projects
@@ -298,22 +295,25 @@ def generate_variants(
     count = body.count if body else 10
     selected_model = (body.model.strip() if body and body.model else None) or MODEL
     seed_topic = (body.seed_topic.strip() if body and body.seed_topic else None)
-    user_keys = get_byok_keys_from_request(request)
-    variant_byok = byok_covers([selected_model], user_keys)
-    ensure_models_allowed([selected_model], variant_byok)
-    charge_untracked_llm_calls(db, project_id, user, variant_byok, 1)
+    user_keys = trial.authorize_suggestions(db, user, get_byok_keys_from_request(request), selected_model)
 
     with log_span("generate_variants_endpoint", project=project.brand_name, model=selected_model):
-        raw_variants = generate_prompt_variants(
-            brand_name=project.brand_name,
-            count=count,
-            competitors=project.competitors,
-            aliases=project.aliases,
-            domains=project.domain,
-            seed_topic=seed_topic,
-            model=selected_model,
-            user_keys=user_keys,
-        )
+        try:
+            raw_variants = generate_prompt_variants(
+                brand_name=project.brand_name,
+                count=count,
+                competitors=project.competitors,
+                aliases=project.aliases,
+                domains=project.domain,
+                seed_topic=seed_topic,
+                model=selected_model,
+                user_keys=user_keys,
+            )
+        except Exception:
+            # A failed request shouldn't use up one of the free suggestions.
+            if trial.is_trial(user_keys):
+                trial.refund_suggestion(db, user.user_id)
+            raise
 
         variants_out = [
             schemas.PromptVariantOut(

@@ -61,10 +61,10 @@ class TestTier3PairwiseInteractions:
         assert bulk_res.status_code == 200
         assert len(bulk_res.json()) == 2
 
-        # 5. Verify initial quota
-        quota_before = client.get(f"/api/auth/quota/{proj_id}", headers=auth_headers).json()
-        assert quota_before["used_prompts"] == 0
-        assert quota_before["remaining"] == 5
+        # 5. Verify the free trial is untouched
+        trial_before = client.get("/api/auth/trial", headers=auth_headers).json()
+        assert trial_before["runs_used"] == 0
+        assert trial_before["runs_left"] == 2
 
         # 6. Start batch run for all prompts
         batch_res = client.post(f"/api/projects/{proj_id}/runs", json={
@@ -98,8 +98,8 @@ class TestTier3PairwiseInteractions:
         self, client, user_factory, project_factory, test_db
     ):
         """
-        Validates that a user's 5 free runs are tracked across multiple distinct projects
-        owned by that user, preventing quota evasion via multi-project creation.
+        Validates that a user's free runs are tracked per account, across every project,
+        so creating more projects doesn't reset the trial.
         """
         user = user_factory()
         headers = user["headers"]
@@ -111,49 +111,47 @@ class TestTier3PairwiseInteractions:
         pr_a = client.post(f"/api/projects/{p_a['id']}/prompts", json={"text": "Query A"}, headers=headers).json()
         pr_b = client.post(f"/api/projects/{p_b['id']}/prompts", json={"text": "Query B"}, headers=headers).json()
 
-        # Seed 3 completed executions in Project A
-        for _ in range(3):
-            test_db.add(models.PromptExecution(prompt_id=pr_a["id"], status="done"))
-
-        # Seed 2 completed executions in Project B (Total: 5 runs consumed)
-        for _ in range(2):
-            test_db.add(models.PromptExecution(prompt_id=pr_b["id"], status="done"))
+        # Both free runs already used
+        test_db.get(models.User, user["id"]).trial_runs_used = 2
         test_db.commit()
 
-        # Attempt to run prompt in Project A -> quota exhausted (status 402/403)
-        res_a = client.post(f"/api/prompts/{pr_a['id']}/run-once", headers=headers)
-        assert res_a.status_code in [402, 403]
-
-        # Attempt to run prompt in Project B -> quota exhausted (status 402/403)
-        res_b = client.post(f"/api/prompts/{pr_b['id']}/run-once", headers=headers)
-        assert res_b.status_code in [402, 403]
+        # Neither project can run on the trial any more, and a new project doesn't help
+        assert client.post(f"/api/prompts/{pr_a['id']}/run-once", headers=headers).status_code == 402
+        assert client.post(f"/api/prompts/{pr_b['id']}/run-once", headers=headers).status_code == 402
+        p_c = project_factory(headers, brand_name="BrandGamma")
+        pr_c = client.post(f"/api/projects/{p_c['id']}/prompts", json={"text": "Query C"}, headers=headers).json()
+        assert client.post(f"/api/prompts/{pr_c['id']}/run-once", headers=headers).status_code == 402
 
     def test_t3_pairwise_byok_header_quota_bypass_across_engines(
         self, client, user_factory, project_factory, test_db, mock_external_ai
     ):
         """
         Validates that providing BYOK headers (X-OpenRouter-Key, X-Groq-Key, etc.)
-        bypasses the 5-prompt free-tier limit and executes successfully.
+        together with a Tavily key lifts the free-trial limits and executes successfully.
         """
         user = user_factory()
         headers = user["headers"]
         proj = project_factory(headers, brand_name="ByokBrand")
         prompt = client.post(f"/api/projects/{proj['id']}/prompts", json={"text": "BYOK test prompt"}, headers=headers).json()
 
-        # Seed 5 executions to exhaust free limit
-        for _ in range(5):
-            test_db.add(models.PromptExecution(prompt_id=prompt["id"], status="done"))
+        # Use up the free trial
+        test_db.get(models.User, user["id"]).trial_runs_used = 2
         test_db.commit()
 
-        # Without BYOK key -> fails with 402/403
+        # Without own keys -> 402
         rejected_res = client.post(f"/api/prompts/{prompt['id']}/run-once", headers=headers)
-        assert rejected_res.status_code in [402, 403]
+        assert rejected_res.status_code == 402
 
-        # With BYOK key header -> succeeds with 200
+        # AI keys alone still leave web search on the trial -> 402
+        ai_only = {**headers, "X-OpenRouter-Key": "sk-or-test-user-provided-key-2026"}
+        assert client.post(f"/api/prompts/{prompt['id']}/run-once", headers=ai_only).status_code == 402
+
+        # AI + Tavily keys -> succeeds with 200
         byok_headers = {
             **headers,
             "X-OpenRouter-Key": "sk-or-test-user-provided-key-2026",
-            "X-Groq-Key": "gsk_test_groq_key_2026"
+            "X-Groq-Key": "gsk_test_groq_key_2026",
+            "X-Tavily-Key": "tvly-test-user-key-2026",
         }
         allowed_res = client.post(f"/api/prompts/{prompt['id']}/run-once", headers=byok_headers)
         assert allowed_res.status_code == 200

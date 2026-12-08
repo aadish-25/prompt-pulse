@@ -92,64 +92,52 @@ def _base_url_for(provider_url: str, is_byok: bool) -> str:
     return provider_url
 
 
+_TRIAL_KEYS = {"OR": lambda: DEMO_OPENROUTER_API_KEY, "GROQ": lambda: DEMO_GROQ_API_KEY}
+
+
 def resolve_llm(
     model_name: str | None = None,
     user_keys: dict[str, str] | None = None,
-    is_demo: bool = False,
 ) -> tuple[OpenAI, str]:
     """
-    Parses prefix from model_name and returns an initialized OpenAI client with
-    the matching Base URL and API Key.
-    Prioritizes user_keys (BYOK); falls back to dedicated demo keys (if demo user),
-    or master server default keys.
+    Returns an OpenAI-compatible client and the bare model id for a prefixed model
+    ("GROQ: llama-3.3-70b-versatile"). Key order:
+      1. the user's own key for that provider;
+      2. on a free-trial request (see app.trial.Credentials), the trial key; a missing
+         trial key raises TrialNotConfigured instead of spending the main keys;
+      3. otherwise the main server key.
     """
+    from app.trial import TrialNotConfigured, is_trial
+
     raw = (model_name or MODEL or DEFAULT_MODEL).strip()
-    user_keys = user_keys or {}
+    user_keys = user_keys if user_keys is not None else {}
+    trial = is_trial(user_keys)
 
     if ":" in raw:
-        prefix, clean_model = raw.split(":", 1)
-        prefix = prefix.strip().upper()
-        clean_model = clean_model.strip()
-
+        prefix, clean_model = (part.strip() for part in raw.split(":", 1))
+        prefix = prefix.upper()
         cfg = PROVIDER_CONFIG.get(prefix)
-        if cfg:
-            provider_name = cfg["name"]
-            # 1. User supplied BYOK key
-            chosen_key = user_keys.get(provider_name) or user_keys.get(prefix.lower())
-            is_byok = bool(chosen_key)
+    else:
+        # Unprefixed ids go to OpenRouter.
+        prefix, clean_model, cfg = "OR", raw, PROVIDER_CONFIG["OR"]
+    if cfg is None:
+        prefix, clean_model, cfg = "OR", raw, PROVIDER_CONFIG["OR"]
 
-            if not chosen_key and is_demo:
-                # 2. Check dedicated demo key segregation
-                if prefix == "OR" and DEMO_OPENROUTER_API_KEY:
-                    chosen_key = DEMO_OPENROUTER_API_KEY
-                elif prefix == "GROQ" and DEMO_GROQ_API_KEY:
-                    chosen_key = DEMO_GROQ_API_KEY
-
-            if not chosen_key:
-                # 3. Master server key fallback
-                chosen_key = cfg["server_key"]()
-
-            logger.info(
-                f"[LLM RESOLVE] Provider: {prefix} ({clean_model}) | "
-                f"Source: {'BYOK (User Key)' if is_byok else ('Dedicated Demo Key' if (is_demo and chosen_key in (DEMO_OPENROUTER_API_KEY, DEMO_GROQ_API_KEY)) else 'Master Server Default')} | "
-                f"Key: {mask_key(chosen_key)}"
-            )
-
-            client = OpenAI(base_url=_base_url_for(cfg["base_url"], is_byok), api_key=chosen_key or "no-key")
-            return client, clean_model
-
-    # Fallback for models without prefix
-    chosen_key = user_keys.get("openrouter")
-    if not chosen_key and is_demo and DEMO_OPENROUTER_API_KEY:
-        chosen_key = DEMO_OPENROUTER_API_KEY
+    chosen_key = user_keys.get(cfg["name"]) or user_keys.get(prefix.lower())
+    source = "user key"
+    if not chosen_key and trial:
+        chosen_key = _TRIAL_KEYS.get(prefix, lambda: "")()
+        source = "trial key"
+        if not chosen_key:
+            logger.error(f"[LLM RESOLVE] Free trial has no key for {prefix}; refusing to use the main key")
+            raise TrialNotConfigured("The free trial isn't set up for this engine yet. Try another engine, or add your own key.")
     if not chosen_key:
-        chosen_key = os.environ.get("OPENROUTER_API_KEY", OPENROUTER_API_KEY)
+        chosen_key = cfg["server_key"]()
+        source = "server key"
 
-    client = OpenAI(
-        base_url=_base_url_for(OPENROUTER_BASE_URL, bool(user_keys.get("openrouter"))),
-        api_key=chosen_key or "no-key",
-    )
-    return client, raw
+    logger.info(f"[LLM RESOLVE] Provider: {prefix} ({clean_model}) | Source: {source} | Key: {mask_key(chosen_key)}")
+    client = OpenAI(base_url=_base_url_for(cfg["base_url"], source == "user key"), api_key=chosen_key or "no-key")
+    return client, clean_model
 
 
 def get_llm_client(model_name: str | None = None, user_keys: dict[str, str] | None = None) -> OpenAI:

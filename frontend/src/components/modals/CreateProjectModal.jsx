@@ -6,7 +6,7 @@ import { DEFAULT_ENGINE } from '../../constants/providers';
 
 const STEPS = ['Brand', 'Context', 'Engines'];
 
-export function CreateProjectModal({ onClose, onSubmit, supportedModels, byokKeys }) {
+export function CreateProjectModal({ onClose, onSubmit, supportedModels, byokKeys, trial }) {
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({ brand_name: '', domain: '', aliases: '', competitors: '', description: '', industry: '', market: '', audience: '', topics: '' });
@@ -103,7 +103,7 @@ export function CreateProjectModal({ onClose, onSubmit, supportedModels, byokKey
         {step === 2 && (
           <>
             <p className="muted small">Pick the engines to track. Greyed-out engines need your own API key (Profile → API keys).</p>
-            <EngineGrid selected={models} onChange={setModels} supportedModels={supportedModels} byokKeys={byokKeys} />
+            <EngineGrid selected={models} onChange={setModels} supportedModels={supportedModels} byokKeys={byokKeys} trial={trial} />
             <p className="muted small">We’ll add three starter prompts so you can run right away.</p>
           </>
         )}

@@ -1,7 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   apiChangePassword,
-  apiDemoLogin,
   apiGetMe,
   apiLogin,
   apiLogout,
@@ -13,7 +12,7 @@ import {
 
 const AuthContext = createContext(null);
 
-const SIGNED_OUT = { username: '', role: '', is_demo: false, is_admin: false };
+const SIGNED_OUT = { username: '', role: '', is_admin: false };
 
 export function AuthProvider({ children }) {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -87,11 +86,6 @@ export function AuthProvider({ children }) {
     [startSession]
   );
 
-  const demoLogin = useCallback(async () => {
-    const data = await apiDemoLogin();
-    startSession(data.user || { username: 'demo', role: 'demo', is_demo: true, is_admin: false });
-  }, [startSession]);
-
   const register = useCallback(
     async (form) => {
       const data = await apiRegister(form);
@@ -113,13 +107,12 @@ export function AuthProvider({ children }) {
       error,
       setError,
       login,
-      demoLogin,
       register,
       logout,
       updateProfile,
       changePassword: apiChangePassword,
     }),
-    [isAuthenticated, profile, loading, error, login, demoLogin, register, logout, updateProfile]
+    [isAuthenticated, profile, loading, error, login, register, logout, updateProfile]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

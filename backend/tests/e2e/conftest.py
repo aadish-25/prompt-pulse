@@ -145,9 +145,9 @@ def admin_headers():
 
 @pytest.fixture
 def demo_headers():
-    """Returns headers authenticated as demo user."""
-    from app.auth import DEMO_USERNAME, create_access_token
-    token = create_access_token({"sub": DEMO_USERNAME, "role": "demo"})
+    """A token from the removed shared demo account; the API must reject it."""
+    from app.auth import create_access_token
+    token = create_access_token({"sub": "demo", "role": "demo"})
     return {"Authorization": f"Bearer {token}"}
 
 

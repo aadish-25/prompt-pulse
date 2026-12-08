@@ -12,7 +12,12 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[str] = mapped_column(String(20), default="user")
     avatar_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Legacy counter of single answers from the old free tier; no longer read.
     free_runs_used: Mapped[int] = mapped_column(Integer, default=0)
+    # Free-trial allowance: tracking runs and prompt-suggestion requests paid for by the
+    # trial keys (see app/trial.py).
+    trial_runs_used: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    trial_suggestions_used: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
     created_at: Mapped[DateTime] = mapped_column(DateTime, server_default=func.now())
 
     notifications: Mapped[list["Notification"]] = relationship(back_populates="user", cascade="all, delete-orphan")
@@ -149,6 +154,8 @@ class TrackingBatch(Base):
     total_runs: Mapped[int] = mapped_column(Integer, default=0)
     completed_runs: Mapped[int] = mapped_column(Integer, default=0)
     failed_runs: Mapped[int] = mapped_column(Integer, default=0)
+    # Set when a stand-alone batch used one of the owner's free-trial runs.
+    trial_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[DateTime] = mapped_column(DateTime, server_default=func.now())
 
     cycle: Mapped["TrackingCycle | None"] = relationship(back_populates="batches")
@@ -165,6 +172,8 @@ class TrackingCycle(Base):
     failed_runs: Mapped[int] = mapped_column(Integer, default=0)
     engines: Mapped[list] = mapped_column(JSON, default=list)
     options: Mapped[dict] = mapped_column(JSON, default=dict)
+    # Set when this cycle used one of the owner's free-trial runs, so it can be refunded.
+    trial_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[DateTime] = mapped_column(DateTime, server_default=func.now())
 
     batches: Mapped[list["TrackingBatch"]] = relationship(back_populates="cycle", cascade="all, delete-orphan")

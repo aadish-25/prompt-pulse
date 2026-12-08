@@ -1,6 +1,5 @@
 // AI engines offered in the UI. `keyProvider` is the BYOK key a run bills to.
-// An engine is usable when the server lists its model in /models (server-funded) or
-// when the user has entered their own key for `keyProvider` in My Profile.
+// See engineAvailability() for when each one can be picked.
 export const PROVIDER_PRESETS = [
   { id: 'openai', name: 'ChatGPT', model: 'OR: openai/gpt-4o-mini', route: 'OpenRouter', keyProvider: 'openrouter', mark: 'O', icon: 'openai' },
   { id: 'gemini', name: 'Gemini', model: 'OR: google/gemini-2.5-flash', route: 'OpenRouter', keyProvider: 'openrouter', mark: 'G', icon: 'googlegemini' },
@@ -12,10 +11,41 @@ export const PROVIDER_PRESETS = [
 
 export const DEFAULT_ENGINE = PROVIDER_PRESETS[0].model;
 
-export function engineAvailability(preset, supportedModels = [], byokKeys = {}) {
+/**
+ * Whether an engine can be picked, and the short label shown under it.
+ * - With the user's own key for its provider it's always available.
+ * - On the free trial only the trial's cheap models are; the rest are locked
+ *   behind the user's own key.
+ * - The unlimited administrator can use whatever the server supports.
+ */
+export function engineAvailability(preset, supportedModels = [], byokKeys = {}, trial = null) {
   if (byokKeys[preset.keyProvider]) return { available: true, reason: 'Your key' };
+  const locked = { available: false, locked: true, reason: `Needs your ${preset.route} key` };
+  if (trial && !trial.is_unlimited) {
+    return (trial.trial_models || []).includes(preset.model) ? { available: true, freeTrial: true, reason: 'Free trial' } : locked;
+  }
   if (supportedModels.includes(preset.model)) return { available: true, reason: preset.route };
-  return { available: false, reason: `Needs your ${preset.route} key` };
+  return locked;
+}
+
+const presetFor = (model) => PROVIDER_PRESETS.find((p) => p.model === model);
+
+/** Provider key name a model bills to ('openrouter', 'groq', ...), from its prefix. */
+export function providerForModel(model = '') {
+  const preset = presetFor(model);
+  if (preset) return preset.keyProvider;
+  const prefix = String(model).split(':')[0].trim().toUpperCase();
+  return { GROQ: 'groq', DS: 'deepseek', AR: 'agentrouter' }[prefix] || 'openrouter';
+}
+
+/** True when the user's own keys pay for every engine and for web search, so no trial limits apply. */
+export const ownKeysCoverRun = (models = [], byokKeys = {}) =>
+  models.length > 0 && Boolean(byokKeys.tavily) && models.every((m) => byokKeys[providerForModel(m)]);
+
+/** First of `models` the user can run now (own key, or included in the trial); else the trial's first model. */
+export function pickUsableModel(models = [], trial = null, byokKeys = {}) {
+  const usable = (m) => byokKeys[providerForModel(m)] || !trial || trial.is_unlimited || (trial.trial_models || []).includes(m);
+  return models.find(usable) || (trial && !trial.is_unlimited ? trial.trial_models?.[0] : models[0]);
 }
 
 const stripPrefix = (model) => String(model || '').replace(/^(OR|GROQ|DS|AR):\s*/, '');
