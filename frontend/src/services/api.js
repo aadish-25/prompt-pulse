@@ -87,7 +87,9 @@ export async function api(path, options = {}) {
   const url = path.startsWith('http') ? path : `${API_BASE}${path.startsWith('/') ? path : `/${path}`}`;
   const response = await fetch(url, { ...options, headers });
 
-  if (response.status === 401) {
+  // Only a request that carried a session can mean "the session expired";
+  // a 401 from the login form is just a wrong password.
+  if (response.status === 401 && token && headers.get('Authorization') === `Bearer ${token}`) {
     setToken('');
     window.dispatchEvent(new CustomEvent('pp-auth-expired', { detail: { path, status: 401 } }));
   }

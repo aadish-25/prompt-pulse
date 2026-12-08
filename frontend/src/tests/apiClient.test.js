@@ -132,6 +132,22 @@ describe('Unified API Client & Storage Contract', () => {
     window.removeEventListener('pp-auth-expired', authListener);
   });
 
+  it('a 401 on a request without a session (e.g. wrong password) is not reported as expiry', async () => {
+    setToken('');
+    const authListener = vi.fn();
+    window.addEventListener('pp-auth-expired', authListener);
+    global.fetch = vi.fn().mockResolvedValue({
+      status: 401,
+      ok: false,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      json: async () => ({ detail: 'Invalid username or password' }),
+    });
+
+    await expect(api('/auth/login', { method: 'POST', body: '{}' })).rejects.toThrow('Invalid username or password');
+    expect(authListener).not.toHaveBeenCalled();
+    window.removeEventListener('pp-auth-expired', authListener);
+  });
+
   it('apiLogin stores the access_token in localStorage on success', async () => {
     global.fetch = vi.fn().mockResolvedValue({
       status: 200,
