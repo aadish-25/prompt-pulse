@@ -73,6 +73,13 @@ def is_limit_error(exc: BaseException) -> bool:
     return code in (402, 429)
 
 
+def is_dead_key_error(exc: BaseException) -> bool:
+    code = getattr(exc, "status_code", None)
+    if code is None:
+        code = getattr(getattr(exc, "response", None), "status_code", None)
+    return code in (401, 403)
+
+
 def reset_at(exc: BaseException, now: float | None = None) -> float:
     """When the limit behind `exc` lifts, as a Unix time."""
     now = now or time.time()
@@ -180,6 +187,12 @@ def call_with_fallback(model: str, user_keys, call):
             try:
                 return call(candidate, keyed, clean), candidate
             except Exception as exc:
+                own_key = key in set((user_keys or {}).values())
+                if is_dead_key_error(exc) and not own_key:
+                    # A revoked or unpaid server key: set it aside and use the next one.
+                    cool_down(candidate, key, time.time() + DEFAULT_COOLDOWN, str(exc))
+                    last_exc = exc
+                    continue
                 if not is_limit_error(exc):
                     raise
                 cool_down(candidate, key, reset_at(exc), str(exc))

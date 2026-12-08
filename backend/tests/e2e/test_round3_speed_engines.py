@@ -382,6 +382,27 @@ def test_a_rate_limited_key_hands_over_to_the_next_key_in_the_pool(monkeypatch):
     assert used == [("OR: nvidia/nemotron-3.5-super-vl:free", "key-a"), ("OR: nvidia/nemotron-3.5-super-vl:free", "key-b")]
 
 
+def test_a_dead_server_key_is_skipped_but_a_users_own_dead_key_fails(monkeypatch):
+    from app.core import model_health as mh
+
+    monkeypatch.setenv("OPENROUTER_API_KEYS", "dead-key,key-b")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "dead-key")
+    mh._local.clear()
+    cooled = []
+    monkeypatch.setattr(mh, "cool_down", lambda model, key, *a, **k: cooled.append(key))
+
+    def call(candidate, client, clean):
+        if client.api_key in ("dead-key", "users-dead-key"):
+            raise _api_error(openai.AuthenticationError, 401)
+        return "ok"
+
+    result, _ = mh.call_with_fallback("OR: nvidia/nemotron-3.5-super-vl:free", {}, call)
+    assert result == "ok" and cooled == ["dead-key"]
+
+    with pytest.raises(openai.AuthenticationError):
+        mh.call_with_fallback("OR: nvidia/nemotron-3.5-super-vl:free", {"openrouter": "users-dead-key"}, call)
+
+
 def test_an_upstream_provider_limit_cools_down_for_minutes_not_a_day():
     now = time.time()
     body = {"error": {"code": 429, "message": "Provider returned error", "metadata": {"provider_name": "Google AI Studio", "raw": "rate-limited upstream"}}}
