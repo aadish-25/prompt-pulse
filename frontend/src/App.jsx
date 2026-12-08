@@ -142,7 +142,9 @@ function Workspace() {
       case 'runs':
         content = (
           <RunsPage
-            results={proj.results}
+            projectId={project.id}
+            runStats={proj.runStats}
+            dataVersion={proj.dataVersion}
             search={searches.runs}
             setSearch={setSearch('runs')}
             cycleActive={cycleActive}
@@ -157,10 +159,10 @@ function Workspace() {
         );
         break;
       case 'analysis':
-        content = <AnalysisPage {...common} results={proj.results} activeRunId={ws.activeAnalysisRunId} setActiveRunId={ws.setActiveAnalysisRunId} />;
+        content = <AnalysisPage {...common} dataVersion={proj.dataVersion} activeRunId={ws.activeAnalysisRunId} setActiveRunId={ws.setActiveAnalysisRunId} />;
         break;
       case 'sources':
-        content = <SourcesPage {...common} citations={proj.citations} results={proj.results} search={searches.sources} setSearch={setSearch('sources')} />;
+        content = <SourcesPage {...common} citations={proj.citations} dataVersion={proj.dataVersion} search={searches.sources} setSearch={setSearch('sources')} />;
         break;
       case 'competitors':
         content = <CompetitorsPage {...common} summary={proj.summary} search={searches.competitors} setSearch={setSearch('competitors')} />;
@@ -240,7 +242,8 @@ function Workspace() {
             {...common}
             summary={proj.summary}
             prompts={proj.prompts}
-            results={proj.results}
+            runStats={proj.runStats}
+            dataVersion={proj.dataVersion}
             citations={proj.citations}
             cycleActive={cycleActive}
             onRun={() => ws.setModal('run-cycle')}
@@ -289,7 +292,6 @@ function Workspace() {
           onOpenNav={() => setNavOpen(true)}
           searchData={{
             prompts: proj.prompts,
-            results: proj.results,
             citations: proj.citations,
             competitors: proj.summary?.top_competitors || [],
           }}

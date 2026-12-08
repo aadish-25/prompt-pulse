@@ -16,7 +16,8 @@ function WorkspaceSearch({ data, onSearch }) {
     if (!q) return [];
     return [
       { page: 'prompts', label: 'Prompts', icon: MessageSquareText, count: data.prompts.filter((p) => includesText(p.text, q)).length },
-      { page: 'runs', label: 'Runs', icon: Activity, count: data.results.filter((r) => includesText(`${r.prompt_text} ${r.model}`, q)).length },
+      // Runs are searched on the server (the browser no longer holds every run), so no count here.
+      { page: 'runs', label: 'Runs', icon: Activity, count: null },
       { page: 'sources', label: 'Sources', icon: FileSearch, count: data.citations.filter((c) => includesText(c.domain, q)).length },
       { page: 'competitors', label: 'Competitors', icon: Layers3, count: data.competitors.filter((c) => includesText(c.brand, q)).length },
     ];
@@ -50,10 +51,10 @@ function WorkspaceSearch({ data, onSearch }) {
       {open && q && (
         <div className="menu search-menu" role="listbox" aria-label="Search results">
           {groups.map((g) => (
-            <button key={g.page} type="button" role="option" aria-selected={false} className="menu-item" disabled={!g.count} onClick={() => pick(g.page)}>
+            <button key={g.page} type="button" role="option" aria-selected={false} className="menu-item" disabled={g.count === 0} onClick={() => pick(g.page)}>
               <g.icon size={14} aria-hidden />
               <span>{g.label}</span>
-              <span className="menu-meta num">{g.count ? `${g.count} match${g.count === 1 ? '' : 'es'}` : 'No matches'}</span>
+              <span className="menu-meta num">{g.count === null ? 'Search' : g.count ? `${g.count} match${g.count === 1 ? '' : 'es'}` : 'No matches'}</span>
             </button>
           ))}
         </div>

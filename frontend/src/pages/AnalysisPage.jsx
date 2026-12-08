@@ -1,32 +1,55 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BrainCircuit } from 'lucide-react';
-import { EmptyState, PageHeader, SearchField, StatusPill } from '../components/common/ui';
+import { EmptyState, PageHeader, SearchField, Spinner, StatusPill } from '../components/common/ui';
+import { apiGetExecution, apiGetRunsByPrompt, apiListRuns } from '../services/api';
+import { useProjectQuery } from '../hooks/useProjectQuery';
 import { RunEvidence } from '../components/RunEvidence';
 import { shortModel } from '../constants/providers';
 import { cx, dateTime, includesText, seconds, shortDate } from '../utils/formatters';
 
-/** Groups runs by prompt, newest activity first. */
-function groupByPrompt(results) {
-  const groups = new Map();
-  results.forEach((r) => {
-    const key = String(r.prompt_id ?? r.prompt_text ?? r.id);
-    if (!groups.has(key)) groups.set(key, { key, text: r.prompt_text || `Prompt #${r.prompt_id}`, runs: [] });
-    groups.get(key).runs.push(r);
-  });
-  const time = (r) => new Date(r.created_at || 0).getTime();
-  return [...groups.values()]
-    .map((g) => ({ ...g, runs: g.runs.sort((a, b) => time(b) - time(a)) }))
-    .sort((a, b) => time(b.runs[0]) - time(a.runs[0]));
-}
-
-export function AnalysisPage({ results = [], project, activeRunId, setActiveRunId }) {
+/**
+ * Read answers prompt by prompt. The rail comes from a per-prompt rollup; the run
+ * picker loads that prompt's runs; the answer itself is fetched when it's shown.
+ */
+export function AnalysisPage({ project, dataVersion, activeRunId, setActiveRunId }) {
   const [query, setQuery] = useState('');
-  const groups = useMemo(() => groupByPrompt(results), [results]);
-  const visible = groups.filter((g) => includesText(g.text, query));
+  const [promptId, setPromptId] = useState(null);
 
-  const activeGroup =
-    groups.find((g) => g.runs.some((r) => String(r.id) === String(activeRunId))) || visible[0] || groups[0];
-  const activeRun = activeGroup?.runs.find((r) => String(r.id) === String(activeRunId)) || activeGroup?.runs[0];
+  const byPrompt = useProjectQuery(() => apiGetRunsByPrompt(project.id), [project.id, dataVersion]);
+  const groups = byPrompt.data || [];
+  const visible = groups.filter((g) => includesText(g.text, query));
+  const totalRuns = groups.reduce((n, g) => n + g.runs, 0);
+
+  const detail = useProjectQuery(() => apiGetExecution(activeRunId), [activeRunId, dataVersion], { enabled: Boolean(activeRunId) });
+  // A run opened from elsewhere selects its prompt; otherwise the latest prompt.
+  const selectedPromptId = promptId ?? detail.data?.prompt_id ?? groups[0]?.prompt_id ?? null;
+  const activeGroup = groups.find((g) => g.prompt_id === selectedPromptId);
+
+  const promptRuns = useProjectQuery(
+    () => apiListRuns(project.id, { promptId: selectedPromptId, limit: 50 }),
+    [project.id, selectedPromptId, dataVersion],
+    { enabled: selectedPromptId != null }
+  );
+  const runs = promptRuns.data?.items || [];
+
+  // Show the prompt's newest run until the user picks one.
+  useEffect(() => {
+    if (runs.length && !runs.some((r) => String(r.id) === String(activeRunId))) setActiveRunId(runs[0].id);
+  }, [runs]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const activeRow = runs.find((r) => String(r.id) === String(activeRunId));
+  const activeRun = detail.data && String(detail.data.id) === String(activeRunId) ? detail.data : null;
+
+  if (byPrompt.loading && !groups.length) {
+    return (
+      <>
+        <PageHeader title="Analysis" />
+        <div className="page-loading">
+          <Spinner label="Loading answers…" />
+        </div>
+      </>
+    );
+  }
 
   if (!groups.length) {
     return (
@@ -46,24 +69,23 @@ export function AnalysisPage({ results = [], project, activeRunId, setActiveRunI
           <div className="rail-head">
             <SearchField value={query} onChange={setQuery} placeholder="Find a prompt" />
             <small className="muted num">
-              {groups.length} prompts · {results.length} runs
+              {groups.length} prompts · {totalRuns} runs
             </small>
           </div>
           <ul className="rail-list">
             {visible.map((g) => {
-              const mentioned = g.runs.filter((r) => r.brand_mentions?.length).length;
-              const done = g.runs.filter((r) => r.status === 'done').length;
+              const on = g.prompt_id === selectedPromptId;
               return (
-                <li key={g.key}>
+                <li key={g.prompt_id}>
                   <button
                     type="button"
-                    className={cx('rail-item', activeGroup?.key === g.key && 'is-active')}
-                    aria-current={activeGroup?.key === g.key ? 'true' : undefined}
-                    onClick={() => setActiveRunId(g.runs[0].id)}
+                    className={cx('rail-item', on && 'is-active')}
+                    aria-current={on ? 'true' : undefined}
+                    onClick={() => setPromptId(g.prompt_id)}
                   >
                     <span className="rail-text">{g.text}</span>
                     <small className="muted num">
-                      {done ? `Mentioned in ${mentioned}/${done}` : 'No completed runs'} · {shortDate(g.runs[0].created_at)}
+                      {g.done ? `Mentioned in ${g.mentioned}/${g.done}` : 'No completed runs'} · {shortDate(g.last_run_at)}
                     </small>
                   </button>
                 </li>
@@ -74,26 +96,36 @@ export function AnalysisPage({ results = [], project, activeRunId, setActiveRunI
         </aside>
 
         <section className="card split-detail" aria-label="Selected run">
-          {activeRun && (
+          {activeGroup && (
             <>
               <header className="detail-head">
                 <h2>{activeGroup.text}</h2>
                 <div className="detail-meta">
                   <label className="run-picker">
                     <span className="sr-only">Run</span>
-                    <select className="input input-sm" value={activeRun.id} onChange={(e) => setActiveRunId(Number(e.target.value))}>
-                      {activeGroup.runs.slice(0, 50).map((r) => (
+                    <select className="input input-sm" value={activeRunId || ''} onChange={(e) => setActiveRunId(Number(e.target.value))}>
+                      {runs.map((r) => (
                         <option key={r.id} value={r.id}>
                           {shortModel(r.model) || 'Unknown engine'} · {dateTime(r.created_at)}
                         </option>
                       ))}
                     </select>
                   </label>
-                  <StatusPill status={activeRun.status} />
-                  <span className="muted num">{seconds(activeRun.duration_ms)}</span>
+                  {activeRow && <StatusPill status={activeRow.status} />}
+                  {activeRow && <span className="muted num">{seconds(activeRow.duration_ms)}</span>}
                 </div>
               </header>
-              <RunEvidence run={activeRun} ownDomains={project?.domain || []} />
+              {activeRun ? (
+                <RunEvidence run={activeRun} ownDomains={project?.domain || []} />
+              ) : detail.error ? (
+                <p className="alert alert-error">
+                  <span>{detail.error}</span>
+                </p>
+              ) : (
+                <div className="page-loading">
+                  <Spinner label="Loading answer…" />
+                </div>
+              )}
             </>
           )}
         </section>

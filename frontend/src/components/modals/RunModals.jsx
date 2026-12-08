@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { Play, Trash2 } from 'lucide-react';
 import { Modal } from '../common/Modal';
-import { Button, Field, StatusPill } from '../common/ui';
+import { Button, Field, Spinner, StatusPill } from '../common/ui';
+import { apiGetExecution } from '../../services/api';
+import { useProjectQuery } from '../../hooks/useProjectQuery';
 import { EngineGrid } from '../EngineGrid';
 import { RunEvidence } from '../RunEvidence';
 import { engineAvailability, ownKeysCoverRun, PROVIDER_PRESETS, shortModel } from '../../constants/providers';
@@ -157,7 +159,11 @@ export function RunCycleModal({ prompts = [], defaultModels, supportedModels, by
   );
 }
 
-export function RunDetailModal({ run, ownDomains, onClose, onDelete }) {
+/** One answer. List rows are light, so the full answer is fetched when it isn't already here. */
+export function RunDetailModal({ run: row, ownDomains, onClose, onDelete }) {
+  const complete = Array.isArray(row.web_search_results);
+  const detail = useProjectQuery(() => apiGetExecution(row.id), [row.id], { enabled: !complete });
+  const run = complete ? row : detail.data || row;
   return (
     <Modal
       title={run.prompt_text || `Prompt #${run.prompt_id}`}
@@ -177,7 +183,17 @@ export function RunDetailModal({ run, ownDomains, onClose, onDelete }) {
         </>
       }
     >
-      <RunEvidence run={run} ownDomains={ownDomains} />
+      {complete || detail.data ? (
+        <RunEvidence run={run} ownDomains={ownDomains} />
+      ) : detail.error ? (
+        <p className="alert alert-error">
+          <span>{detail.error}</span>
+        </p>
+      ) : (
+        <div className="page-loading">
+          <Spinner label="Loading answer…" />
+        </div>
+      )}
     </Modal>
   );
 }

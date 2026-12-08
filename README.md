@@ -146,7 +146,12 @@ Vite serves the frontend at `http://localhost:5173` and proxies `/api` to `http:
 | `PATCH` | `/prompts/{id}/content` | Edit prompt text without changing its ID |
 | `DELETE` | `/prompts/{id}` | Delete a prompt and its execution history |
 | `POST` | `/projects/{id}/runs` | Start a tracking batch |
-| `GET` | `/projects/{id}/results` | Retrieve project executions |
+| `GET` | `/projects/{id}/runs` | Answers newest first, a page at a time (`limit`, `cursor`, `status`, `model`, `prompt_id`, `q`, `date_from`, `date_to`); returns `items` and `next_cursor` |
+| `GET` | `/projects/{id}/runs/stats` | Answer counts by status and by engine |
+| `GET` | `/projects/{id}/runs/by-prompt` | One row per prompt: runs, completed, mentioned |
+| `GET` | `/projects/{id}/visibility-trend` | Brand-mention rate per day |
+| `GET` | `/projects/{id}/sources` | One row per web page the engines read |
+| `GET` | `/executions/{id}` | One answer with its searches, sources, mentions and analysis |
 | `DELETE` | `/projects/{id}/results` | Clear project execution history |
 | `DELETE` | `/executions/{id}` | Delete one execution |
 | `GET` | `/projects/{id}/summary` | Retrieve visibility and competitor metrics |

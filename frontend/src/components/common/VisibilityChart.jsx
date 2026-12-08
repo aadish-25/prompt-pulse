@@ -5,25 +5,16 @@ const W = 640;
 const H = 200;
 const PAD = { left: 36, right: 12, top: 12, bottom: 28 };
 
-/** Daily brand-mention rate across completed runs (last 14 days with data). */
-export function VisibilityChart({ results = [] }) {
-  const series = useMemo(() => {
-    const days = new Map();
-    results
-      .filter((r) => r.status === 'done' && r.created_at)
-      .forEach((r) => {
-        const d = new Date(r.created_at);
-        const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-        const entry = days.get(key) || { date: new Date(d.getFullYear(), d.getMonth(), d.getDate()), total: 0, hits: 0 };
-        entry.total += 1;
-        if (r.brand_mentions?.length) entry.hits += 1;
-        days.set(key, entry);
-      });
-    return [...days.values()]
-      .sort((a, b) => a.date - b.date)
-      .slice(-14)
-      .map((d) => ({ ...d, value: (d.hits / d.total) * 100 }));
-  }, [results]);
+/** Daily brand-mention rate across completed answers, from /visibility-trend. */
+export function VisibilityChart({ trend = [] }) {
+  const series = useMemo(
+    () =>
+      trend.map((d) => {
+        const [y, m, day] = d.date.split('-').map(Number);
+        return { date: new Date(y, m - 1, day), total: d.total, hits: d.mentioned, value: d.total ? (d.mentioned / d.total) * 100 : 0 };
+      }),
+    [trend]
+  );
 
   if (!series.length) {
     return <p className="chart-empty">The trend appears after your first completed run.</p>;

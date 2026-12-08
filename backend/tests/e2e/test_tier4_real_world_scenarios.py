@@ -113,9 +113,9 @@ class TestTier4RealWorldApplicationScenarios:
         assert poll_res.json()["status"] in ["queued", "running", "completed", "done"]
 
         # Step 9: Inspect Results & Executions
-        results_res = client.get(f"/api/projects/{proj_id}/results", headers=headers)
+        results_res = client.get(f"/api/projects/{proj_id}/runs", headers=headers)
         assert results_res.status_code == 200
-        runs = results_res.json()
+        runs = results_res.json()["items"]
         assert len(runs) >= 1
 
         # Step 10: Inspect Visibility Summary Metrics

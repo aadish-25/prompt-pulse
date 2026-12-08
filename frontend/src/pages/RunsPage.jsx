@@ -1,37 +1,32 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Activity, Play, Trash2 } from 'lucide-react';
-import { Button, Card, EmptyState, Field, IconButton, PageHeader, Pagination, SearchField, StatusPill, Tabs, paginate } from '../components/common/ui';
+import { Button, Card, EmptyState, Field, IconButton, PageHeader, SearchField, Spinner, StatusPill, Tabs } from '../components/common/ui';
 import { shortModel } from '../constants/providers';
-import { dateTime, includesText, seconds } from '../utils/formatters';
+import { apiListRuns } from '../services/api';
+import { useDebounced, useRunPages } from '../hooks/useProjectQuery';
+import { dateTime, number, seconds } from '../utils/formatters';
 
-const PAGE_SIZE = 20;
-const IN_PROGRESS = ['running', 'queued'];
+const PAGE_SIZE = 50;
 
-export function RunsPage({ results = [], search, setSearch, onRun, onOpen, onDelete, onClear, cycleActive }) {
+/** Every answer, newest first, read from the server a page at a time. */
+export function RunsPage({ projectId, runStats, dataVersion, search, setSearch, onRun, onOpen, onDelete, onClear, cycleActive }) {
   const [status, setStatus] = useState('all');
   const [model, setModel] = useState('all');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const [page, setPage] = useState(1);
-  useEffect(() => setPage(1), [status, model, from, to, search]);
+  const q = useDebounced(search);
 
-  const models = useMemo(() => [...new Set(results.map((r) => r.model).filter(Boolean))].sort(), [results]);
-  const counts = {
-    all: results.length,
-    done: results.filter((r) => r.status === 'done').length,
-    failed: results.filter((r) => r.status === 'failed').length,
-    running: results.filter((r) => IN_PROGRESS.includes(r.status)).length,
-  };
+  const filters = { status: status === 'all' ? '' : status, model: model === 'all' ? '' : model, q, from, to };
+  const filtersKey = `${projectId}|${JSON.stringify(filters)}`;
+  const fetchPage = useCallback((cursor) => apiListRuns(projectId, { limit: PAGE_SIZE, cursor, ...filters }), [filtersKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { items: rows, loading, error, hasMore, loadMore } = useRunPages(fetchPage, filtersKey, dataVersion);
 
-  const filtered = results.filter((r) => {
-    if (status === 'running' ? !IN_PROGRESS.includes(r.status) : status !== 'all' && r.status !== status) return false;
-    if (model !== 'all' && r.model !== model) return false;
-    if (from && new Date(r.created_at) < new Date(`${from}T00:00:00`)) return false;
-    if (to && new Date(r.created_at) > new Date(`${to}T23:59:59`)) return false;
-    return includesText(`${r.prompt_text} ${r.model} #${r.id}`, search);
-  });
-  const view = paginate(filtered, page, PAGE_SIZE);
+  const byStatus = runStats?.by_status || {};
+  const total = runStats?.total || 0;
+  const running = total - (byStatus.done || 0) - (byStatus.failed || 0);
+  const models = Object.keys(runStats?.by_model || {}).filter((m) => m !== 'unknown').sort();
   const filtersSet = model !== 'all' || from || to || search;
+  const view = { rows };
 
   return (
     <>
@@ -40,7 +35,7 @@ export function RunsPage({ results = [], search, setSearch, onRun, onOpen, onDel
         description="Every answer collected, newest first. Open one to see its sources and analysis."
         actions={
           <>
-            <Button variant="secondary" icon={Trash2} onClick={onClear} disabled={!results.length}>
+            <Button variant="secondary" icon={Trash2} onClick={onClear} disabled={!total}>
               Clear history
             </Button>
             <Button icon={Play} onClick={onRun} disabled={cycleActive}>
@@ -57,10 +52,10 @@ export function RunsPage({ results = [], search, setSearch, onRun, onOpen, onDel
             value={status}
             onChange={setStatus}
             tabs={[
-              { id: 'all', label: 'All', count: counts.all },
-              { id: 'done', label: 'Completed', count: counts.done },
-              { id: 'failed', label: 'Failed', count: counts.failed },
-              { id: 'running', label: 'In progress', count: counts.running },
+              { id: 'all', label: 'All', count: total },
+              { id: 'done', label: 'Completed', count: byStatus.done || 0 },
+              { id: 'failed', label: 'Failed', count: byStatus.failed || 0 },
+              { id: 'running', label: 'In progress', count: running },
             ]}
           />
         </div>
@@ -148,7 +143,13 @@ export function RunsPage({ results = [], search, setSearch, onRun, onOpen, onDel
               </tbody>
             </table>
           </div>
-        ) : results.length ? (
+        ) : loading ? (
+          <div className="page-loading">
+            <Spinner label="Loading runs…" />
+          </div>
+        ) : error ? (
+          <EmptyState compact title="Couldn’t load runs" description={error} />
+        ) : total ? (
           <EmptyState compact title="No runs match these filters" />
         ) : (
           <EmptyState
@@ -163,10 +164,17 @@ export function RunsPage({ results = [], search, setSearch, onRun, onOpen, onDel
           />
         )}
 
-        {view.pages > 1 && (
+        {rows.length > 0 && (
           <div className="card-foot">
-            <span className="muted num">{filtered.length} runs</span>
-            <Pagination page={view.page} pages={view.pages} onChange={setPage} />
+            <span className="muted num">
+              Showing {number(rows.length)}
+              {!filtersSet && status === 'all' ? ` of ${number(total)}` : ''} runs
+            </span>
+            {hasMore && (
+              <Button variant="secondary" size="sm" loading={loading} onClick={loadMore}>
+                Load more
+              </Button>
+            )}
           </div>
         )}
       </Card>
