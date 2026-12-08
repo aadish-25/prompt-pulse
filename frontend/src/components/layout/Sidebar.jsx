@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react';
-import { Check, ChevronsUpDown, LogOut, Plus, Settings, UserRound, X } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Check, ChevronsUpDown, LogOut, PanelLeftClose, PanelLeftOpen, Plus, Settings, UserRound, X } from 'lucide-react';
 import { BrandMark, Wordmark } from '../common/brand';
 import { IconButton, useDismiss } from '../common/ui';
 import { NAV } from '../../constants/navigation';
@@ -12,7 +12,7 @@ function ProjectSwitcher({ project, projects, projectId, onSelect, onCreate }) {
 
   return (
     <div className="switcher" ref={ref}>
-      <button type="button" className="switcher-trigger" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-haspopup="listbox">
+      <button type="button" className="switcher-trigger" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-haspopup="listbox" title={project?.brand_name}>
         <span className="avatar avatar-square">{project?.brand_name?.[0]?.toUpperCase() || '·'}</span>
         <span className="switcher-copy">
           <strong className="truncate">{project?.brand_name || (projects.length ? 'Loading…' : 'No project')}</strong>
@@ -21,7 +21,19 @@ function ProjectSwitcher({ project, projects, projectId, onSelect, onCreate }) {
         <ChevronsUpDown size={15} aria-hidden />
       </button>
       {open && (
-        <div className="menu switcher-menu" role="listbox" aria-label="Projects">
+        <div className="menu switcher-menu">
+          <button
+            type="button"
+            className="menu-item switcher-new"
+            onClick={() => {
+              close();
+              onCreate();
+            }}
+          >
+            <Plus size={14} aria-hidden /> New project
+          </button>
+          <div className="menu-sep" />
+          <div className="switcher-list" role="listbox" aria-label="Projects">
           {projects.map((p) => {
             const selected = String(p.id) === String(projectId);
             return (
@@ -41,17 +53,7 @@ function ProjectSwitcher({ project, projects, projectId, onSelect, onCreate }) {
               </button>
             );
           })}
-          <div className="menu-sep" />
-          <button
-            type="button"
-            className="menu-item"
-            onClick={() => {
-              close();
-              onCreate();
-            }}
-          >
-            <Plus size={14} aria-hidden /> New project
-          </button>
+          </div>
         </div>
       )}
     </div>
@@ -138,14 +140,43 @@ function TrialMeter({ trial, ownKeys, onNavigate }) {
   );
 }
 
+const COLLAPSE_KEY = 'pp-sidebar-collapsed';
+
+/** Whether the sidebar shows icons only; remembered in this browser. */
+function useCollapsed() {
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(COLLAPSE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    document.documentElement.dataset.sidebar = collapsed ? 'collapsed' : 'open';
+    try {
+      localStorage.setItem(COLLAPSE_KEY, collapsed ? '1' : '0');
+    } catch {
+      /* private mode: not remembered */
+    }
+  }, [collapsed]);
+  return [collapsed, setCollapsed];
+}
+
 export function Sidebar({ open, onClose, project, projects, projectId, onSelectProject, onCreateProject, page, onNavigate, cycleActive, trial, ownKeys = false, profile, onSignOut }) {
+  const [collapsed, setCollapsed] = useCollapsed();
   return (
     <aside className={cx('sidebar', open && 'is-open')} aria-label="Main">
       <div className="sidebar-top">
-        <button type="button" className="brand" onClick={() => onNavigate('overview')}>
+        <button type="button" className="brand" onClick={() => onNavigate('overview')} title="Overview">
           <BrandMark />
           <Wordmark />
         </button>
+        <IconButton
+          icon={collapsed ? PanelLeftOpen : PanelLeftClose}
+          label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          className="sidebar-collapse"
+          onClick={() => setCollapsed((v) => !v)}
+        />
         <IconButton icon={X} label="Close menu" className="sidebar-close" onClick={onClose} />
       </div>
 
@@ -161,6 +192,7 @@ export function Sidebar({ open, onClose, project, projects, projectId, onSelectP
                 type="button"
                 className="nav-item"
                 aria-current={page === item.id ? 'page' : undefined}
+                title={item.label}
                 onClick={() => onNavigate(item.id)}
               >
                 <item.icon size={16} strokeWidth={1.9} aria-hidden />

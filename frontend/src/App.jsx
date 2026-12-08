@@ -348,7 +348,15 @@ function Workspace({ serverConfig }) {
       {ws.confirmDialog && <ConfirmDialog config={ws.confirmDialog} onClose={() => ws.setConfirmDialog(null)} />}
 
       {ws.modal === 'create-project' && (
-        <CreateProjectModal onClose={() => ws.setModal('')} onSubmit={ws.handleCreateProject} supportedModels={supportedModels} byokKeys={byokKeys} trial={proj.trial} />
+        <CreateProjectModal
+          onClose={() => ws.setModal('')}
+          onSubmit={ws.handleCreateProject}
+          supportedModels={supportedModels}
+          byokKeys={byokKeys}
+          trial={proj.trial}
+          isAdmin={Boolean(profile?.is_admin)}
+          serverConfig={serverConfig}
+        />
       )}
       {ws.modal === 'edit-project' && project && <EditProjectModal project={project} onClose={() => ws.setModal('')} onSave={ws.handleSaveProjectDetails} />}
       {ws.modal === 'add-prompts' && <AddPromptsModal onClose={() => ws.setModal('')} onAdd={ws.handleAddBulkPrompts} />}
