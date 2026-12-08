@@ -77,6 +77,27 @@ SIGNUPS_PER_IP_PER_DAY=3
 # A cycle with no new answer for this long is marked as stopped (default 20)
 STUCK_AFTER_MINUTES=20
 
+# Saved user keys are encrypted with this. Without it, users' keys stay in their
+# browser tab only, and scheduled runs are available to the administrator only.
+ENCRYPTION_SECRET=replace-with-a-long-random-secret   # don't change it later: saved keys become unreadable
+
+# Background answers through Upstash QStash (all three needed; otherwise answers run in the API process)
+QSTASH_TOKEN=
+QSTASH_CURRENT_SIGNING_KEY=
+QSTASH_NEXT_SIGNING_KEY=
+PUBLIC_API_URL=https://your-app.vercel.app   # where QStash can reach this API
+QSTASH_PARALLELISM=4                         # answers per cycle run at once
+
+# Lets a cron service call /api/internal/cron/tick with "Authorization: Bearer <CRON_SECRET>" (16+ characters)
+CRON_SECRET=
+
+# Email (Resend): password reset and opt-in email alerts
+RESEND_API_KEY=
+EMAIL_FROM=PromptPulse <alerts@your-domain.com>   # an address on a domain verified in Resend
+APP_BASE_URL=https://your-app.vercel.app           # used in links in emails
+ADMIN_EMAIL=                                       # optional: where the admin's own alerts go
+PASSWORD_RESETS_PER_IP_PER_HOUR=10
+
 # CORS: origins allowed to call the API from a browser. Defaults to localhost only.
 # Set this to your deployed frontend, e.g. https://promptpulse\.example\.com
 ALLOWED_ORIGIN_REGEX=
@@ -130,6 +151,9 @@ Vite serves the frontend at `http://localhost:5173` and proxies `/api` to `http:
 - `projects.owner_id` scopes each registered user's projects. Project, prompt, batch, execution, settings, summary and citation endpoints enforce ownership.
 - Administrator access is cross-project and is disabled unless `ADMIN_PASSWORD` is configured. Only the administrator can open legacy projects without an owner (left over from the removed demo account).
 - `project_settings` stores brand context, selected engines and schedule preferences independently of account profile settings.
+- `user_api_keys` stores users' provider keys encrypted with `ENCRYPTION_SECRET` (Fernet). Only the provider and last 4 characters are ever returned.
+- Sessions carry a password version: changing or resetting a password ends every other session.
+- The administrator signs in with `ADMIN_USERNAME` / `ADMIN_PASSWORD`. On first login it gets an account row (role `admin`) so it can own projects, save keys and receive alerts; that row can't be signed into with a stored password. An existing regular account with the same name is never promoted.
 - Existing databases receive an additive startup migration for `projects.owner_id` and its index. New tables are created through SQLAlchemy metadata initialization.
 
 ## API routes added/used by the workspace
@@ -140,7 +164,15 @@ Vite serves the frontend at `http://localhost:5173` and proxies `/api` to `http:
 | `POST` | `/auth/login` | Authenticate a registered or administrator account (rate-limited) |
 | `GET` | `/auth/trial` | Free-trial runs and suggestions used and left |
 | `GET` / `PATCH` | `/auth/me` | Read or update account profile |
-| `POST` | `/auth/change-password` | Verify and change the account password |
+| `POST` | `/auth/change-password` | Verify and change the account password; returns a fresh token and ends other sessions |
+| `POST` | `/auth/password-reset` | Email a single-use reset link (30 minutes); same reply whether or not the address exists |
+| `POST` | `/auth/password-reset/confirm` | Set a new password from the emailed token and sign in |
+| `GET` | `/auth/keys` | Which provider keys the user has saved (last 4 characters only) |
+| `PUT` / `DELETE` | `/auth/keys/{provider}` | Save or remove a key (`openrouter`, `groq`, `gemini`, `deepseek`, `tavily`) |
+| `GET` | `/config` | Which optional features this deployment has on (no secrets) |
+| `GET` | `/admin/usage` | Admin only: accounts, answers, engines, key and background-job status |
+| `POST` | `/internal/tasks/answer` | Called by QStash (signed) to run one answer |
+| `GET` / `POST` | `/internal/cron/tick` | Called every 15 minutes: starts due schedules, closes stuck cycles |
 | `GET` | `/projects` | List projects visible to the current account |
 | `POST` | `/projects` | Create an owned project |
 | `GET` / `PATCH` / `DELETE` | `/projects/{id}` | Read, update or delete a project |
@@ -172,16 +204,37 @@ Every account gets a free trial, paid by the `DEMO_*` trial keys:
 - **Cheap engines only:** GPT-4o mini, Gemini 2.5 Flash (direct from Google), Llama 3.3 (OpenRouter and Groq) and Llama 3.1 8B. Only engines whose provider has a `DEMO_*` key are offered. Other engines need the user's own key for that provider.
 - **Web search on the trial uses Tavily "basic" depth** (1 credit per search instead of 2).
 - **3 free prompt-suggestion requests.** Model comparison isn't part of the trial and needs the user's own keys.
-- **The limits are lifted** when the user's own keys cover every engine in the run **and** they add a Tavily key. An AI key alone still leaves web search on the trial.
+- **Own keys:** with a Tavily key and at least one AI key, the user picks from the engines their keys cover, with no limits. With only an AI key, they can use its engines too, but web search stays on the trial and the run uses a free run.
 - The administrator is unlimited and uses the main keys. `/cache/stats` is admin-only.
+
+## Background work
+
+**Answers run as separate tasks.** Starting a cycle saves one queued row per answer and returns at once. Each answer then runs on its own, so no single request has to last for the whole cycle. That's what makes long cycles work on Vercel, whose functions stop shortly after replying.
+
+- **With QStash configured**, each answer is a message that QStash delivers to `/api/internal/tasks/answer`: one short request per answer, retried if it fails, at most `QSTASH_PARALLELISM` at a time per cycle. Requests are verified with QStash's signature. Users' keys travel inside the message encrypted with `ENCRYPTION_SECRET`; if that isn't set, runs with user keys run in the API process instead.
+- **Without QStash** (local development, or a long-running host such as Render or Railway), answers run in the API process.
+- A delivered-twice task runs once (rows are claimed atomically), and the last task to finish closes the cycle and sends the alert.
+
+QStash is Upstash's HTTP message queue and scheduler. It's a separate product from Upstash Redis, in the same Upstash account, with a free tier.
+
+**Scheduled runs and clean-up need a tick every 15 minutes** on `/api/internal/cron/tick`. Any one of these works:
+
+- **QStash schedule** (recommended once QStash is set up): `python backend/scripts/setup_cron.py`. Re-run it if `PUBLIC_API_URL` changes; `--check` calls the tick once.
+- **Any cron service** (cron-job.org, GitHub Actions, a server's crontab) calling `POST /api/internal/cron/tick` with `Authorization: Bearer <CRON_SECRET>`.
+- **Vercel Cron**: works if your plan allows a run every 15 minutes (Hobby plans have allowed only one a day).
+
+The Admin page shows when the tick last ran. A tick:
+
+- starts each due schedule once (a schedule set at 10:00 for 09:00 waits for the next day);
+- closes cycles with no new answer for `STUCK_AFTER_MINUTES`.
+
+**Who can schedule:** the administrator (main keys), or users with a saved Tavily key and a saved key for at least one of the project's engines. Scheduled runs use only the engines the owner has a key for, never the free trial. If keys go missing, the run is skipped and the owner gets one alert.
 
 ## Current limitations
 
-- **No scheduled runs yet.** The schedule option is shown as "coming soon": nothing would trigger the runs. It needs a job runner (see the next point) plus a cron trigger.
-- **Tracking cycles run as background tasks after the API replies.** On serverless hosts (Vercel) the function can be stopped soon after replying, leaving a cycle half done. A cycle with no new answer for `STUCK_AFTER_MINUTES` is closed as stopped (free runs that produced nothing are refunded, and the owner is notified), so it no longer blocks new cycles. Reliable long cycles need a long-running host (Render, Railway) or a queue such as Upstash QStash calling the API once per answer.
-- **No email.** Password reset is disabled ("coming soon") and notifications are in-app only. In-app alerts follow each user's settings in My Profile.
-- Provider API keys entered in My Profile remain in frontend memory and are cleared on logout or refresh. They are not persisted to the user account.
-- The administrator account is configured through environment variables and can't edit its profile through the registered-account profile endpoint.
+- **Email needs a verified domain.** Without `RESEND_API_KEY` and `EMAIL_FROM`, password reset shows "coming soon" and alerts are in-app only. Email alerts are opt-in per user.
+- **Without `ENCRYPTION_SECRET`,** users' keys stay in their browser tab, are cleared on refresh, and can't be used for scheduled runs.
+- The administrator's username and password are set through environment variables, so they can't be changed in the app.
 
 ## Tests and checks
 
