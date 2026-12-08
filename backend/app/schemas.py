@@ -152,6 +152,7 @@ class RunRowOut(BaseModel):
     status: str
     error: str | None = None
     model: str | None = None
+    answered_by: str | None = None
     duration_ms: int | None = None
     mentioned: bool = False
 

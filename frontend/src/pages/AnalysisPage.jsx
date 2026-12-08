@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { BrainCircuit } from 'lucide-react';
-import { EmptyState, PageHeader, SearchField, Spinner, StatusPill } from '../components/common/ui';
+import { BrainCircuit, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { Button, EmptyState, PageHeader, SearchField, Spinner, StatusPill } from '../components/common/ui';
 import { apiGetExecution, apiGetRunsByPrompt, apiListRuns } from '../services/api';
 import { useProjectQuery } from '../hooks/useProjectQuery';
 import { RunEvidence } from '../components/RunEvidence';
@@ -14,6 +14,7 @@ import { cx, dateTime, includesText, seconds, shortDate } from '../utils/formatt
 export function AnalysisPage({ project, dataVersion, activeRunId, setActiveRunId }) {
   const [query, setQuery] = useState('');
   const [promptId, setPromptId] = useState(null);
+  const [railOpen, setRailOpen] = useState(true);
 
   const byPrompt = useProjectQuery(() => apiGetRunsByPrompt(project.id), [project.id, dataVersion]);
   const groups = byPrompt.data || [];
@@ -62,15 +63,20 @@ export function AnalysisPage({ project, dataVersion, activeRunId, setActiveRunId
 
   return (
     <>
-      <PageHeader title="Analysis" description="Read each answer and the evidence behind it, engine by engine." />
+      <PageHeader
+        title="Analysis"
+        description={`Read every answer with the sources behind it. ${groups.length} prompts, ${totalRuns} answers.`}
+        actions={
+          <Button variant="secondary" icon={railOpen ? PanelLeftClose : PanelLeftOpen} onClick={() => setRailOpen((v) => !v)}>
+            {railOpen ? 'Hide prompts' : 'Show prompts'}
+          </Button>
+        }
+      />
 
-      <div className="split">
-        <aside className="split-rail card" aria-label="Prompts with runs">
+      <div className={cx('split split-panes', !railOpen && 'is-rail-hidden')}>
+        <aside className="split-rail card" aria-label="Prompts with runs" hidden={!railOpen}>
           <div className="rail-head">
             <SearchField value={query} onChange={setQuery} placeholder="Find a prompt" />
-            <small className="muted num">
-              {groups.length} prompts · {totalRuns} runs
-            </small>
           </div>
           <ul className="rail-list">
             {visible.map((g) => {
@@ -100,6 +106,11 @@ export function AnalysisPage({ project, dataVersion, activeRunId, setActiveRunId
             <>
               <header className="detail-head">
                 <h2>{activeGroup.text}</h2>
+                {activeRow?.answered_by && (
+                  <p className="cell-note">
+                    {shortModel(activeRow.model)} was rate-limited, so a free fallback model wrote this answer. It isn’t counted in the per-engine numbers.
+                  </p>
+                )}
                 <div className="detail-meta">
                   <label className="run-picker">
                     <span className="sr-only">Run</span>

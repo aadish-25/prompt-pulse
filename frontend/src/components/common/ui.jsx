@@ -143,7 +143,7 @@ export function Switch({ checked, onChange, label, disabled = false }) {
   );
 }
 
-export function Tabs({ tabs, value, onChange, label }) {
+export function Tabs({ tabs, value, onChange, label, variant }) {
   const id = useId();
   const refs = useRef([]);
   const onKeyDown = (e, i) => {
@@ -155,7 +155,7 @@ export function Tabs({ tabs, value, onChange, label }) {
     refs.current[next]?.focus();
   };
   return (
-    <div className="tabs" role="tablist" aria-label={label}>
+    <div className={cx('tabs', variant === 'underline' && 'tabs-underline')} role="tablist" aria-label={label}>
       {tabs.map((t, i) => (
         <button
           key={t.id}

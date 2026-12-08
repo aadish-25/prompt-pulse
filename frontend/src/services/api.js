@@ -139,6 +139,8 @@ export const apiListKeys = () => api('/auth/keys');
 export const apiSaveKey = (provider, key) => api(`/auth/keys/${provider}`, send('PUT', { key }));
 export const apiDeleteKey = (provider) => api(`/auth/keys/${provider}`, { method: 'DELETE' });
 export const apiGetAdminUsage = () => api('/admin/usage');
+export const apiGetAdminUsers = ({ page = 1, size = 25, q = '' } = {}) =>
+  api(`/admin/users?page=${page}&size=${size}&q=${encodeURIComponent(q)}`);
 /** Free-trial runs and prompt suggestions used and left for this account. */
 export const apiGetTrial = () => api('/auth/trial');
 
