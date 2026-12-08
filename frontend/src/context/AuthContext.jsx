@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   apiChangePassword,
   apiDemoLogin,
@@ -20,6 +20,12 @@ export function AuthProvider({ children }) {
   const [profile, setProfile] = useState(SIGNED_OUT);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  // Mirrors isAuthenticated for the expiry listener: a stale token found on
+  // boot is cleared quietly instead of greeting a visitor with "expired".
+  const signedInRef = useRef(false);
+  useEffect(() => {
+    signedInRef.current = isAuthenticated;
+  }, [isAuthenticated]);
 
   const logout = useCallback(() => {
     apiLogout();
@@ -59,8 +65,9 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     const onAuthExpired = () => {
+      const wasSignedIn = signedInRef.current;
       logout();
-      setError('Your session expired. Log in again to continue.');
+      if (wasSignedIn) setError('Your session expired. Log in again to continue.');
     };
     window.addEventListener('pp-auth-expired', onAuthExpired);
     return () => window.removeEventListener('pp-auth-expired', onAuthExpired);

@@ -10,6 +10,23 @@ describe('App Root Component', () => {
     vi.restoreAllMocks();
   });
 
+  it('a stale token left from an earlier visit is cleared without a "session expired" message', async () => {
+    localStorage.setItem('promptpulse_token', 'stale-token');
+    vi.spyOn(global, 'fetch').mockResolvedValue({
+      status: 401,
+      ok: false,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      json: async () => ({ detail: 'Invalid token' }),
+    });
+
+    render(<App />);
+    expect(
+      await screen.findByRole('heading', { name: /see what ai says about your brand/i, level: 1 })
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/session expired/i)).not.toBeInTheDocument();
+    expect(localStorage.getItem('promptpulse_token')).toBeNull();
+  });
+
   it('renders public landing page by default when not logged in', async () => {
     render(<App />);
 
