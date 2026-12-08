@@ -1,6 +1,10 @@
+import { useEffect, useState } from 'react';
 import { RefreshCw, ShieldAlert } from 'lucide-react';
-import { Badge, Button, Card, EmptyState, PageHeader } from '../components/common/ui';
+import { Badge, Button, Card, EmptyState, PageHeader, Pagination, SearchField, Spinner } from '../components/common/ui';
+import { apiGetAdminUsers } from '../services/api';
+import { useDebounced } from '../hooks/useProjectQuery';
 import { toDate } from '../utils/formatters';
+import { engineFor } from '../constants/providers';
 
 const KEY_LABELS = { openrouter: 'OpenRouter', groq: 'Groq', gemini: 'Gemini', deepseek: 'DeepSeek', tavily: 'Tavily' };
 const QUEUE_LABELS = { qstash: 'Upstash QStash', inline: 'The API process' };
@@ -8,6 +12,8 @@ const QUEUE_LABELS = { qstash: 'Upstash QStash', inline: 'The API process' };
 // "OR: google/gemini-2.5-flash" -> "Gemini 2.5 Flash (OpenRouter)", so models with the same family stay distinct.
 const ROUTES = { OR: 'OpenRouter', GROQ: 'Groq', GM: 'Google', DS: 'DeepSeek', AR: 'Anthropic' };
 function engineName(model = '') {
+  const engine = engineFor(model);
+  if (engine) return engine.name;
   const [prefix, id = ''] = model.includes(':') ? model.split(/:\s*/, 2) : ['', model];
   const name = id.split('/').pop().replace(/-/g, ' ');
   return ROUTES[prefix] ? `${name} (${ROUTES[prefix]})` : name;
@@ -35,7 +41,7 @@ function CronStatus({ cron }) {
 }
 
 function AnswerWindow({ label, counts = {} }) {
-  const total = sum(counts);
+  const total = counts.total ?? sum(counts);
   const inProgress = (counts.running || 0) + (counts.queued || 0);
   return (
     <div>
@@ -45,11 +51,93 @@ function AnswerWindow({ label, counts = {} }) {
         {total > 0 && (
           <span className="muted small">
             {' '}
-            ({n(counts.completed)} ok, {n(counts.failed)} failed{inProgress ? `, ${n(inProgress)} in progress` : ''})
+            ({n(counts.done)} done, {n(counts.failed)} failed{inProgress ? `, ${n(inProgress)} in progress` : ''}
+            {counts.other ? `, ${n(counts.other)} other` : ''})
           </span>
         )}
       </dd>
     </div>
+  );
+}
+
+const USERS_PAGE = 25;
+
+/** Accounts, newest first, a page at a time from the server. */
+function AccountsCard() {
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState('');
+  const q = useDebounced(search);
+  const [state, setState] = useState({ loading: true, data: null, error: '' });
+  useEffect(() => setPage(1), [q]);
+  useEffect(() => {
+    let live = true;
+    setState((s) => ({ ...s, loading: true }));
+    apiGetAdminUsers({ page, size: USERS_PAGE, q })
+      .then((data) => live && setState({ loading: false, data, error: '' }))
+      .catch((err) => live && setState({ loading: false, data: null, error: err.message || 'Could not load accounts.' }));
+    return () => {
+      live = false;
+    };
+  }, [page, q]);
+  const data = state.data;
+
+  return (
+    <Card flush title="Accounts" description={data ? `${n(data.total)} accounts, newest first.` : undefined}>
+      <div className="toolbar">
+        <SearchField value={search} onChange={setSearch} placeholder="Search username or email" className="toolbar-search" />
+        {state.loading && <Spinner label="Loading…" />}
+      </div>
+      {state.error && <p className="alert alert-error">{state.error}</p>}
+      {data?.items?.length ? (
+        <div className="table-wrap">
+          <table className="table table-accounts">
+            <colgroup>
+              <col />
+              <col className="col-date" />
+              <col className="col-n" />
+              <col className="col-n" />
+              <col className="col-n" />
+              <col className="col-keys" />
+            </colgroup>
+            <thead>
+              <tr>
+                <th scope="col">Account</th>
+                <th scope="col">Joined</th>
+                <th scope="col" className="num">Projects</th>
+                <th scope="col" className="num">Answers</th>
+                <th scope="col" className="num">Free runs used</th>
+                <th scope="col">Own keys</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.items.map((u) => (
+                <tr key={u.id}>
+                  <td className="cell-main">
+                    <strong className="truncate">{u.username}</strong> {u.role === 'admin' && <Badge>Admin</Badge>}
+                    <div className="muted small truncate">{u.email}</div>
+                  </td>
+                  <td className="muted small">{u.created_at ? toDate(u.created_at).toLocaleDateString() : 'Unknown'}</td>
+                  <td className="num">{n(u.projects)}</td>
+                  <td className="num">{n(u.answers)}</td>
+                  <td className="num">{n(u.trial_runs_used)}</td>
+                  <td className="small">{u.saved_keys.length ? u.saved_keys.map((k) => KEY_LABELS[k] || k).join(', ') : <span className="muted">None</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        !state.loading && <EmptyState compact title={q ? 'No accounts match' : 'No accounts yet'} />
+      )}
+      {data && data.pages > 1 && (
+        <div className="card-foot">
+          <span className="muted num">
+            Page {data.page} of {data.pages}
+          </span>
+          <Pagination page={data.page} pages={data.pages} onChange={setPage} />
+        </div>
+      )}
+    </Card>
   );
 }
 
@@ -198,45 +286,7 @@ export function DiagnosticsPage({ profile, usage, cacheStats, apiHealth, loading
             </Card>
           </div>
 
-          <Card title="Accounts" description={usage.users.total > usage.users.list.length ? `Newest ${usage.users.list.length} of ${n(usage.users.total)}.` : undefined}>
-            <div className="table-wrap">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th scope="col">Account</th>
-                    <th scope="col">Joined</th>
-                    <th scope="col" className="num">
-                      Projects
-                    </th>
-                    <th scope="col" className="num">
-                      Answers
-                    </th>
-                    <th scope="col" className="num">
-                      Free runs used
-                    </th>
-                    <th scope="col">Own keys</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {usage.users.list.map((u) => (
-                    <tr key={u.id}>
-                      <td>
-                        <div className="cell-main">
-                          <strong>{u.username}</strong> {u.role === 'admin' && <Badge>Admin</Badge>}
-                          <div className="muted small">{u.email}</div>
-                        </div>
-                      </td>
-                      <td className="muted small">{u.created_at ? toDate(u.created_at).toLocaleDateString() : '—'}</td>
-                      <td className="num">{n(u.projects)}</td>
-                      <td className="num">{n(u.answers)}</td>
-                      <td className="num">{n(u.trial_runs_used)}</td>
-                      <td className="small">{u.saved_keys.length ? u.saved_keys.map((k) => KEY_LABELS[k] || k).join(', ') : <span className="muted">None</span>}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </Card>
+          <AccountsCard />
         </>
       )}
 

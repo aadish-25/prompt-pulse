@@ -21,18 +21,29 @@ PromptPulse is an AI visibility monitoring workspace. It runs customer-style pro
 - **Project Settings:** project brand identity/context, selected engines, tracking cadence preferences and project deletion.
 - **My Profile:** username, email, profile image, password and provider API keys.
 
-## Providers and supported models
+## Engines and the models behind them
 
-The provider prefix selects the corresponding OpenAI-compatible endpoint:
+The app tracks six engines by their familiar names. Behind each name is a free model, so tracking costs nothing per answer:
 
-| Prefix | Provider | Supported model IDs |
+| Engine shown | Model used | Provider |
 |---|---|---|
-| `OR:` | OpenRouter | `openai/gpt-4o-mini`, `google/gemini-2.5-flash`, `meta-llama/llama-3.3-70b-instruct`, `openai/gpt-4o` |
-| `GROQ:` | Groq | `llama-3.3-70b-versatile`, `llama-3.1-8b-instant`, `mixtral-8x7b-32768` |
-| `DS:` | DeepSeek | `deepseek-chat`, `deepseek-reasoner` |
-| `AR:` | AgentRouter | Provider routing is configured; add a model ID to `SUPPORTED_MODELS` before exposing it in the UI |
+| ChatGPT | `nvidia/nemotron-3.5-super-vl:free` | OpenRouter (`OR:`) |
+| Gemini | `gemini-3-flash-preview` | Google AI Studio (`GM:`) |
+| Perplexity | `gemini-flash-lite-latest` | Google AI Studio (`GM:`) |
+| Claude | `nvidia/nemotron-3-ultra-550b-a55b:free` | OpenRouter (`OR:`) |
+| AI Mode | `gemini-3.5-flash-lite` | Google AI Studio (`GM:`) |
+| DeepSeek | `nvidia/nemotron-3.5-lightning:free` | OpenRouter (`OR:`) |
 
-Provider API keys can be supplied as server environment variables or entered in My Profile for the current app session. Browser-entered keys are sent with PromptPulse API requests and are not stored in the database or browser storage.
+The list lives in `backend/app/config.py` (`ENGINES`) and `frontend/src/constants/providers.js`. Saved settings that still name an older paid model (GPT-4o mini, Claude, Llama and so on) are mapped to the engine above on load (`RETIRED_MODELS`). Groq (`GROQ:`) and DeepSeek (`DS:`) stay available for users' own keys.
+
+**Rate limits and fallbacks** (`backend/app/core/model_health.py`):
+
+- Every call is tried on each server key in turn. `OPENROUTER_API_KEYS` and `GEMINI_API_KEYS` take comma-separated lists. A key that hits a rate limit (429) hands over to the next one at once, with no waiting.
+- A rate-limited model and key pair is left alone for 24 hours. If the provider says the limit is upstream (another user's traffic), it's left alone for 5 minutes.
+- When every key for an engine is limited, the answer is written by another free model. It is stored with `answered_by` and shown as "via free fallback". It's left out of that engine's statistics, so it never counts as the engine's own answer.
+- Server errors and timeouts get 1 attempt plus 2 retries. Bad keys and unknown models fail at once.
+
+Provider API keys can also be entered in My Profile for the current session. They're sent with each request and not stored in the browser.
 
 ## Environment variables
 
@@ -46,6 +57,8 @@ ADMIN_PASSWORD=use-a-unique-strong-password
 
 TAVILY_API_KEY=tvly-...
 OPENROUTER_API_KEY=sk-or-v1-...
+OPENROUTER_API_KEYS=sk-or-v1-...,sk-or-v1-...   # optional pool, tried in turn on rate limits
+GEMINI_API_KEYS=...,...                          # optional pool for the Google engines
 GROQ_API_KEY=gsk_...
 DEEPSEEK_API_KEY=...
 GEMINI_API_KEY=...        # Google AI Studio key, for the direct Gemini engine
@@ -201,7 +214,7 @@ The backend mounts its API routers with and without the `/api` prefix. The front
 Every account gets a free trial, paid by the `DEMO_*` trial keys:
 
 - **2 free runs.** A run is one tracking cycle of up to 5 prompts on up to 2 engines, once. A run with fewer prompts still uses a whole run. Re-running a single prompt also uses a run. A run where every answer failed is given back.
-- **Cheap engines only:** GPT-4o mini, Gemini 2.5 Flash (direct from Google), Llama 3.3 (OpenRouter and Groq) and Llama 3.1 8B. Only engines whose provider has a `DEMO_*` key are offered. Other engines need the user's own key for that provider.
+- **Engines:** the six free engines above. Only engines whose provider has a `DEMO_*` key are offered (`DEMO_OPENROUTER_API_KEY` for ChatGPT, Claude and DeepSeek; `DEMO_GEMINI_API_KEY` for Gemini, Perplexity and AI Mode).
 - **Web search on the trial uses Tavily "basic" depth** (1 credit per search instead of 2).
 - **3 free prompt-suggestion requests.** Model comparison isn't part of the trial and needs the user's own keys.
 - **Own keys:** with a Tavily key and at least one AI key, the user picks from the engines their keys cover, with no limits. With only an AI key, they can use its engines too, but web search stays on the trial and the run uses a free run.
@@ -229,6 +242,16 @@ The Admin page shows when the tick last ran. A tick:
 - closes cycles with no new answer for `STUCK_AFTER_MINUTES`.
 
 **Who can schedule:** the administrator (main keys), or users with a saved Tavily key and a saved key for at least one of the project's engines. Scheduled runs use only the engines the owner has a key for, never the free trial. If keys go missing, the run is skipped and the owner gets one alert.
+
+## Demo data
+
+`backend/scripts/seed_demo_project.py` creates "Fabricated freeCodeCamp" for the administrator: 8 prompts, 6 weekly cycles, 288 made-up answers with realistic variety. The brand is mentioned in some answers and not others, ranks move, sentiment is mixed, there are a few failures and fallbacks. Mentions and citations are found by the real detection code. Every answer in it is fabricated, so use it only for demos. Remove it with `--delete`.
+
+`backend/scripts/run_cycle_now.py <project_id>` runs one real cycle on every engine in the current process and prints the result per engine.
+
+## Browser cache
+
+`frontend/src/services/api.js` keeps GET responses in memory for 60 seconds per session. Identical requests in flight share one fetch. Any change, sign-in or sign-out, and every new answer during a run clear it. Cycle status, notifications, auth and admin readings are never cached.
 
 ## Current limitations
 

@@ -7,7 +7,7 @@ import datetime as dt
 from app import models
 from app.services import run_lifecycle
 
-CHEAP = "OR: openai/gpt-4o-mini"
+CHEAP = "OR: nvidia/nemotron-3.5-super-vl:free"
 
 
 def _ago(minutes):

@@ -139,6 +139,8 @@ def init_db() -> None:
         with engine.begin() as connection:
             if "started_at" not in execution_columns:
                 connection.execute(text("ALTER TABLE prompt_executions ADD COLUMN started_at TIMESTAMP"))
+            if "answered_by" not in execution_columns:
+                connection.execute(text("ALTER TABLE prompt_executions ADD COLUMN answered_by VARCHAR(100)"))
             if "last_scheduled_run_at" not in settings_columns:
                 connection.execute(text("ALTER TABLE project_settings ADD COLUMN last_scheduled_run_at TIMESTAMP"))
             if "schedule_status" not in settings_columns:

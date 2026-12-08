@@ -99,6 +99,7 @@ class PromptExecutionOut(BaseModel):
     raw_answer: str | None
     error: str | None
     model: str | None
+    answered_by: str | None = None
     duration_ms: int | None
     search_queries: list[SearchQueryOut] = []
     web_search_results: list[WebSearchResultOut] = []
@@ -151,6 +152,7 @@ class RunRowOut(BaseModel):
     status: str
     error: str | None = None
     model: str | None = None
+    answered_by: str | None = None
     duration_ms: int | None = None
     mentioned: bool = False
 

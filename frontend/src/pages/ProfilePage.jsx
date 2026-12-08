@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
-import { Badge, Button, Card, Field, PageHeader, Spinner, Switch } from '../components/common/ui';
+import { Badge, Button, Card, Field, PageHeader, PasswordInput, Spinner, Switch } from '../components/common/ui';
 import { apiGetNotificationPreferences, apiUpdateNotificationPreferences } from '../services/api';
 
 const KEY_FIELDS = [
@@ -140,9 +140,8 @@ function KeysCard({ trial, keys }) {
                       act(id, () => saveKey(id, drafts[id] || ''));
                     }}
                   >
-                    <input
-                      className="input mono"
-                      type="password"
+                    <PasswordInput
+                      className="mono"
                       autoComplete="off"
                       spellCheck={false}
                       aria-label={`${label} key`}
@@ -186,9 +185,8 @@ function KeysCard({ trial, keys }) {
           <div className="form-grid">
             {KEY_FIELDS.map(([id, label, placeholder]) => (
               <Field key={id} label={label}>
-                <input
-                  className="input mono"
-                  type="password"
+                <PasswordInput
+                      className="mono"
                   autoComplete="off"
                   spellCheck={false}
                   value={drafts[id] ?? byokKeys[id] ?? ''}
@@ -307,10 +305,10 @@ export function ProfilePage({ profile = {}, trial = null, keys = {}, emailEnable
             }}
           >
             <Field label="Current password">
-              <input className="input" type="password" autoComplete="current-password" value={passwords.current_password} onChange={(e) => setPasswords((p) => ({ ...p, current_password: e.target.value }))} required disabled={isAdmin} />
+              <PasswordInput autoComplete="current-password" value={passwords.current_password} onChange={(e) => setPasswords((p) => ({ ...p, current_password: e.target.value }))} required disabled={isAdmin} />
             </Field>
             <Field label="New password" hint="At least 8 characters">
-              <input className="input" type="password" autoComplete="new-password" minLength={8} value={passwords.new_password} onChange={(e) => setPasswords((p) => ({ ...p, new_password: e.target.value }))} required disabled={isAdmin} />
+              <PasswordInput autoComplete="new-password" minLength={8} value={passwords.new_password} onChange={(e) => setPasswords((p) => ({ ...p, new_password: e.target.value }))} required disabled={isAdmin} />
             </Field>
             <div className="form-foot">
               <span />

@@ -1,11 +1,11 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { SettingsPage } from '../pages/SettingsPage';
-import { engineAvailability, pickUsableModel, PROVIDER_PRESETS, usesOwnKeys } from '../constants/providers';
+import { engineAvailability, pickUsableModel, PROVIDER_PRESETS, shortModel, usesOwnKeys } from '../constants/providers';
 import { toDate } from '../utils/formatters';
 
 const preset = (id) => PROVIDER_PRESETS.find((p) => p.id === id);
-const TRIAL = { is_unlimited: false, trial_models: ['OR: openai/gpt-4o-mini', 'GROQ: llama-3.3-70b-versatile'] };
+const TRIAL = { is_unlimited: false, trial_models: ['OR: nvidia/nemotron-3.5-super-vl:free', 'GROQ: openai/gpt-oss-120b'] };
 
 describe('engines with your own keys', () => {
   it('counts as own keys only with a search key and an AI key', () => {
@@ -14,24 +14,31 @@ describe('engines with your own keys', () => {
     expect(usesOwnKeys({ groq: true, tavily: true })).toBe(true);
   });
 
-  it('offers only the engines your keys cover, not trial engines', () => {
-    const keys = { groq: true, tavily: true };
-    expect(engineAvailability(preset('llama'), [], keys, TRIAL)).toMatchObject({ available: true, reason: 'Your key' });
-    expect(engineAvailability(preset('openai'), [], keys, TRIAL)).toMatchObject({ available: false, locked: true });
-    expect(pickUsableModel(['OR: openai/gpt-4o-mini', 'GROQ: llama-3.3-70b-versatile'], TRIAL, keys)).toBe('GROQ: llama-3.3-70b-versatile');
+  it('an OpenRouter key covers the OpenRouter engines; the Google ones need a Gemini key', () => {
+    const keys = { openrouter: true, tavily: true };
+    for (const p of PROVIDER_PRESETS) {
+      const expected = p.keyProvider === 'gemini' ? { available: false, locked: true } : { available: true, reason: 'Your key' };
+      expect(engineAvailability(p, [], keys, TRIAL)).toMatchObject(expected);
+    }
+    expect(engineAvailability(preset('gemini'), [], { gemini: true, tavily: true }, TRIAL)).toMatchObject({ available: true });
   });
 
-  it('with only an AI key, its engines join the trial engines', () => {
-    const keys = { gemini: true };
-    expect(engineAvailability(preset('gemini'), [], keys, TRIAL).available).toBe(true);
-    expect(engineAvailability(preset('openai'), [], keys, TRIAL)).toMatchObject({ available: true, freeTrial: true });
+  it('a key that covers no engine leaves them all locked once you use your own keys', () => {
+    const keys = { groq: true, tavily: true };
+    expect(engineAvailability(preset('claude'), [], keys, TRIAL)).toMatchObject({ available: false, locked: true });
+  });
+
+  it('saved engines on old paid models show under their engine name', () => {
+    expect(shortModel('OR: openai/gpt-4o-mini')).toBe('ChatGPT');
+    expect(shortModel('GM: gemini-2.5-flash')).toBe('Gemini');
+    expect(shortModel('OR: perplexity/sonar')).toBe('Perplexity');
   });
 });
 
 describe('schedule controls', () => {
   const base = {
     project: { id: 1, brand_name: 'Acme', domain: [], aliases: [], competitors: [] },
-    projectConfig: { models: ['GROQ: llama-3.3-70b-versatile'], frequency: 'manual', scheduleTime: '09:00', brandContext: {} },
+    projectConfig: { models: ['GROQ: openai/gpt-oss-120b'], frequency: 'manual', scheduleTime: '09:00', brandContext: {} },
     supportedModels: [],
     trial: TRIAL,
     onSaveConfig: vi.fn(),

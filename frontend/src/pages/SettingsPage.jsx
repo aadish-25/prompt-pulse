@@ -16,7 +16,7 @@ const FREQUENCIES = [
  * Who can schedule: the admin, or anyone with a saved Tavily key and a saved key for an
  * engine. Scheduled runs happen while nobody is signed in, so they can't use the free trial.
  */
-function scheduleBlocker({ isAdmin, keyStorage, byokKeys }) {
+export function scheduleBlocker({ isAdmin, keyStorage, byokKeys }) {
   if (isAdmin) return '';
   if (!keyStorage) return 'Scheduled runs need saved API keys, and this server isn’t set up to store them.';
   const hasAiKey = ['openrouter', 'groq', 'gemini', 'deepseek'].some((p) => byokKeys[p]);
@@ -24,7 +24,7 @@ function scheduleBlocker({ isAdmin, keyStorage, byokKeys }) {
   return '';
 }
 
-function ScheduleFields({ draft, setDraft, blocker, schedulesRunning, onNavigate }) {
+export function ScheduleFields({ draft, setDraft, blocker, schedulesRunning, onNavigate }) {
   const on = draft.frequency && draft.frequency !== 'manual';
   const setSchedule = (patch) => setDraft((d) => ({ ...d, ...patch, timezone: browserTimeZone() }));
   return (
@@ -134,13 +134,19 @@ export function SettingsPage({
               <dd>{project.brand_name}</dd>
             </div>
             <div>
-              <dt>Domains</dt>
+              <dt>Main website</dt>
               <dd>
-                <TagList items={project.domain} empty="None set — your site can’t be detected in sources." />
+                <TagList items={(project.domain || []).slice(0, 1)} empty="None set, so your site can’t be spotted in sources." />
               </dd>
             </div>
             <div>
-              <dt>Aliases</dt>
+              <dt>Other domains</dt>
+              <dd>
+                <TagList items={(project.domain || []).slice(1)} empty="None" />
+              </dd>
+            </div>
+            <div>
+              <dt>Other brand names</dt>
               <dd>
                 <TagList items={project.aliases} empty="None" />
               </dd>
@@ -207,14 +213,16 @@ export function SettingsPage({
           </div>
         </Card>
 
-        <Card title="Delete project" className="card-danger">
-          <div className="form-foot">
-            <p className="muted">Removes this project with all prompts, runs and analysis. This can’t be undone.</p>
+        <Card
+          title="Delete project"
+          description="Removes this project with all prompts, runs and analysis. This can’t be undone."
+          className="card-danger card-compact"
+          actions={
             <Button variant="danger" icon={Trash2} onClick={onDeleteProject}>
               Delete project
             </Button>
-          </div>
-        </Card>
+          }
+        />
       </div>
     </>
   );

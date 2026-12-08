@@ -18,6 +18,7 @@ from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app import models
+from app.config import current_model
 from app.auth import ADMIN_USERNAME, provider_for_model
 from app.logger import logger
 from app.services import cycles, keystore, run_lifecycle
@@ -148,7 +149,7 @@ def run_due_schedules(db: Session, background_tasks, now: datetime | None = None
             _set_status(db, settings, project.owner_id, f"Skipped {slot:%Y-%m-%d %H:%M} UTC: cycle #{busy.id} was still running.", failed=False)
             skipped.append(project.id)
             continue
-        engines, keys, reason = runnable_engines(db, owner, settings.models or [])
+        engines, keys, reason = runnable_engines(db, owner, [current_model(m) for m in (settings.models or [])])
         prompt_ids = [p.id for p in db.query(models.Prompt).filter_by(project_id=project.id, active=True)]
         if not prompt_ids:
             reason = "This project has no active prompts."

@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 from app.db import get_db
 from app import models, schemas
-from app.config import MODEL
+from app.config import MODEL, current_model
 from app.services.variants import generate_prompt_variants
 from app.auth import (
     get_byok_keys_from_request,
@@ -45,10 +45,15 @@ def list_projects(db: Session = Depends(get_db), user: UserContext = Depends(get
     cached = app_cache.get(cache_key)
     if cached is not None:
         return cached
-    query = db.query(models.Project)
-    if not user.is_admin:
-        query = query.filter(models.Project.owner_id == user.user_id)
-    projects = query.order_by(models.Project.id.asc()).all()
+    # Everyone, admin included, sees only their own projects in the workspace.
+    # Admin still can open any project by id (get_project_or_404) and sees every
+    # account on the Admin page.
+    projects = (
+        db.query(models.Project)
+        .filter(models.Project.owner_id == user.user_id)
+        .order_by(models.Project.id.asc())
+        .all()
+    )
     app_cache.set(cache_key, projects, ttl_seconds=60.0)
     return projects
 
@@ -97,7 +102,7 @@ def _settings_out(project_id: int, settings: models.ProjectSettings) -> dict:
     return {
         "project_id": project_id,
         "brand_context": settings.brand_context or {},
-        "models": settings.models or [],
+        "models": list(dict.fromkeys(current_model(m) for m in (settings.models or []))),
         "schedule": settings.schedule or {},
         "last_scheduled_run_at": settings.last_scheduled_run_at,
         "schedule_status": settings.schedule_status,
@@ -135,7 +140,7 @@ def update_project_settings(project_id: int, body: schemas.ProjectSettingsUpdate
         settings.last_scheduled_run_at = scheduler._utcnow()
         settings.schedule_status = None
     settings.brand_context = body.brand_context
-    settings.models = body.models
+    settings.models = list(dict.fromkeys(current_model(m) for m in body.models))
     settings.schedule = schedule
     db.commit()
     db.refresh(settings)

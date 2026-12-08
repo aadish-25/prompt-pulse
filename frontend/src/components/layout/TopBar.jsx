@@ -127,7 +127,7 @@ export function TopBar({ project, page, onNavigate, onRefresh, refreshing, notif
         {project && (
           <IconButton icon={RefreshCw} label="Refresh data" className={cx(refreshing && 'is-spinning')} onClick={onRefresh} disabled={refreshing} />
         )}
-        <ThemeToggle variant="icon" />
+        <ThemeToggle />
         <NotificationsMenu items={notifications} onNavigate={onNavigate} />
       </div>
     </header>
