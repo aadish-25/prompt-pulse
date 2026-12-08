@@ -14,8 +14,8 @@ from app import models
 from app.core import queue
 from app.services import runner, scheduler
 
-CHEAP = "OR: openai/gpt-4o-mini"
-GROQ = "OR: meta-llama/llama-3.3-70b-instruct"
+CHEAP = "OR: nvidia/nemotron-3.5-super-vl:free"
+GROQ = "GM: gemini-flash-lite-latest"
 SIGNING_KEY = "sig_test_current_signing_key_0123456789abcdef"
 
 
@@ -377,7 +377,7 @@ class TestAdmin:
         user = user_factory()
         project = _project_with_prompts(client, user, project_factory, 7)
         assert client.get(f"/api/projects/{project['id']}", headers=headers).status_code == 200
-        res = client.post(f"/api/projects/{project['id']}/runs/multi-model", json={"models": [CHEAP, GROQ, "OR: openai/gpt-4o"]}, headers=headers)
+        res = client.post(f"/api/projects/{project['id']}/runs/multi-model", json={"models": [CHEAP, GROQ, "OR: openai/gpt-5"]}, headers=headers)
         assert res.status_code == 200, res.text
         # Has notifications and can save keys like any account.
         _save_keys(client, headers, groq="gsk_admin_1234")

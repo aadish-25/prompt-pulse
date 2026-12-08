@@ -42,7 +42,12 @@ def _chat_completion_with_retry(user_keys: dict[str, str] | None = None, **kwarg
     kwargs.setdefault("max_tokens", 1500)
 
     def call(candidate, client, clean_model):
-        return with_retries(lambda: client.chat.completions.create(model=clean_model, **kwargs), label=f"chat {candidate}")
+        # A 429 hands over to the next key or model at once instead of waiting it out.
+        return with_retries(
+            lambda: client.chat.completions.create(model=clean_model, **kwargs),
+            label=f"chat {candidate}",
+            retry_rate_limits=False,
+        )
 
     response, used = call_with_fallback(raw_model, user_keys, call)
     if used != raw_model:
@@ -80,6 +85,20 @@ def _written_answer(exc: Exception) -> str | None:
         text = (err.get("failed_generation") or "").strip()
         return text or None
     return None
+
+
+def _replayable(tc) -> dict:
+    """A tool call to send back in the conversation. Keeps provider extras such as
+    Gemini's `extra_content.google.thought_signature`, which Gemini 3 requires."""
+    call = {
+        "id": tc.id,
+        "type": "function",
+        "function": {"name": tc.function.name, "arguments": tc.function.arguments},
+    }
+    extra = getattr(tc, "model_extra", None) or {}
+    if extra.get("extra_content"):
+        call["extra_content"] = extra["extra_content"]
+    return call
 
 
 class LLMSource(BaseModel):
@@ -301,17 +320,7 @@ def _run_prompt(prompt: str, model: str | None, user_keys) -> PromptResult:
                 {
                     "role": "assistant",
                     "content": msg.content or "",
-                    "tool_calls": [
-                        {
-                            "id": tc.id,
-                            "type": "function",
-                            "function": {
-                                "name": tc.function.name,
-                                "arguments": tc.function.arguments,
-                            },
-                        }
-                        for tc in msg.tool_calls
-                    ],
+                    "tool_calls": [_replayable(tc) for tc in msg.tool_calls],
                 }
             )
             messages.extend(run_searches(msg.tool_calls))

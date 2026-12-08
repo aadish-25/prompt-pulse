@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { RunsPage } from '../pages/RunsPage';
 
-const row = (id) => ({ id, prompt_id: 1, prompt_text: `Prompt ${id}`, model: 'OR: openai/gpt-4o-mini', status: 'done', round: 1, created_at: '2026-12-01T10:00:00' });
+const row = (id) => ({ id, prompt_id: 1, prompt_text: `Prompt ${id}`, model: 'OR: nvidia/nemotron-3.5-super-vl:free', status: 'done', round: 1, created_at: '2026-12-01T10:00:00' });
 
 function mockPages() {
   return vi.spyOn(global, 'fetch').mockImplementation(async (url) => {
@@ -16,7 +16,7 @@ function mockPages() {
 
 const props = {
   projectId: 5,
-  runStats: { total: 3, by_status: { done: 3 }, by_model: { 'OR: openai/gpt-4o-mini': 3 } },
+  runStats: { total: 3, by_status: { done: 3 }, by_model: { 'OR: nvidia/nemotron-3.5-super-vl:free': 3 } },
   dataVersion: 1,
   search: '',
   setSearch: vi.fn(),
