@@ -96,7 +96,7 @@ def payload_user_id(token: str) -> int | None:
         return None
 
 
-def _user_from_token(token: str) -> UserContext:
+def _user_from_token(token: str, db: Session | None = None) -> UserContext:
     token_data = decode_token(token)
     is_admin = token_data.username == ADMIN_USERNAME and token_data.role == "admin"
     user_id = payload_user_id(token)
@@ -108,11 +108,34 @@ def _user_from_token(token: str) -> UserContext:
             detail="Your session has expired or is invalid. Log in again.",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    if user_id and db is not None:
+        # The account must still exist, and a password change ends older sessions.
+        record = db.get(models.User, user_id)
+        try:
+            version = int(jwt.decode(token, JWT_SECRET_KEY, algorithms=[JWT_ALGORITHM]).get("pwv", 0))
+        except (jwt.PyJWTError, TypeError, ValueError):
+            version = -1
+        # The name must match too: a token minted against another database (same secret,
+        # different rows) must not act as whoever has that id here.
+        if record is None or record.username != token_data.username or version != (record.password_version or 0):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Your session has expired or is invalid. Log in again.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
     return UserContext(username=token_data.username, role=token_data.role, is_admin=is_admin, user_id=user_id)
+
+
+def session_token(user) -> str:
+    """A session for a database user row."""
+    return create_access_token(
+        {"sub": user.username, "role": user.role, "user_id": user.id, "pwv": user.password_version or 0}
+    )
 
 
 def get_current_user(
     auth_header: Optional[HTTPAuthorizationCredentials] = Security(security_bearer),
+    db: Session = Depends(get_db),
 ) -> UserContext:
     """Dependency for every account route. Raises 401 if there is no valid session."""
     if not auth_header or not auth_header.credentials:
@@ -121,7 +144,7 @@ def get_current_user(
             detail="Authentication required",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    return _user_from_token(auth_header.credentials)
+    return _user_from_token(auth_header.credentials, db)
 
 
 # Requests without a session used to fall back to a shared "demo" account that anyone

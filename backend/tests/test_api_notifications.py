@@ -169,7 +169,7 @@ class TestNotificationPreferences:
         res = client.get("/api/notification-preferences", headers=headers)
         assert res.status_code == 200
         pref = res.json()
-        assert pref["email_enabled"] is True
+        assert pref["email_enabled"] is False  # email is opt-in
         assert pref["web_enabled"] is True
         assert pref["frequency"] == "immediate"
 

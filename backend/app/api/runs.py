@@ -3,13 +3,16 @@ from sqlalchemy.orm import Session
 from app.db import SessionLocal, get_db
 from app import models, schemas
 from app.config import MODEL, SUPPORTED_MODELS
-from app.services.runner import execute_single_execution, execute_batch
+from app.services.runner import execute_single_execution
+from app.services import cycles, runner
+from app.core import queue
 from app.auth import (
     get_current_user_optional,
     get_byok_keys_from_request,
     UserContext,
 )
 from app import trial
+from app.services import keystore
 from app.services import run_lifecycle
 from app.logger import logger
 from app.core.cache import app_cache
@@ -42,7 +45,7 @@ def run_once(
     project = get_project_or_404(db, prompt.project_id, user)
     engine = (model or MODEL).strip()
     user_keys = trial.authorize_tracking(
-        db, user, get_byok_keys_from_request(request), engines=[engine], prompt_count=1
+        db, user, keystore.keys_for(request, db, user), engines=[engine], prompt_count=1
     )
 
     try:
@@ -55,39 +58,6 @@ def run_once(
         trial.refund_run(db, user.user_id)
     app_cache.invalidate_prefix(f"project:{prompt.project_id}")
     return res
-
-
-def _run_batch_background(
-    batch_id: int,
-    project_id: int,
-    rounds: int,
-    model: str | None,
-    user_keys: dict[str, str] | None = None,
-):
-    db = SessionLocal()
-    try:
-        execute_batch(db, batch_id, project_id, rounds, model=model, user_keys=user_keys)
-        app_cache.invalidate_prefix(f"project:{project_id}")
-    except Exception as exc:
-        logger.error(f"[BATCH TASK ERROR] Batch #{batch_id}: {exc}", exc_info=True)
-        try:
-            batch = db.get(models.TrackingBatch, batch_id)
-            if batch:
-                batch.status = "failed"
-                db.commit()
-        except Exception:
-            pass
-    finally:
-        try:
-            batch = db.get(models.TrackingBatch, batch_id)
-            # A free run where nothing succeeded (outage, missing trial key) is given back.
-            if batch and batch.trial_user_id and not batch.completed_runs:
-                trial.refund_run(db, batch.trial_user_id)
-                batch.trial_user_id = None
-                db.commit()
-        except Exception as exc:
-            logger.error(f"[BATCH TASK ERROR] Refund check for batch #{batch_id}: {exc}")
-        db.close()
 
 
 @router.post("/projects/{project_id}/runs", response_model=schemas.TrackingBatchOut)
@@ -126,20 +96,26 @@ def start_batch(
     user_keys = trial.authorize_tracking(
         db,
         user,
-        get_byok_keys_from_request(request),
+        keystore.keys_for(request, db, user),
         engines=[(body.model or MODEL).strip()],
         prompt_count=prompt_count,
         rounds=body.rounds,
     )
     total_requested_runs = prompt_count * body.rounds
 
+    engine = (body.model or MODEL).strip()
     batch = models.TrackingBatch(
         project_id=project_id,
+        model=engine,
         rounds=body.rounds,
         total_runs=total_requested_runs,
+        status="queued",
         trial_user_id=user.user_id if trial.is_trial(user_keys) else None,
     )
     db.add(batch)
+    db.flush()
+    prompt_ids = [p.id for p in db.query(models.Prompt).filter_by(project_id=project_id, active=True)]
+    execution_ids = runner.plan_batch(db, batch, prompt_ids, body.rounds)
     db.commit()
     db.refresh(batch)
 
@@ -148,14 +124,7 @@ def start_batch(
         f"with {total_requested_runs} runs | Free trial: {trial.is_trial(user_keys)} | User: {user.username}"
     )
 
-    background_tasks.add_task(
-        _run_batch_background,
-        batch.id,
-        project_id,
-        body.rounds,
-        body.model,
-        user_keys,
-    )
+    queue.dispatch(execution_ids, user_keys, background_tasks, group=f"batch-{batch.id}")
     return batch
 
 
@@ -168,78 +137,6 @@ def get_batch(batch_id: int, db: Session = Depends(get_db), user: UserContext = 
     if run_lifecycle.expire_stuck_runs(db, batch.project_id):
         db.refresh(batch)
     return batch
-
-
-def _run_cycle_background(
-    cycle_id: int,
-    project_id: int,
-    batch_specs: list[dict],
-    user_keys: dict[str, str] | None = None,
-    user_id: int | None = None,
-):
-    db = SessionLocal()
-    try:
-        cycle = db.get(models.TrackingCycle, cycle_id)
-        if cycle:
-            cycle.status = "running"
-            db.commit()
-
-        for spec in batch_specs:
-            try:
-                execute_batch(
-                    db,
-                    batch_id=spec["batch_id"],
-                    project_id=project_id,
-                    rounds=spec["rounds"],
-                    model=spec["model"],
-                    user_keys=user_keys,
-                    prompt_ids=spec.get("prompt_ids"),
-                )
-            except Exception as batch_exc:
-                logger.error(f"[CYCLE BATCH ERROR] Batch #{spec['batch_id']}: {batch_exc}", exc_info=True)
-
-        cycle = db.get(models.TrackingCycle, cycle_id)
-        if cycle:
-            batches = db.query(models.TrackingBatch).filter_by(cycle_id=cycle_id).all()
-            completed = sum(b.completed_runs for b in batches)
-            failed = sum(b.failed_runs for b in batches)
-            cycle.completed_runs = completed
-            cycle.failed_runs = failed
-            cycle.status = "completed" if failed == 0 or completed > 0 else "failed"
-            db.commit()
-            run_lifecycle.notify_cycle_finished(db, cycle, user_id)
-            db.commit()
-
-        app_cache.invalidate_prefix(f"project:{project_id}")
-    except Exception as exc:
-        logger.error(f"[CYCLE TASK ERROR] Cycle #{cycle_id}: {exc}", exc_info=True)
-        try:
-            db.rollback()
-            cycle = db.get(models.TrackingCycle, cycle_id)
-            if cycle:
-                cycle.status = "failed"
-                run_lifecycle.notify_cycle_finished(db, cycle, user_id)
-                db.commit()
-        except Exception:
-            pass
-    finally:
-        try:
-            _refund_cycle_if_nothing_succeeded(db, cycle_id)
-        except Exception as exc:
-            logger.error(f"[CYCLE TASK ERROR] Refund check for cycle #{cycle_id}: {exc}")
-        db.close()
-
-
-def _refund_cycle_if_nothing_succeeded(db: Session, cycle_id: int) -> None:
-    """A free run where no answer succeeded (outage, missing trial key) is given back once."""
-    cycle = db.get(models.TrackingCycle, cycle_id)
-    if not cycle or not cycle.trial_user_id or cycle.status in ("queued", "running"):
-        return
-    completed = sum(b.completed_runs or 0 for b in db.query(models.TrackingBatch).filter_by(cycle_id=cycle_id))
-    if completed == 0:
-        trial.refund_run(db, cycle.trial_user_id)
-        cycle.trial_user_id = None
-        db.commit()
 
 
 @router.post("/projects/{project_id}/runs/multi-model", response_model=schemas.MultiModelCycleOut)
@@ -301,65 +198,24 @@ def start_multi_model_cycle(
     user_keys = trial.authorize_tracking(
         db,
         user,
-        get_byok_keys_from_request(request),
+        keystore.keys_for(request, db, user),
         engines=engines,
         prompt_count=len(prompt_ids),
         rounds=rounds,
     )
 
-    cycle = models.TrackingCycle(
-        project_id=project_id,
-        total_runs=total_requested_runs,
+    cycle, batches = cycles.start_cycle(
+        db,
+        project,
         engines=engines,
+        prompt_ids=prompt_ids,
+        rounds=rounds,
+        keys=user_keys,
+        trial_user_id=user.user_id,
+        background_tasks=background_tasks,
         options=body.options,
-        status="queued",
-        trial_user_id=user.user_id if trial.is_trial(user_keys) else None,
     )
-    db.add(cycle)
-    db.flush()
-
-    batches = []
-    for engine in engines:
-        batch = models.TrackingBatch(
-            project_id=project_id,
-            cycle_id=cycle.id,
-            model=engine,
-            rounds=rounds,
-            total_runs=len(prompt_ids) * rounds,
-            status="queued",
-        )
-        db.add(batch)
-        batches.append(batch)
-
-    db.commit()
-    db.refresh(cycle)
-    for b in batches:
-        db.refresh(b)
-
     batch_ids = [b.id for b in batches]
-    batch_specs = [
-        {
-            "batch_id": b.id,
-            "model": b.model,
-            "rounds": rounds,
-            "prompt_ids": prompt_ids,
-        }
-        for b in batches
-    ]
-
-    logger.info(
-        f"[START MULTI-MODEL CYCLE] Created Cycle #{cycle.id} with {len(batches)} batch(es) "
-        f"across engines {engines} for Project #{project_id} ({total_requested_runs} runs total)"
-    )
-
-    background_tasks.add_task(
-        _run_cycle_background,
-        cycle.id,
-        project_id,
-        batch_specs,
-        user_keys,
-        user.user_id,
-    )
 
     return schemas.MultiModelCycleOut(
         id=cycle.id,
@@ -396,22 +252,11 @@ def get_cycle(
         .order_by(models.TrackingBatch.id.asc())
         .all()
     )
-    if batches:
-        completed = sum(b.completed_runs for b in batches)
-        failed = sum(b.failed_runs for b in batches)
-        cycle.completed_runs = completed
-        cycle.failed_runs = failed
-
-        statuses = [b.status for b in batches]
-        if all(s in ("done", "completed") for s in statuses):
-            cycle.status = "completed"
-        elif any(s == "running" for s in statuses):
-            cycle.status = "running"
-        elif any(s == "failed" for s in statuses) and all(s in ("done", "completed", "failed") for s in statuses):
-            cycle.status = "completed" if completed > 0 else "failed"
-
-        db.commit()
-        db.refresh(cycle)
+    # Read-only: the status is set by whichever answer finishes last (services/runner.py).
+    # Changing it here raced with that and skipped its notification and refund.
+    if batches and cycle.status in ("queued", "running"):
+        cycle.completed_runs = sum(b.completed_runs or 0 for b in batches)
+        cycle.failed_runs = sum(b.failed_runs or 0 for b in batches)
 
     return schemas.MultiModelCycleOut(
         id=cycle.id,

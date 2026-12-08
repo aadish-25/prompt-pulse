@@ -151,3 +151,19 @@ def check_signup_allowed(request: Request) -> None:
 
 def record_signup(request: Request) -> None:
     hit(f"signup:{client_ip(request)}", SIGNUP_WINDOW_SECONDS)
+
+
+RESET_WINDOW_SECONDS = 60 * 60
+
+
+def check_reset_allowed(request: Request) -> None:
+    """Password-reset requests and confirmations: a few per network per hour."""
+    key = f"reset-ip:{client_ip(request)}"
+    if hit(key, RESET_WINDOW_SECONDS) > _limit("PASSWORD_RESETS_PER_IP_PER_HOUR", 10):
+        raise _too_many(count(key)[1] or RESET_WINDOW_SECONDS, "password reset attempts")
+
+
+def reset_email_allowed(address: str) -> bool:
+    """At most 3 reset emails per address per hour. Over the limit we silently send
+    nothing, so the reply doesn't reveal whether the address has an account."""
+    return hit(f"reset-mail:{address}", RESET_WINDOW_SECONDS) <= 3

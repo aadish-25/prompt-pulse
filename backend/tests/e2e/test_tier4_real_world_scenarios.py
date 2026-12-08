@@ -61,6 +61,8 @@ class TestTier4RealWorldApplicationScenarios:
             "models": ["OR: openai/gpt-4o-mini", "GROQ: llama-3.3-70b-versatile"],
             "schedule": {"frequency": "daily", "enabled": True, "time": "09:00"}
         }
+        for provider, key in (("openrouter", "sk-or-test-1234"), ("groq", "gsk-test-1234"), ("tavily", "tvly-test-1234")):
+            assert client.put(f"/api/auth/keys/{provider}", json={"key": key}, headers=headers).status_code == 200
         set_res = client.put(f"/api/projects/{proj_id}/settings", json=settings_payload, headers=headers)
         assert set_res.status_code == 200
         assert set_res.json()["schedule"]["frequency"] == "daily"

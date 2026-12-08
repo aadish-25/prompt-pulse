@@ -63,6 +63,7 @@ def isolate_test_state(monkeypatch):
     monkeypatch.setattr(app.db, "engine", test_engine)
     monkeypatch.setattr(app.api.runs, "SessionLocal", TestingSessionLocal)
     monkeypatch.setattr("app.services.runner.SessionLocal", TestingSessionLocal)
+    monkeypatch.setattr("app.api.internal.SessionLocal", TestingSessionLocal)
 
     from app.core import ratelimit
     ratelimit.reset_all()

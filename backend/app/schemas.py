@@ -279,6 +279,15 @@ class PasswordResetRequest(BaseModel):
     email: str = Field(min_length=5, max_length=255)
 
 
+class PasswordResetConfirm(BaseModel):
+    token: str = Field(min_length=20, max_length=200)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class ApiKeySave(BaseModel):
+    key: str = Field(min_length=1, max_length=400)
+
+
 class RegisterRequest(BaseModel):
     username: str = Field(min_length=3, max_length=80, pattern=r"^[A-Za-z0-9_.-]+$")
     email: str = Field(min_length=5, max_length=255)
@@ -359,7 +368,7 @@ class NotificationOut(BaseModel):
 class NotificationPreferenceOut(BaseModel):
     id: int | None = None
     user_id: int | None = None
-    email_enabled: bool = True
+    email_enabled: bool = False
     web_enabled: bool = True
     frequency: str = "immediate"
     batch_complete: bool = True
