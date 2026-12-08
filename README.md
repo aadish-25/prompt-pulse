@@ -165,11 +165,7 @@ Backend tests live in `backend/tests`. Run them with:
 python -m pytest -q backend/tests
 ```
 
-Importing the app runs `create_all` against `DATABASE_URL`, so point tests at a throwaway database:
-
-```bash
-DATABASE_URL=sqlite:///./test.db REDIS_URL= ADMIN_PASSWORD=test-admin-pass python -m pytest -q backend/tests
-```
+`backend/tests/conftest.py` points the suite at a temporary SQLite file and blanks every provider key before the app is imported, so tests never touch the database or API keys in your `.env`. It refuses to run against a non-SQLite database; set `PROMPTPULSE_TEST_DATABASE_URL` to use a specific SQLite file.
 
 Frontend tests and build:
 
