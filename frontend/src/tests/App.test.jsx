@@ -40,7 +40,7 @@ describe('App Root Component', () => {
     expect(themeBtn).toBeInTheDocument();
 
     // The free-trial CTA replaces the old shared demo
-    expect(screen.getByRole('button', { name: /start free: 2 runs included/i })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /get started/i }).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: /demo/i })).not.toBeInTheDocument();
   });
 
@@ -55,10 +55,10 @@ describe('App Root Component', () => {
     expect(screen.getByPlaceholderText(/enter your password/i)).toBeInTheDocument();
   });
 
-  it('navigates to registration view when Create account is clicked', async () => {
+  it('navigates to registration view when Get started is clicked', async () => {
     render(<App />);
 
-    const registerNavBtn = await screen.findByRole('button', { name: /create account/i });
+    const [registerNavBtn] = await screen.findAllByRole('button', { name: /get started/i });
     fireEvent.click(registerNavBtn);
 
     // Should show register form

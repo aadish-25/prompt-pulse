@@ -1,20 +1,54 @@
 import { useState } from 'react';
-import { ArrowLeft, ArrowRight } from 'lucide-react';
-import { BrandMark, Wordmark } from '../components/common/brand';
+import { ArrowLeft, Eye, EyeOff } from 'lucide-react';
+import { BrandMark, ProviderMark, Wordmark } from '../components/common/brand';
+import { PROVIDER_PRESETS } from '../constants/providers';
 import { Button, Field } from '../components/common/ui';
 import { ThemeToggle } from '../components/common/ThemeToggle';
 import { apiRequestPasswordReset } from '../services/api';
+
+// What each engine did with the example question, shown on the rings.
+const RING_ENGINES = [
+  { id: 'openai', status: 'Named you #2', tone: 'ok' },
+  { id: 'perplexity', status: 'Cited your site', tone: 'brand' },
+  { id: 'gemini', status: 'Named you #1', tone: 'ok' },
+  { id: 'claude', status: "Didn't mention you", tone: 'muted' },
+  { id: 'aimode', status: 'Named you #4', tone: 'ok' },
+  { id: 'deepseek', status: 'Named a rival', tone: 'warn' },
+];
+
+function EngineRings() {
+  const engines = RING_ENGINES.map((e) => ({ ...e, preset: PROVIDER_PRESETS.find((p) => p.id === e.id) })).filter((e) => e.preset);
+  return (
+    <div className="rings" role="img" aria-label="Six AI engines answering the same question about your brand">
+      <span className="ring ring-1" aria-hidden />
+      <span className="ring ring-2" aria-hidden />
+      <span className="ring ring-3" aria-hidden />
+      <span className="rings-core" aria-hidden>
+        <BrandMark size="lg" />
+      </span>
+      <div className="rings-orbit" aria-hidden>
+        {engines.map((e, i) => (
+          <span key={e.id} className="ring-slot" style={{ '--angle': `${(360 / engines.length) * i - 90}deg` }}>
+            <span className="ring-chip">
+              <ProviderMark provider={e.preset} />
+              <span className="ring-chip-text">
+                <strong>{e.preset.name}</strong>
+                <span className={`ring-status is-${e.tone}`}>{e.status}</span>
+              </span>
+            </span>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 function AnswerPreview() {
   return (
     <figure className="preview" aria-label="Example of a tracked answer">
       <div className="preview-head">
-        <span className="mono muted">“best noise-cancelling headphones for travel”</span>
-        <span className="preview-engines">
-          <span className="badge badge-ok">GPT-4o mini</span>
-          <span className="badge badge-muted">Gemini</span>
-          <span className="badge badge-muted">Llama</span>
-        </span>
+        <span className="preview-q">“best noise-cancelling headphones for travel”</span>
+        <span className="badge badge-ok">ChatGPT</span>
       </div>
       <div className="preview-body">
         <p>
@@ -28,20 +62,49 @@ function AnswerPreview() {
           </li>
           <li className="is-own">
             <span>northstaraudio.com</span>
-            <span className="badge badge-brand">You · cited</span>
+            <span className="badge badge-brand">Your site, cited</span>
           </li>
           <li>
             <span>reddit.com</span>
-            <span className="badge badge-muted">Retrieved</span>
+            <span className="badge badge-muted">Read, not cited</span>
           </li>
         </ol>
       </div>
-      <figcaption className="preview-foot">
-        <span>
-          Mentioned in <strong className="num">31 of 48</strong> answers this week
-        </span>
-        <span className="num">65%</span>
+    </figure>
+  );
+}
+
+const SAMPLE_RATES = [
+  ['openai', 72],
+  ['perplexity', 81],
+  ['gemini', 58],
+  ['claude', 34],
+  ['aimode', 66],
+  ['deepseek', 19],
+];
+
+function RatePanel() {
+  return (
+    <figure className="rate-panel" aria-label="Example mention rate by engine">
+      <figcaption>
+        <strong>Northstar is named in 55% of answers</strong>
+        <span className="muted">Last 30 days, 288 answers</span>
       </figcaption>
+      <ul>
+        {SAMPLE_RATES.map(([id, rate]) => {
+          const preset = PROVIDER_PRESETS.find((p) => p.id === id);
+          if (!preset) return null;
+          return (
+            <li key={id}>
+              <span className="rate-name">{preset.name}</span>
+              <span className="rate-track">
+                <span className="rate-fill" style={{ width: `${rate}%`, background: `var(--eng-${id})` }} />
+              </span>
+              <span className="num">{rate}%</span>
+            </li>
+          );
+        })}
+      </ul>
     </figure>
   );
 }
@@ -51,8 +114,8 @@ function PasswordInput(props) {
   return (
     <span className="input-affix">
       <input className="input" type={show ? 'text' : 'password'} {...props} />
-      <button type="button" className="link" onClick={() => setShow((v) => !v)} aria-label={show ? 'Hide password' : 'Show password'}>
-        {show ? 'Hide' : 'Show'}
+      <button type="button" className="input-eye" onClick={() => setShow((v) => !v)} aria-label={show ? 'Hide password' : 'Show password'} title={show ? 'Hide password' : 'Show password'}>
+        {show ? <EyeOff size={16} aria-hidden /> : <Eye size={16} aria-hidden />}
       </button>
     </span>
   );
@@ -201,9 +264,7 @@ function AuthForm({ view, setView, onSignIn, onRegister, onReset, resetEnabled, 
       {view === 'register' && (
         <>
           <h1>Create your account</h1>
-          <p className="muted auth-sub">
-            Includes 2 free runs of up to 5 prompts each. A run with fewer prompts still counts as one. Add your own API keys anytime to remove the limits.
-          </p>
+          <p className="muted auth-sub">Includes 2 free runs of up to 5 prompts. Add your own API keys later to remove the limits.</p>
           <form
             className="form"
             onSubmit={(e) => {
@@ -243,8 +304,9 @@ function AuthForm({ view, setView, onSignIn, onRegister, onReset, resetEnabled, 
 }
 
 export function PublicLandingPage({ view, setView, onSignIn, onRegister, onReset, resetEnabled = false, loading, error }) {
+  const isLanding = view === 'landing';
   return (
-    <div className="public">
+    <div className={isLanding ? 'public' : 'public public-auth'}>
       <header className="public-nav">
         <button type="button" className="brand" onClick={() => setView('landing')}>
           <BrandMark />
@@ -256,43 +318,66 @@ export function PublicLandingPage({ view, setView, onSignIn, onRegister, onReset
             Log in
           </button>
           <button type="button" className="btn btn-primary btn-sm" onClick={() => setView('register')}>
-            Create account
+            Get started
           </button>
         </nav>
       </header>
 
-      {view === 'landing' ? (
+      {isLanding ? (
         <main>
           <section className="hero">
             <div className="hero-copy">
-              <h1>See what AI says about your brand.</h1>
+              <h1>
+                <span>See what AI says</span>
+                <span className="hero-accent">about your brand.</span>
+              </h1>
               <p className="lede">
-                PromptPulse asks ChatGPT, Gemini, Llama and DeepSeek the questions your customers ask, then shows you whether you were mentioned, how you were described,
-                and which sources the answer leaned on.
+                PromptPulse asks ChatGPT, Perplexity, Gemini, Claude, Google AI Mode and DeepSeek the questions your customers ask. You see who gets named,
+                how you’re described and which pages the answers lean on.
               </p>
               <div className="hero-actions">
-                <Button onClick={() => setView('register')}>
-                  Start free: 2 runs included <ArrowRight size={15} aria-hidden />
-                </Button>
+                <Button onClick={() => setView('register')}>Get started</Button>
               </div>
               {error && <p className="error-text" role="alert">{error}</p>}
             </div>
-            <AnswerPreview />
+            <EngineRings />
           </section>
 
-          <section className="how">
-            <div>
-              <h2>Prompts in</h2>
-              <p>Write the questions buyers ask, or have PromptPulse suggest them from your category and competitors.</p>
+          <section className="land-section land-sample">
+            <div className="land-intro">
+              <h2>Every answer, with its sources</h2>
+              <p>
+                Each engine answers with a live web search. PromptPulse keeps the full answer, marks where your brand appears and lists the pages it read, so
+                you can see which ones it trusted.
+              </p>
             </div>
-            <div>
-              <h2>Answers out</h2>
-              <p>Each engine answers with live web search. Every answer is stored with the pages it read and cited.</p>
+            <div className="land-sample-grid">
+              <AnswerPreview />
+              <RatePanel />
             </div>
-            <div>
-              <h2>What changed</h2>
-              <p>Track your mention rate, sentiment and which competitors show up instead of you, run after run.</p>
-            </div>
+          </section>
+
+          <section className="land-section land-steps">
+            <h2>How it works</h2>
+            <ol>
+              <li>
+                <h3>Add the questions buyers ask</h3>
+                <p>Write your own, or get suggestions from your category and competitors.</p>
+              </li>
+              <li>
+                <h3>Run them on every engine</h3>
+                <p>Once, or on a daily, weekly or monthly schedule. Each run asks every engine the same questions.</p>
+              </li>
+              <li>
+                <h3>Watch what changes</h3>
+                <p>Mention rate per engine, how you’re described, which rivals appear instead and which sites get cited.</p>
+              </li>
+            </ol>
+          </section>
+
+          <section className="land-close">
+            <h2>Find out where you stand today.</h2>
+            <Button onClick={() => setView('register')}>Get started</Button>
           </section>
         </main>
       ) : (
@@ -310,10 +395,34 @@ export function PublicLandingPage({ view, setView, onSignIn, onRegister, onReset
         </main>
       )}
 
-      <footer className="public-foot">
-        <Wordmark />
-        <small className="muted">Start with 2 free runs; bring your own API keys to track without limits.</small>
-      </footer>
+      {isLanding && (
+        <footer className="public-foot">
+          <div className="foot-brand">
+            <span className="brand">
+              <BrandMark />
+              <Wordmark />
+            </span>
+            <p className="muted">Tracks how AI answers talk about your brand. Built on live web search.</p>
+          </div>
+          <div className="foot-col">
+            <h4>Product</h4>
+            <span>Mention tracking</span>
+            <span>Sources and citations</span>
+            <span>Competitors</span>
+            <span>Scheduled runs</span>
+          </div>
+          <div className="foot-col">
+            <h4>Account</h4>
+            <button type="button" className="link" onClick={() => setView('register')}>
+              Create an account
+            </button>
+            <button type="button" className="link" onClick={() => setView('login')}>
+              Log in to your account
+            </button>
+          </div>
+          <small className="foot-copy muted">© {new Date().getFullYear()} PromptPulse</small>
+        </footer>
+      )}
     </div>
   );
 }
