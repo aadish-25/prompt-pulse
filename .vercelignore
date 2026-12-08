@@ -1,0 +1,25 @@
+# Never upload secrets or local state
+.env
+.env.*
+!.env.example
+.venv
+venv
+node_modules
+**/node_modules
+**/__pycache__
+.pytest_cache
+logs
+.playwright-mcp
+
+# Not part of the deployed app
+backend/tests
+design
+frontend/dist
+frontend/public/preview.html
+llm_calls.ipynb
+LLM_CALLS_AUDIT.md
+todo.txt
+push_menu.bat
+push_scheduler.py
+verify_runtime.py
+skills-lock.json
