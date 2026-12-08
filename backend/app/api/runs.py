@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Query, R
 from sqlalchemy.orm import Session
 from app.db import SessionLocal, get_db
 from app import models, schemas
-from app.config import MODEL, SUPPORTED_MODELS
+from app.config import MODEL, SUPPORTED_MODELS, current_model
 from app.services.runner import execute_single_execution
 from app.services import cycles, runner
 from app.core import queue
@@ -43,7 +43,7 @@ def run_once(
         raise HTTPException(404, "Prompt not found")
 
     project = get_project_or_404(db, prompt.project_id, user)
-    engine = (model or MODEL).strip()
+    engine = current_model((model or MODEL).strip())
     user_keys = trial.authorize_tracking(
         db, user, keystore.keys_for(request, db, user), engines=[engine], prompt_count=1
     )
@@ -97,13 +97,13 @@ def start_batch(
         db,
         user,
         keystore.keys_for(request, db, user),
-        engines=[(body.model or MODEL).strip()],
+        engines=[current_model((body.model or MODEL).strip())],
         prompt_count=prompt_count,
         rounds=body.rounds,
     )
     total_requested_runs = prompt_count * body.rounds
 
-    engine = (body.model or MODEL).strip()
+    engine = current_model((body.model or MODEL).strip())
     batch = models.TrackingBatch(
         project_id=project_id,
         model=engine,
@@ -169,7 +169,7 @@ def start_multi_model_cycle(
 
     # Select engines
     candidate_engines = body.engines or body.models
-    engines = list(dict.fromkeys(e.strip() for e in candidate_engines if e and isinstance(e, str) and e.strip()))
+    engines = list(dict.fromkeys(current_model(e.strip()) for e in candidate_engines if e and isinstance(e, str) and e.strip()))
     if not engines:
         engines = [MODEL]
 

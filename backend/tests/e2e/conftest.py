@@ -290,7 +290,7 @@ def mock_external_ai(monkeypatch):
                     latency_ms=88.0,
                 ),
                 ModelEvaluationResult(
-                    model_id="GROQ: llama-3.3-70b-versatile",
+                    model_id="GROQ: openai/gpt-oss-120b",
                     display_name="Groq Llama 3.3 70B",
                     provider="Groq",
                     mentioned=False,

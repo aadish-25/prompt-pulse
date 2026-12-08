@@ -46,6 +46,7 @@ def perform(db: Session, execution: models.PromptExecution, prompt: models.Promp
 
             execution.raw_answer = result.answer
             execution.model = result.model or model
+            execution.answered_by = result.answered_by
             execution.duration_ms = int((time.time() - start) * 1000)
             execution.status = "done"
             execution.error = None

@@ -1,8 +1,7 @@
 import os
 from pydantic import BaseModel
 from tavily import TavilyClient
-from tenacity import retry, retry_if_not_exception_type, stop_after_attempt, wait_exponential
-from app.trial import TrialNotConfigured
+from app.core.retry import with_retries
 from app.logger import logger, log_span
 
 
@@ -28,19 +27,13 @@ def get_tavily_client(api_key: str | None = None, trial: bool = False) -> Tavily
     return TavilyClient(api_key=key)
 
 
-# takes query and returns tavily results with retry on network/rate-limit errors
-@retry(
-    stop=stop_after_attempt(3),
-    wait=wait_exponential(multiplier=1, min=2, max=8),
-    retry=retry_if_not_exception_type(TrialNotConfigured),
-    reraise=True,
-)
 def search(query: str, max_results: int = 10, api_key: str | None = None, trial: bool = False) -> list[SearchResult]:
     with log_span("tavily_search", query=query):
         client = get_tavily_client(api_key=api_key, trial=trial)
         # "basic" costs 1 Tavily credit instead of 2; the trial runs on a small budget.
-        raw_res = client.search(
-            query=query, max_results=max_results, search_depth="basic" if trial else "advanced"
+        raw_res = with_retries(
+            lambda: client.search(query=query, max_results=max_results, search_depth="basic" if trial else "advanced", timeout=30),
+            label=f"search {query[:40]!r}",
         )
         results = raw_res.get("results", [])
         logger.info(f"[TAVILY] Query '{query}' yielded {len(results)} search results")

@@ -1,11 +1,11 @@
-import { Activity, ArrowRight, Play } from 'lucide-react';
-import { apiGetVisibilityTrend, apiListRuns } from '../services/api';
+import { ArrowRight, Play } from 'lucide-react';
+import { apiGetEnginePerformance } from '../services/api';
 import { useProjectQuery } from '../hooks/useProjectQuery';
-import { Button, Card, EmptyState, PageHeader, StatusPill } from '../components/common/ui';
-import { VisibilityChart } from '../components/common/VisibilityChart';
+import { Button, Card, PageHeader } from '../components/common/ui';
+import { EngineBreakdown, EngineTrendChart, PromptEngineGrid } from '../components/common/EngineCharts';
 import { BarLegend, DomainBars } from '../components/common/DomainBars';
 import { shortModel } from '../constants/providers';
-import { number, pct, seconds, shortDate } from '../utils/formatters';
+import { number, pct } from '../utils/formatters';
 
 function Stat({ label, value, detail }) {
   return (
@@ -25,21 +25,22 @@ function LinkAction({ children, onClick }) {
   );
 }
 
-export function OverviewPage({ project, summary, prompts = [], runStats, dataVersion, citations = [], onRun, onNavigate, onOpenRun, cycleActive }) {
-  const trend = useProjectQuery(() => apiGetVisibilityTrend(project.id), [project.id, dataVersion]);
-  const recent = useProjectQuery(() => apiListRuns(project.id, { limit: 6 }), [project.id, dataVersion]);
-  const recentRuns = recent.data?.items || [];
-  const total = runStats?.total || 0;
-  const doneCount = runStats?.by_status?.done || 0;
-  const competitors = summary?.top_competitors || [];
-  const maxMentions = Math.max(1, ...competitors.slice(0, 6).map((c) => c.count));
+const rate = (part, whole) => (whole ? (part / whole) * 100 : 0);
+
+export function OverviewPage({ project, summary, prompts = [], dataVersion, citations = [], onRun, onNavigate, cycleActive }) {
+  const perf = useProjectQuery(() => apiGetEnginePerformance(project.id), [project.id, dataVersion]);
+  const data = perf.data || { engines: [], trend: [], prompts: [], answers: 0, mentioned: 0 };
+  const engines = data.engines || [];
+  const ranked = engines.filter((e) => e.answers).sort((a, b) => rate(b.mentioned, b.answers) - rate(a.mentioned, a.answers));
+  const best = ranked[0];
+  const worst = ranked.length > 1 ? ranked.at(-1) : null;
   const activePrompts = prompts.filter((p) => p.active).length;
 
   return (
     <>
       <PageHeader
         title="Overview"
-        description={`How AI answers talk about ${project.brand_name}.`}
+        description={`How AI engines answer questions about ${project.brand_name}, engine by engine.`}
         actions={
           <Button icon={Play} onClick={onRun} disabled={cycleActive}>
             {cycleActive ? 'Tracking…' : 'Run tracking'}
@@ -49,22 +50,48 @@ export function OverviewPage({ project, summary, prompts = [], runStats, dataVer
 
       <div className="stats">
         <Stat
-          label="Mention rate"
-          value={pct(summary?.visibility_percentage)}
-          detail={summary?.total_runs ? `${summary.mentioned_count} of ${summary.total_runs} answers` : 'No completed runs yet'}
+          label="Mention rate, all engines"
+          value={pct(rate(data.mentioned, data.answers))}
+          detail={data.answers ? `${number(data.mentioned)} of ${number(data.answers)} answers, last ${data.days || 30} days` : 'No completed answers yet'}
+        />
+        <Stat
+          label="Strongest engine"
+          value={best ? shortModel(best.model) : '—'}
+          detail={best ? `${pct(rate(best.mentioned, best.answers))} mention rate` : 'Run on two or more engines'}
+        />
+        <Stat
+          label="Weakest engine"
+          value={worst ? shortModel(worst.model) : '—'}
+          detail={worst ? `${pct(rate(worst.mentioned, worst.answers))} mention rate` : 'Run on two or more engines'}
         />
         <Stat
           label="Your domain cited"
           value={pct(summary?.own_domain_citation_percentage)}
-          detail={summary?.total_runs ? `${summary.own_domain_cited_count} answers cite it` : '—'}
+          detail={`${number(activePrompts)} active prompts · ${number(engines.length)} engines`}
         />
-        <Stat label="Completed runs" value={number(doneCount)} detail={`${number(total - doneCount)} other`} />
-        <Stat label="Active prompts" value={number(activePrompts)} detail={`${prompts.length} in library`} />
       </div>
 
+      <Card
+        title="Mention rate over time"
+        description="Share of answers that mention you, per day. The bold line is all engines together; click an engine to hide it."
+      >
+        <EngineTrendChart trend={data.trend} engines={engines} />
+      </Card>
+
       <div className="grid grid-main">
-        <Card title="Mention rate by day" description="Share of completed answers that mention your brand.">
-          <VisibilityChart trend={trend.data || []} />
+        <Card title="By engine" description="How often each engine mentions you, and how it describes you.">
+          <EngineBreakdown engines={engines} />
+          {data.fallback_answers > 0 && (
+            <p className="legend-line muted">
+              {number(data.fallback_answers)} {data.fallback_answers === 1 ? 'answer was' : 'answers were'} written by a free
+              fallback model while an engine was rate-limited, so {data.fallback_answers === 1 ? 'it is' : 'they are'} not counted here.
+            </p>
+          )}
+          {engines.length > 0 && (
+            <p className="legend-line muted">
+              <span className="sentiment-key is-pos" /> positive <span className="sentiment-key is-neu" /> neutral <span className="sentiment-key is-neg" /> negative
+            </p>
+          )}
         </Card>
 
         <Card title="Top sources" actions={<LinkAction onClick={() => onNavigate('sources')}>All sources</LinkAction>}>
@@ -73,71 +100,14 @@ export function OverviewPage({ project, summary, prompts = [], runStats, dataVer
         </Card>
       </div>
 
-      <div className="grid grid-main">
-        <Card title="Recent runs" flush actions={<LinkAction onClick={() => onNavigate('runs')}>All runs</LinkAction>}>
-          {recentRuns.length ? (
-            <div className="table-wrap">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Prompt</th>
-                    <th>Engine</th>
-                    <th>Status</th>
-                    <th className="num">Time</th>
-                    <th className="num">Date</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {recentRuns.map((r) => (
-                    <tr key={r.id} className="is-clickable" onClick={() => onOpenRun(r)}>
-                      <td className="cell-main">
-                        <button type="button" className="row-link truncate" onClick={(e) => { e.stopPropagation(); onOpenRun(r); }}>
-                          {r.prompt_text || `Prompt #${r.prompt_id}`}
-                        </button>
-                      </td>
-                      <td className="muted nowrap">{shortModel(r.model) || '—'}</td>
-                      <td>
-                        <StatusPill status={r.status} />
-                      </td>
-                      <td className="num">{seconds(r.duration_ms)}</td>
-                      <td className="num nowrap">{shortDate(r.created_at)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <EmptyState
-              icon={Activity}
-              title="No runs yet"
-              description="Run your active prompts to see what AI engines say."
-              action={
-                <Button size="sm" icon={Play} onClick={onRun} disabled={cycleActive}>
-                  Run tracking
-                </Button>
-              }
-            />
-          )}
-        </Card>
-
-        <Card title="Competitors mentioned" actions={<LinkAction onClick={() => onNavigate('competitors')}>All</LinkAction>}>
-          {competitors.length ? (
-            <ol className="rank-list">
-              {competitors.slice(0, 6).map((c) => (
-                <li key={c.brand}>
-                  <span className="truncate">{c.brand}</span>
-                  <span className="bar bar-thin">
-                    <span className="bar-retrieved" style={{ width: `${(c.count / maxMentions) * 100}%` }} />
-                  </span>
-                  <span className="num">{c.count}</span>
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <p className="muted">Brands named alongside yours will show up here.</p>
-          )}
-        </Card>
-      </div>
+      <Card
+        title="Prompts by engine"
+        description="Mention rate for each prompt on each engine. Darker means mentioned more often."
+        flush
+        actions={<LinkAction onClick={() => onNavigate('analysis')}>Read the answers</LinkAction>}
+      >
+        <PromptEngineGrid prompts={data.prompts} engines={engines} onOpenPrompt={() => onNavigate('analysis')} />
+      </Card>
     </>
   );
 }

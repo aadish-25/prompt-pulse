@@ -36,12 +36,10 @@ TRIAL_PROMPT_SUGGESTIONS = _int_env("TRIAL_PROMPT_SUGGESTIONS", 3)
 # Cheap models only: GPT-4o, Claude and Perplexity cost many times more per answer.
 _DEFAULT_TRIAL_MODELS = [
     "OR: openai/gpt-4o-mini",
-    "GM: gemini-2.5-flash",
-    # Gemini through OpenRouter: the UI now uses the direct route, but projects may have it saved.
-    "OR: google/gemini-2.5-flash",
+    "OR: google/gemini-2.5-flash-lite",
     "OR: meta-llama/llama-3.3-70b-instruct",
-    "GROQ: llama-3.3-70b-versatile",
-    "GROQ: llama-3.1-8b-instant",
+    "OR: deepseek/deepseek-v4-flash",
+    "OR: anthropic/claude-haiku-5.5",
 ]
 TRIAL_MODELS = [
     m.strip() for m in os.environ.get("TRIAL_MODELS", ",".join(_DEFAULT_TRIAL_MODELS)).split(",") if m.strip()

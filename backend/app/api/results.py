@@ -4,6 +4,7 @@ from datetime import date, datetime, time, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import and_, case, exists, func, or_
 from sqlalchemy.orm import Session, selectinload
+from app.config import MODEL, SUPPORTED_MODELS, current_model
 from app.db import get_db
 from app import models, schemas
 from app.core.cache import app_cache
@@ -222,6 +223,110 @@ def visibility_trend(
         .all()
     )
     return [schemas.TrendPointOut(date=str(d)[:10], total=n, mentioned=int(m or 0)) for d, n, m in reversed(rows)]
+
+
+@router.get("/projects/{project_id}/engine-performance")
+def engine_performance(
+    project_id: int,
+    days: int = Query(30, ge=1, le=180),
+    db: Session = Depends(get_db),
+    user: UserContext = Depends(get_current_user_optional),
+):
+    """How each AI engine treats the brand: mention rate per engine, per day and per prompt.
+
+    Engines saved under a retired model id are counted under the model that replaced it.
+    Answers a free fallback wrote while an engine was rate-limited say nothing about
+    that engine, so they are left out and only counted.
+    """
+    project = get_project_or_404(db, project_id, user)
+    cache_key = f"project:{project_id}:engine-performance:{days}"
+    cached = app_cache.get(cache_key)
+    if cached is not None:
+        return cached
+
+    E = models.PromptExecution
+    has_mention = exists().where(models.BrandMention.execution_id == E.id).correlate(E)
+    own_domains = [d.lower().removeprefix("www.") for d in (project.domain or []) if d]
+    own_cited = (
+        exists().where(
+            models.WebSearchResult.execution_id == E.id,
+            models.WebSearchResult.cited.is_(True),
+            func.lower(models.WebSearchResult.domain).in_(own_domains),
+        ).correlate(E)
+        if own_domains
+        else None
+    )
+    since = datetime.utcnow() - timedelta(days=days)
+    columns = [
+        E.answered_by,
+        E.model,
+        E.prompt_id,
+        func.date(E.created_at),
+        case((has_mention, 1), else_=0),
+        models.ExecutionAnalysis.target_sentiment,
+    ]
+    if own_cited is not None:
+        columns.append(case((own_cited, 1), else_=0))
+    rows = (
+        _project_executions(db, project_id)
+        .outerjoin(models.ExecutionAnalysis, models.ExecutionAnalysis.execution_id == E.id)
+        .filter(E.status == "done", E.created_at >= since)
+        .with_entities(*columns)
+        .all()
+    )
+
+    def blank():
+        return {"answers": 0, "mentioned": 0, "own_cited": 0, "positive": 0, "neutral": 0, "negative": 0}
+
+    engines: dict[str, dict] = {}
+    by_day: dict[str, dict] = {}
+    by_prompt: dict[int, dict] = {}
+    fallback_answers = 0
+    for answered_by, *row in rows:
+        if answered_by:
+            fallback_answers += 1
+            continue
+        model = current_model(row[0] or MODEL)
+        prompt_id, day, mentioned, sentiment = row[1], str(row[2])[:10], int(row[3] or 0), row[4]
+        cited = int(row[5] or 0) if own_cited is not None else 0
+        e = engines.setdefault(model, blank())
+        e["answers"] += 1
+        e["mentioned"] += mentioned
+        e["own_cited"] += cited
+        if sentiment in ("positive", "neutral", "negative"):
+            e[sentiment] += 1
+        d = by_day.setdefault(day, {"date": day, "answers": 0, "mentioned": 0, "engines": {}})
+        d["answers"] += 1
+        d["mentioned"] += mentioned
+        de = d["engines"].setdefault(model, {"answers": 0, "mentioned": 0})
+        de["answers"] += 1
+        de["mentioned"] += mentioned
+        pr = by_prompt.setdefault(prompt_id, {"prompt_id": prompt_id, "answers": 0, "mentioned": 0, "engines": {}})
+        pr["answers"] += 1
+        pr["mentioned"] += mentioned
+        pe = pr["engines"].setdefault(model, {"answers": 0, "mentioned": 0})
+        pe["answers"] += 1
+        pe["mentioned"] += mentioned
+
+    texts = dict(db.query(models.Prompt.id, models.Prompt.text).filter(models.Prompt.id.in_(list(by_prompt) or [0])).all())
+    for pid, pr in by_prompt.items():
+        pr["text"] = texts.get(pid, f"Prompt #{pid}")
+
+    order = {m: i for i, m in enumerate(SUPPORTED_MODELS)}
+    result = {
+        "days": days,
+        "answers": len(rows) - fallback_answers,
+        "fallback_answers": fallback_answers,
+        "mentioned": sum(e["mentioned"] for e in engines.values()),
+        "engines": [
+            {"model": m, **v}
+            for m, v in sorted(engines.items(), key=lambda kv: (order.get(kv[0], 99), kv[0]))
+        ],
+        "trend": [by_day[k] for k in sorted(by_day)],
+        "prompts": sorted(by_prompt.values(), key=lambda p: (-p["answers"], p["prompt_id"])),
+    }
+    app_cache.set(cache_key, result, ttl_seconds=60.0)
+    return result
 
 
 @router.get("/projects/{project_id}/sources", response_model=list[schemas.SourcePageOut])
