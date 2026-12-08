@@ -5,7 +5,8 @@ import { Button, Field } from '../common/ui';
 export function EditProjectModal({ project, onClose, onSave }) {
   const [form, setForm] = useState({
     brand_name: project?.brand_name || '',
-    domain: (project?.domain || []).join(', '),
+    domain: project?.domain?.[0] || '',
+    other_domains: (project?.domain || []).slice(1).join(', '),
     aliases: (project?.aliases || []).join(', '),
     competitors: (project?.competitors || []).join(', '),
   });
@@ -34,7 +35,7 @@ export function EditProjectModal({ project, onClose, onSave }) {
           e.preventDefault();
           setBusy(true);
           try {
-            await onSave(form);
+            await onSave({ ...form, domain: [form.domain, form.other_domains].filter((s) => s.trim()).join(', ') });
           } finally {
             setBusy(false);
           }
@@ -43,10 +44,13 @@ export function EditProjectModal({ project, onClose, onSave }) {
         <Field label="Brand name">
           <input className="input" autoFocus required value={form.brand_name} onChange={set('brand_name')} />
         </Field>
-        <Field label="Domains" hint="Comma separated">
-          <input className="input" value={form.domain} onChange={set('domain')} placeholder="example.com, shop.example.com" />
+        <Field label="Main website" hint="Highlighted wherever it appears in sources">
+          <input className="input" value={form.domain} onChange={set('domain')} placeholder="example.com" />
         </Field>
-        <Field label="Other names" hint="Comma separated">
+        <Field label="Other domains" hint="Optional, comma separated">
+          <input className="input" value={form.other_domains} onChange={set('other_domains')} placeholder="example.in, shop.example.com" />
+        </Field>
+        <Field label="Other brand names" hint="Optional, comma separated">
           <input className="input" value={form.aliases} onChange={set('aliases')} />
         </Field>
         <Field label="Competitors" hint="Comma separated">

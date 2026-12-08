@@ -7,37 +7,45 @@ import { NotificationsPage } from '../pages/NotificationsPage';
 import { ProfilePage } from '../pages/ProfilePage';
 
 describe('Page rendering and role guarding', () => {
-  it('renders OverviewPage KPIs, the trend and recent runs from their own endpoints', async () => {
-    const run = { id: 101, prompt_id: 1, prompt_text: 'Top AI tools', model: 'OR: openai/gpt-4o-mini', status: 'done', duration_ms: 1200, created_at: new Date().toISOString() };
-    vi.spyOn(global, 'fetch').mockImplementation(async (url) => ({
+  it('renders the Overview from per-engine performance', async () => {
+    const perf = {
+      days: 30,
+      answers: 4,
+      mentioned: 3,
+      engines: [
+        { model: 'OR: nvidia/nemotron-3.5-super-vl:free', answers: 2, mentioned: 2, own_cited: 1, positive: 2, neutral: 0, negative: 0 },
+        { model: 'OR: perplexity/sonar', answers: 2, mentioned: 1, own_cited: 0, positive: 0, neutral: 1, negative: 0 },
+      ],
+      trend: [{ date: '2026-12-01', answers: 4, mentioned: 3, engines: { 'OR: nvidia/nemotron-3.5-super-vl:free': { answers: 2, mentioned: 2 }, 'OR: perplexity/sonar': { answers: 2, mentioned: 1 } } }],
+      prompts: [{ prompt_id: 1, text: 'Top AI tools', answers: 4, mentioned: 3, engines: { 'OR: nvidia/nemotron-3.5-super-vl:free': { answers: 2, mentioned: 2 } } }],
+    };
+    vi.spyOn(global, 'fetch').mockImplementation(async () => ({
       status: 200,
       ok: true,
       headers: new Headers({ 'content-type': 'application/json' }),
-      json: async () => (String(url).includes('/visibility-trend') ? [{ date: '2026-12-01', total: 4, mentioned: 3 }] : { items: [run], next_cursor: null }),
+      json: async () => perf,
     }));
 
     render(
       <OverviewPage
         project={{ id: 9, brand_name: 'Acme AI', domain: ['acme.ai'] }}
-        summary={{ visibility_percentage: 65.5, own_domain_citation_percentage: 42, total_runs: 10, mentioned_count: 7, own_domain_cited_count: 4 }}
+        summary={{ own_domain_citation_percentage: 42 }}
         prompts={[{ id: 1, text: 'Top AI tools', active: true }]}
-        runStats={{ total: 12, by_status: { done: 10, failed: 2 }, by_model: {} }}
         dataVersion={1}
         citations={[{ domain: 'acme.ai', retrieved: 10, cited: 5 }]}
         onRun={vi.fn()}
         onNavigate={vi.fn()}
-        onOpenRun={vi.fn()}
       />
     );
 
-    expect(screen.getByText(/how ai answers talk about acme ai/i)).toBeInTheDocument();
-    expect(screen.getByText('65.5%')).toBeInTheDocument();
-    expect(screen.getByText('7 of 10 answers')).toBeInTheDocument();
-    expect(screen.getByText('2 other')).toBeInTheDocument();
-    expect(await screen.findByRole('button', { name: 'Top AI tools' })).toBeInTheDocument();
-    expect(await screen.findByRole('img', { name: /brand mention rate by day, 1 days/i })).toBeInTheDocument();
+    expect((await screen.findAllByText('75%')).length).toBeGreaterThan(0);
+    expect(screen.getByText('3 of 4 answers, last 30 days')).toBeInTheDocument();
+    expect(screen.getAllByText('ChatGPT').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Perplexity').length).toBeGreaterThan(0);
+    expect(screen.getByRole('img', { name: /mention rate by day for 2 engines/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Top AI tools' })).toBeInTheDocument();
     const urls = global.fetch.mock.calls.map((c) => String(c[0]));
-    expect(urls.some((u) => u.includes('/projects/9/runs?limit=6'))).toBe(true);
+    expect(urls.some((u) => u.includes('/projects/9/engine-performance'))).toBe(true);
     vi.restoreAllMocks();
   });
 
@@ -61,16 +69,27 @@ describe('Page rendering and role guarding', () => {
     expect(screen.queryByText('hits')).not.toBeInTheDocument();
   });
 
-  it('shows only real readings on the Admin page, including a failed health check', () => {
+  it('shows only real readings on the Admin page, including a failed health check', async () => {
+    vi.spyOn(global, 'fetch').mockImplementation(async () => ({
+      status: 200,
+      ok: true,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      json: async () => ({
+        page: 1,
+        size: 25,
+        total: 1,
+        pages: 1,
+        items: [{ id: 1, username: 'alice', email: 'a@x.com', role: 'user', created_at: '2026-12-01T10:00:00', trial_runs_used: 2, projects: 1, answers: 14, saved_keys: ['groq'] }],
+      }),
+    }));
     const usage = {
       users: {
         total: 2,
         new_7d: 1,
         trial_runs_used: 3,
-        list: [{ id: 1, username: 'alice', email: 'a@x.com', role: 'user', created_at: '2026-12-01T10:00:00', trial_runs_used: 2, projects: 1, answers: 14, saved_keys: ['groq'] }],
       },
-      answers: { '24h': { completed: 4, failed: 1 }, '7d': {}, '30d': {} },
-      answers_by_engine_30d: { 'GROQ: llama-3.3-70b-versatile': 14 },
+      answers: { '24h': { done: 4, failed: 1, queued: 0, running: 0, other: 0, total: 5 }, '7d': {}, '30d': {} },
+      answers_by_engine_30d: { 'GROQ: openai/gpt-oss-120b': 14 },
       cycles_running: 0,
       system: {
         queue_mode: 'qstash',
@@ -87,9 +106,13 @@ describe('Page rendering and role guarding', () => {
     expect(screen.queryByText(/healthy|online/i)).not.toBeInTheDocument();
     expect(screen.getByText('hits')).toBeInTheDocument();
     expect(screen.getByText('Never ran')).toBeInTheDocument(); // the scheduler has never checked in
-    expect(screen.getByText('alice')).toBeInTheDocument();
     expect(screen.getByText('Upstash QStash')).toBeInTheDocument();
     expect(screen.getByText(/no engines \(no trial keys set\)/)).toBeInTheDocument();
+    expect(screen.getByText(/4 done, 1 failed/)).toBeInTheDocument();
+    // Accounts come a page at a time from /admin/users.
+    expect(await screen.findByText('alice')).toBeInTheDocument();
+    expect(global.fetch.mock.calls.some((c) => String(c[0]).includes('/admin/users?page=1&size=25'))).toBe(true);
+    vi.restoreAllMocks();
   });
 
   it('renders NotificationsPage items and actions', () => {

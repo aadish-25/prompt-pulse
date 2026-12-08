@@ -41,7 +41,7 @@ class TestSystemDiagnosticsAndCatalogs:
         data = res.json()
         assert "default_model" in data
         assert len(data["supported_models"]) >= 5
-        assert any("gpt-4o" in m for m in data["supported_models"])
+        assert any("gemini" in m for m in data["supported_models"])
 
     def test_cache_telemetry_stats(self):
         from app.auth import ADMIN_USERNAME, create_access_token
@@ -108,7 +108,7 @@ class TestProjectsAndTenantIsolation:
                 "audience": "CTOs, VPs of Eng",
                 "topics": ["developer tools", "cloud observability"]
             },
-            "models": ["OR: openai/gpt-4o-mini", "OR: anthropic/claude-3.5-sonnet"],
+            "models": ["OR: nvidia/nemotron-3.5-super-vl:free", "OR: anthropic/claude-3.5-sonnet"],
             "schedule": {"frequency": "daily", "autoRun": True, "time": "08:00"}
         }, headers=headers)
         assert put_s.status_code == 200

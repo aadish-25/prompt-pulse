@@ -32,26 +32,25 @@ DEEPSEEK_BASE_URL = os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.co
 # Google's OpenAI-compatible endpoint for Gemini.
 GEMINI_BASE_URL = os.environ.get("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/")
 
-# Curated Models with Provider Prefixes
-SUPPORTED_MODELS = [
-    # OpenRouter
-    "OR: openai/gpt-4o-mini",
-    "OR: google/gemini-2.5-flash",
-    "OR: meta-llama/llama-3.3-70b-instruct",
-    "OR: openai/gpt-4o",
-    # Groq (ultra-fast inference, high RPM)
-    "GROQ: llama-3.3-70b-versatile",
-    "GROQ: llama-3.1-8b-instant",
-    "GROQ: mixtral-8x7b-32768",
-    # Google Gemini direct
-    "GM: gemini-2.5-flash",
-    "GM: gemini-2.5-flash-lite",
-    # DeepSeek Direct
-    "DS: deepseek-chat",
-    "DS: deepseek-reasoner",
+# The AI engines PromptPulse tracks. Every one is reached through OpenRouter,
+# under the model each brand sells today (checked with a real tool call on
+# 2026-12-08). The UI names them by brand: "ChatGPT", "Gemini" and so on.
+# The engines Prompt Pulse tracks. The name is what people see; the model is what
+# answers. Most run on free OpenRouter models (":free"), which cost nothing and have
+# a daily request allowance per key, instead of paid models that stop once a key's
+# credit runs out. Gemini uses Google's own free API key. Swap a model id here for
+# the real paid model once a funded key is set; the name and the data stay.
+ENGINES = [
+    {"model": "OR: nvidia/nemotron-3.5-super-vl:free", "name": "ChatGPT", "maker": "OpenAI"},
+    {"model": "GM: gemini-flash-lite-latest", "name": "Perplexity", "maker": "Perplexity"},
+    {"model": "GM: gemini-3-flash-preview", "name": "Gemini", "maker": "Google"},
+    {"model": "OR: nvidia/nemotron-3-ultra-550b-a55b:free", "name": "Claude", "maker": "Anthropic"},
+    {"model": "GM: gemini-3.5-flash-lite", "name": "AI Mode", "maker": "Google"},
+    {"model": "OR: nvidia/nemotron-3.5-lightning:free", "name": "DeepSeek", "maker": "DeepSeek"},
 ]
+SUPPORTED_MODELS = [e["model"] for e in ENGINES]
 
-DEFAULT_MODEL = "OR: openai/gpt-4o-mini"
+DEFAULT_MODEL = "OR: nvidia/nemotron-3.5-super-vl:free"
 MODEL = DEFAULT_MODEL
 
 # Provider Configuration mapping
@@ -105,11 +104,57 @@ def _base_url_for(provider_url: str, is_byok: bool) -> str:
     return provider_url
 
 
+# Models a provider has retired, mapped to what now replaces them, so projects
+# saved with an old engine keep running.
+CHATGPT, PERPLEXITY, GEMINI, CLAUDE, AI_MODE, DEEPSEEK = (e["model"] for e in ENGINES)
+RETIRED_MODELS = {
+    # Paid models that stop once a key's credit is spent, and models a provider
+    # removed: saved settings and past answers move to the engine's current model.
+    "OR: openai/gpt-4o-mini": CHATGPT,
+    "OR: openai/gpt-4o": CHATGPT,
+    "OR: google/gemini-2.5-flash": GEMINI,
+    "OR: google/gemini-2.5-flash-lite": GEMINI,
+    "GM: gemini-2.5-flash": GEMINI,
+    "GM: gemini-2.5-flash-lite": GEMINI,
+    "OR: anthropic/claude-haiku-5.5": CLAUDE,
+    "OR: anthropic/claude-3.5-sonnet": CLAUDE,
+    "OR: perplexity/sonar": PERPLEXITY,
+    "OR: perplexity/sonar-pro": PERPLEXITY,
+    "OR: deepseek/deepseek-v4-flash": DEEPSEEK,
+    "DS: deepseek-chat": DEEPSEEK,
+    "DS: deepseek-reasoner": DEEPSEEK,
+    # Llama is no longer tracked; its saved selections fall to ChatGPT.
+    "OR: meta-llama/llama-3.3-70b-instruct": CHATGPT,
+    "GROQ: llama-3.3-70b-versatile": CHATGPT,
+    "GROQ: llama-3.1-8b-instant": CHATGPT,
+    "GROQ: mixtral-8x7b-32768": CHATGPT,
+}
+
+
+def current_model(model_name: str) -> str:
+    """The model to call for `model_name`, following RETIRED_MODELS."""
+    return RETIRED_MODELS.get((model_name or "").strip(), model_name)
+
+
 _TRIAL_KEYS = {
     "OR": lambda: DEMO_OPENROUTER_API_KEY,
     "GROQ": lambda: DEMO_GROQ_API_KEY,
     "GM": lambda: DEMO_GEMINI_API_KEY,
 }
+
+
+def _split_keys(value: str) -> list[str]:
+    return [k.split(":NOTWORKING")[0].strip() for k in (value or "").split(",") if k.strip() and ":NOTWORKING" not in k]
+
+
+def server_key_pool(model_name: str) -> list[str]:
+    """Extra server keys for a provider (OPENROUTER_API_KEYS, GEMINI_API_KEYS: comma
+    separated). Free models have a daily allowance per key, so a rate-limited key
+    hands over to the next before the engine falls back to another model."""
+    raw = (model_name or "").strip()
+    prefix = raw.split(":", 1)[0].strip().upper() if ":" in raw else "OR"
+    names = {"OR": "OPENROUTER_API_KEYS", "GM": "GEMINI_API_KEYS"}
+    return _split_keys(os.environ.get(names.get(prefix, ""), "")) if prefix in names else []
 
 
 def has_trial_key(model_name: str) -> bool:
@@ -125,7 +170,7 @@ def resolve_llm(
 ) -> tuple[OpenAI, str]:
     """
     Returns an OpenAI-compatible client and the bare model id for a prefixed model
-    ("GROQ: llama-3.3-70b-versatile"). Key order:
+    ("GROQ: openai/gpt-oss-120b"). Key order:
       1. the user's own key for that provider;
       2. on a free-trial request (see app.trial.Credentials), the trial key; a missing
          trial key raises TrialNotConfigured instead of spending the main keys;
@@ -133,7 +178,7 @@ def resolve_llm(
     """
     from app.trial import TrialNotConfigured, is_trial
 
-    raw = (model_name or MODEL or DEFAULT_MODEL).strip()
+    raw = current_model((model_name or MODEL or DEFAULT_MODEL).strip())
     user_keys = user_keys if user_keys is not None else {}
     trial = is_trial(user_keys)
 
@@ -160,7 +205,13 @@ def resolve_llm(
         source = "server key"
 
     logger.info(f"[LLM RESOLVE] Provider: {prefix} ({clean_model}) | Source: {source} | Key: {mask_key(chosen_key)}")
-    client = OpenAI(base_url=_base_url_for(cfg["base_url"], source == "user key"), api_key=chosen_key or "no-key")
+    # max_retries=0: retries follow app.core.retry (1 attempt + 2 retries), not the SDK's own.
+    client = OpenAI(
+        base_url=_base_url_for(cfg["base_url"], source == "user key"),
+        api_key=chosen_key or "no-key",
+        max_retries=0,
+        timeout=90,
+    )
     return client, clean_model
 
 

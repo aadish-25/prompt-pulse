@@ -213,7 +213,7 @@ def mock_external_ai(monkeypatch):
                     cited=True,
                 ),
             ],
-            model=model or "OR: openai/gpt-4o-mini",
+            model=model or "OR: nvidia/nemotron-3.5-super-vl:free",
             forced_min_searches=False,
         )
 
@@ -244,7 +244,7 @@ def mock_external_ai(monkeypatch):
             ),
         ]
 
-    def _fake_compare_prompt_across_models(prompt_text, brand_name, aliases=None, prompt_id=None, user_keys=None):
+    def _fake_compare_prompt_across_models(prompt_text, brand_name, aliases=None, prompt_id=None, user_keys=None, models=None):
         return MultiLLMComparisonReport(
             prompt_id=prompt_id,
             prompt_text=prompt_text,
@@ -254,7 +254,7 @@ def mock_external_ai(monkeypatch):
             visibility_score_pct=75.0,
             evaluations=[
                 ModelEvaluationResult(
-                    model_id="OR: openai/gpt-4o-mini",
+                    model_id="OR: nvidia/nemotron-3.5-super-vl:free",
                     display_name="OpenAI GPT-4o Mini",
                     provider="OpenAI",
                     mentioned=True,
@@ -278,7 +278,7 @@ def mock_external_ai(monkeypatch):
                     latency_ms=95.2,
                 ),
                 ModelEvaluationResult(
-                    model_id="OR: meta-llama/llama-3.3-70b-instruct",
+                    model_id="GM: gemini-flash-lite-latest",
                     display_name="Llama 3.3 70B Instruct",
                     provider="Meta",
                     mentioned=True,
@@ -290,7 +290,7 @@ def mock_external_ai(monkeypatch):
                     latency_ms=88.0,
                 ),
                 ModelEvaluationResult(
-                    model_id="GROQ: llama-3.3-70b-versatile",
+                    model_id="GROQ: openai/gpt-oss-120b",
                     display_name="Groq Llama 3.3 70B",
                     provider="Groq",
                     mentioned=False,

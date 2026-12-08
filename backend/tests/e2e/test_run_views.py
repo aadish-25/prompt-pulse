@@ -21,7 +21,7 @@ def _seed(db, project_id, *, prompts=2, per_prompt=3, mentioned_every=2):
             ex = models.PromptExecution(
                 prompt_id=prompt.id,
                 status="failed" if r == per_prompt - 1 and p == 0 else "done",
-                model="OR: openai/gpt-4o-mini" if r % 2 == 0 else "GROQ: llama-3.3-70b-versatile",
+                model="OR: nvidia/nemotron-3.5-super-vl:free" if r % 2 == 0 else "GROQ: openai/gpt-oss-120b",
                 created_at=DAY + dt.timedelta(days=r, minutes=p),
             )
             db.add(ex)
@@ -84,7 +84,7 @@ def test_filters_and_light_rows(client, user_factory, project_factory, test_db):
 
     failed = client.get(f"{base}?status=failed", headers=h).json()["items"]
     assert [r["status"] for r in failed] == ["failed"]
-    groq = client.get(f"{base}?model=GROQ: llama-3.3-70b-versatile", headers=h).json()["items"]
+    groq = client.get(f"{base}?model=GROQ: openai/gpt-oss-120b", headers=h).json()["items"]
     assert groq and all(r["model"].startswith("GROQ") for r in groq)
     one_prompt = client.get(f"{base}?prompt_id={made[0].prompt_id}", headers=h).json()["items"]
     assert len(one_prompt) == 3
@@ -110,7 +110,7 @@ def test_stats_by_prompt_trend_and_sources(client, user_factory, project_factory
     stats = client.get(f"/api/projects/{pid}/runs/stats", headers=h).json()
     assert stats["total"] == 6
     assert stats["by_status"] == {"done": 5, "failed": 1}
-    assert stats["by_model"] == {"OR: openai/gpt-4o-mini": 4, "GROQ: llama-3.3-70b-versatile": 2}
+    assert stats["by_model"] == {"OR: nvidia/nemotron-3.5-super-vl:free": 4, "GROQ: openai/gpt-oss-120b": 2}
 
     by_prompt = client.get(f"/api/projects/{pid}/runs/by-prompt", headers=h).json()
     assert [p["text"] for p in by_prompt] == ["question number 1", "question number 0"]
@@ -159,7 +159,7 @@ def test_failed_answer_keeps_its_engine(client, user_factory, project_factory, m
     user = user_factory()
     project = project_factory(user["headers"])
     prompt = client.post(f"/api/projects/{project['id']}/prompts", json={"text": "best crm"}, headers=user["headers"]).json()
-    client.post(f"/api/prompts/{prompt['id']}/run-once?model=GROQ: llama-3.3-70b-versatile", headers=user["headers"])
+    client.post(f"/api/prompts/{prompt['id']}/run-once?model=GM: gemini-flash-lite-latest", headers=user["headers"])
     rows = client.get(f"/api/projects/{project['id']}/runs", headers=user["headers"]).json()["items"]
     assert rows and rows[0]["status"] == "failed"
-    assert rows[0]["model"] == "GROQ: llama-3.3-70b-versatile"
+    assert rows[0]["model"] == "GM: gemini-flash-lite-latest"

@@ -8,11 +8,14 @@ import { apiGetSourcePages } from '../services/api';
 import { useProjectQuery } from '../hooks/useProjectQuery';
 
 const PAGE_SIZE = 15;
+const DOMAIN_PAGE_SIZE = 15;
 
 export function SourcesPage({ citations = [], project, dataVersion, search, setSearch }) {
   const [kind, setKind] = useState('all');
   const [page, setPage] = useState(1);
+  const [domainPage, setDomainPage] = useState(1);
   useEffect(() => setPage(1), [search, kind]);
+  useEffect(() => setDomainPage(1), [search]);
   const ownDomains = project?.domain || [];
 
   const totals = useMemo(() => {
@@ -34,7 +37,9 @@ export function SourcesPage({ citations = [], project, dataVersion, search, setS
       includesText(`${p.domain} ${p.title}`, search)
   );
   const view = paginate(filtered, page, PAGE_SIZE);
-  const domainMatches = citations.filter((c) => includesText(c.domain, search));
+  const rankedDomains = useMemo(() => citations.slice().sort((a, b) => (b.retrieved || 0) - (a.retrieved || 0)), [citations]);
+  const domainMatches = rankedDomains.filter((c) => includesText(c.domain, search));
+  const domainView = paginate(domainMatches, domainPage, DOMAIN_PAGE_SIZE);
 
   if (!citations.length) {
     return (
@@ -67,9 +72,19 @@ export function SourcesPage({ citations = [], project, dataVersion, search, setS
       </div>
 
       <div className="grid grid-side">
-        <Card title="Domains" description={search ? `Matching “${search}”` : 'Ranked by how often they were retrieved.'}>
-          <DomainBars citations={domainMatches} ownDomains={ownDomains} limit={12} />
-          {domainMatches.length > 0 && <BarLegend />}
+        <Card title="Domains" description={search ? `Matching “${search}”` : 'Ranked by how often search found them.'}>
+          {domainView.rows.length ? (
+            <DomainBars citations={domainView.rows} ranked={rankedDomains} ownDomains={ownDomains} showOwn={false} />
+          ) : (
+            <EmptyState compact title="No domains match" />
+          )}
+          <BarLegend />
+          {domainView.pages > 1 && (
+            <div className="card-foot card-foot-inline">
+              <span className="muted num">{domainMatches.length} domains</span>
+              <Pagination page={domainView.page} pages={domainView.pages} onChange={setDomainPage} />
+            </div>
+          )}
         </Card>
 
         <Card flush title="Pages" description="Individual pages, most cited first.">
@@ -88,12 +103,18 @@ export function SourcesPage({ citations = [], project, dataVersion, search, setS
           </div>
           {view.rows.length ? (
             <div className="table-wrap">
-              <table className="table">
+              <table className="table table-sources">
+                <colgroup>
+                  <col />
+                  <col className="col-num" />
+                  <col className="col-num" />
+                  <col className="col-date" />
+                </colgroup>
                 <thead>
                   <tr>
                     <th>Page</th>
                     <th className="num">Cited</th>
-                    <th className="num">Seen</th>
+                    <th className="num">Found</th>
                     <th className="num">Last</th>
                   </tr>
                 </thead>
@@ -109,7 +130,7 @@ export function SourcesPage({ citations = [], project, dataVersion, search, setS
                             <ExternalLink size={12} aria-hidden className="muted" />
                           </a>
                           <small className="muted">
-                            {p.domain} {own && <Badge tone="brand">You</Badge>}
+                            {p.domain} {own && <Badge tone="brand">Your site</Badge>}
                           </small>
                         </td>
                         <td className="num">{p.cited}</td>

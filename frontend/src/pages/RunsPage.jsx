@@ -45,22 +45,26 @@ export function RunsPage({ projectId, runStats, dataVersion, search, setSearch, 
         }
       />
 
-      <Card flush>
-        <div className="toolbar">
-          <Tabs
-            label="Filter by status"
-            value={status}
-            onChange={setStatus}
-            tabs={[
-              { id: 'all', label: 'All', count: total },
-              { id: 'done', label: 'Completed', count: byStatus.done || 0 },
-              { id: 'failed', label: 'Failed', count: byStatus.failed || 0 },
-              { id: 'running', label: 'In progress', count: running },
-            ]}
-          />
-        </div>
-        <div className="filters">
-          <SearchField value={search} onChange={setSearch} placeholder="Search prompt or engine" />
+      <Card className="runs-filters">
+        <Tabs
+          label="Filter by status"
+          variant="underline"
+          value={status}
+          onChange={setStatus}
+          tabs={[
+            { id: 'all', label: 'All', count: total },
+            { id: 'done', label: 'Completed', count: byStatus.done || 0 },
+            { id: 'failed', label: 'Failed', count: byStatus.failed || 0 },
+            { id: 'running', label: 'In progress', count: running },
+          ]}
+        />
+        <div className="runs-filter-row">
+          <div className="field">
+            <span className="field-label" aria-hidden>
+              Search
+            </span>
+            <SearchField value={search} onChange={setSearch} placeholder="Prompt or engine" label="Search runs" />
+          </div>
           <Field label="Engine">
             <select className="input" value={model} onChange={(e) => setModel(e.target.value)}>
               <option value="all">All engines</option>
@@ -77,25 +81,34 @@ export function RunsPage({ projectId, runStats, dataVersion, search, setSearch, 
           <Field label="To">
             <input className="input" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
           </Field>
-          {filtersSet && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setModel('all');
-                setFrom('');
-                setTo('');
-                setSearch('');
-              }}
-            >
-              Reset
-            </Button>
-          )}
+          <Button
+            variant="ghost"
+            className="runs-reset"
+            disabled={!filtersSet}
+            onClick={() => {
+              setModel('all');
+              setFrom('');
+              setTo('');
+              setSearch('');
+            }}
+          >
+            Reset
+          </Button>
         </div>
+      </Card>
 
+      <Card flush className="runs-table-card">
         {view.rows.length ? (
           <div className="table-wrap">
-            <table className="table">
+            <table className="table table-runs">
+              <colgroup>
+                <col />
+                <col className="col-engine" />
+                <col className="col-status" />
+                <col className="col-time" />
+                <col className="col-created" />
+                <col className="col-actions" />
+              </colgroup>
               <thead>
                 <tr>
                   <th>Prompt</th>
@@ -121,7 +134,14 @@ export function RunsPage({ projectId, runStats, dataVersion, search, setSearch, 
                         {r.round > 1 ? ` · round ${r.round}` : ''}
                       </small>
                     </td>
-                    <td className="muted nowrap">{shortModel(r.model) || '—'}</td>
+                    <td className="muted nowrap">
+                      {shortModel(r.model) || '—'}
+                      {r.answered_by && (
+                        <small className="cell-note" title={`Written by ${r.answered_by} while ${shortModel(r.model)} was rate-limited`}>
+                          via free fallback
+                        </small>
+                      )}
+                    </td>
                     <td>
                       <StatusPill status={r.status} />
                     </td>

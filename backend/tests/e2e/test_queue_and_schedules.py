@@ -14,8 +14,8 @@ from app import models
 from app.core import queue
 from app.services import runner, scheduler
 
-CHEAP = "OR: openai/gpt-4o-mini"
-GROQ = "GROQ: llama-3.3-70b-versatile"
+CHEAP = "OR: nvidia/nemotron-3.5-super-vl:free"
+GROQ = "GM: gemini-flash-lite-latest"
 SIGNING_KEY = "sig_test_current_signing_key_0123456789abcdef"
 
 
@@ -242,7 +242,11 @@ class TestDueSlots:
         assert scheduler.due_slot({"frequency": "manual", "enabled": False}, None, _utc(2026, 12, 8)) is None
 
 
-def _schedule(client, user, project, models_=(CHEAP, GROQ)):
+# A direct Groq engine: an OpenRouter key alone does not cover it.
+GROQ_DIRECT = "GROQ: openai/gpt-oss-120b"
+
+
+def _schedule(client, user, project, models_=(CHEAP, GROQ_DIRECT)):
     return client.put(
         f"/api/projects/{project['id']}/settings",
         json={"models": list(models_), "schedule": {"frequency": "daily", "time": "09:00", "timezone": "UTC"}},
@@ -373,7 +377,7 @@ class TestAdmin:
         user = user_factory()
         project = _project_with_prompts(client, user, project_factory, 7)
         assert client.get(f"/api/projects/{project['id']}", headers=headers).status_code == 200
-        res = client.post(f"/api/projects/{project['id']}/runs/multi-model", json={"models": [CHEAP, GROQ, "OR: openai/gpt-4o"]}, headers=headers)
+        res = client.post(f"/api/projects/{project['id']}/runs/multi-model", json={"models": [CHEAP, GROQ, "OR: openai/gpt-5"]}, headers=headers)
         assert res.status_code == 200, res.text
         # Has notifications and can save keys like any account.
         _save_keys(client, headers, groq="gsk_admin_1234")

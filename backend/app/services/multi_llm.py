@@ -9,10 +9,14 @@ Evaluates a single target prompt concurrently across 4 distinct AI reasoning eng
 
 Extracts brand mention presence, rank position, sentiment, citations, and latency per engine.
 """
+import re
 import time
 import concurrent.futures
 from pydantic import BaseModel
-from app.config import resolve_llm
+from app.config import ENGINES, resolve_llm
+from app.core.model_health import call_with_fallback
+from app.core.retry import with_retries
+from app.services.extraction import analyze_answer, find_target_mentions
 from app.logger import logger, log_span
 
 
@@ -40,28 +44,26 @@ class MultiLLMComparisonReport(BaseModel):
     evaluations: list[ModelEvaluationResult]
 
 
+# Model Lab asks every tracked engine, in the order the UI lists them.
 COMPARISON_PRESETS = [
-    {
-        "model_id": "OR: openai/gpt-4o-mini",
-        "display_name": "OpenAI GPT-4o Mini",
-        "provider": "OpenAI",
-    },
-    {
-        "model_id": "OR: google/gemini-2.5-flash",
-        "display_name": "Google Gemini 2.5 Flash",
-        "provider": "Google",
-    },
-    {
-        "model_id": "OR: meta-llama/llama-3.3-70b-instruct",
-        "display_name": "Llama 3.3 70B Instruct",
-        "provider": "Meta / Open-Weights",
-    },
-    {
-        "model_id": "GROQ: llama-3.3-70b-versatile",
-        "display_name": "Groq LPU (Ultra-Low Latency)",
-        "provider": "Groq",
-    },
+    {"model_id": e["model"], "display_name": e["name"], "provider": e["maker"]} for e in ENGINES
 ]
+
+
+_LIST_ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)]|#{1,6})\s+")
+
+
+def list_position(answer: str, names: list[str]) -> int | None:
+    """Where the brand sits among the answer's list items (1 = first item listed),
+    or None when it is mentioned only in running text."""
+    position = 0
+    for line in answer.splitlines():
+        if not _LIST_ITEM.match(line):
+            continue
+        position += 1
+        if any(re.search(rf"\b{re.escape(n)}\b", line, flags=re.IGNORECASE) for n in names):
+            return position
+    return None
 
 
 def _evaluate_single_model(
@@ -78,7 +80,6 @@ def _evaluate_single_model(
     provider = preset["provider"]
 
     try:
-        client, clean_model = resolve_llm(model_id, user_keys=user_keys)
         messages = [
             {
                 "role": "system",
@@ -91,54 +92,45 @@ def _evaluate_single_model(
             {"role": "user", "content": prompt_text},
         ]
 
-        response = client.chat.completions.create(
-            model=clean_model,
-            messages=messages,
-            temperature=0.3,
-            max_tokens=600,
-            timeout=timeout_secs,
+        response, _used = call_with_fallback(
+            model_id,
+            user_keys,
+            lambda candidate, client, clean_model: with_retries(
+                lambda: client.chat.completions.create(
+                    model=clean_model,
+                    messages=messages,
+                    temperature=0.3,
+                    max_tokens=600,
+                    timeout=timeout_secs,
+                ),
+                label=f"compare {candidate}",
+            ),
         )
 
         latency_ms = (time.perf_counter() - start_time) * 1000.0
         content = response.choices[0].message.content or ""
 
-        # Analyze brand presence
-        brand_tokens = [brand_name.lower()] + [a.lower() for a in (aliases or []) if a]
-        content_lower = content.lower()
-        mentioned = any(b in content_lower for b in brand_tokens)
+        names = [brand_name] + [a for a in (aliases or []) if a]
+        mentioned = bool(find_target_mentions(content, brand_name, aliases or []))
+        rank = list_position(content, names) if mentioned else None
 
-        # Detect rank position (1st, 2nd, etc. based on line or paragraph order)
-        rank = None
-        if mentioned:
-            lines = [l.strip() for l in content.split("\n") if l.strip()]
-            for idx, line in enumerate(lines[:10], start=1):
-                if any(b in line.lower() for b in brand_tokens):
-                    rank = idx
-                    break
-
-        # Sentiment heuristic
+        # Sentiment toward the brand itself, read by the analysis model; not a
+        # count of words like "expensive" anywhere in the answer.
         sentiment = "not_mentioned"
         if mentioned:
-            positive_words = ["best", "leading", "top", "great", "excellent", "recommended", "popular", "powerful"]
-            negative_words = ["drawback", "expensive", "limited", "lacks", "slow", "buggy", "issue", "avoid"]
-            pos_matches = sum(1 for w in positive_words if w in content_lower)
-            neg_matches = sum(1 for w in negative_words if w in content_lower)
-            if pos_matches >= neg_matches and pos_matches > 0:
-                sentiment = "positive"
-            elif neg_matches > pos_matches:
-                sentiment = "negative"
-            else:
+            try:
+                sentiment = analyze_answer(content, brand_name, model=model_id, user_keys=user_keys).target_sentiment
+            except Exception as exc:  # the answer itself is still worth showing
+                logger.warning(f"[MULTI-LLM] Sentiment analysis failed for {display_name}: {exc}")
                 sentiment = "neutral"
 
-        # Citations / URLs detected
-        import re
         citations = re.findall(r"https?://[^\s)\]]+", content)[:5]
 
         # Concise summary (first 240 chars)
         summary = content[:240].strip() + ("..." if len(content) > 240 else "")
 
         return ModelEvaluationResult(
-            model_id=clean_model,
+            model_id=model_id,
             display_name=display_name,
             provider=provider,
             mentioned=mentioned,
@@ -175,12 +167,14 @@ def compare_prompt_across_models(
     aliases: list[str] | None = None,
     prompt_id: int | None = None,
     user_keys: dict[str, str] | None = None,
+    models: list[str] | None = None,
 ) -> MultiLLMComparisonReport:
-    """Runs the prompt simultaneously across the comparison models."""
+    """Runs the prompt simultaneously across the comparison models (all, or `models`)."""
+    presets = [p for p in COMPARISON_PRESETS if models is None or p["model_id"] in models]
     with log_span("multi_llm_comparison", prompt=prompt_text[:40], brand=brand_name):
         evaluations: list[ModelEvaluationResult] = []
 
-        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(presets))) as executor:
             future_to_preset = {
                 executor.submit(
                     _evaluate_single_model,
@@ -190,7 +184,7 @@ def compare_prompt_across_models(
                     aliases or [],
                     user_keys,
                 ): preset
-                for preset in COMPARISON_PRESETS
+                for preset in presets
             }
 
             for future in concurrent.futures.as_completed(future_to_preset):

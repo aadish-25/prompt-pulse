@@ -14,9 +14,9 @@ from app.config import resolve_llm
 from app.services.llm import PromptResult
 from app.trial import Credentials, TrialNotConfigured
 
-CHEAP = "OR: openai/gpt-4o-mini"
-CHEAP_GROQ = "GROQ: llama-3.3-70b-versatile"
-OWN_KEYS = {"X-OpenRouter-Key": "sk-or-user", "X-Groq-Key": "gsk-user", "X-Tavily-Key": "tvly-user"}
+CHEAP = "OR: nvidia/nemotron-3.5-super-vl:free"
+CHEAP_GROQ = "GM: gemini-flash-lite-latest"
+OWN_KEYS = {"X-OpenRouter-Key": "sk-or-user", "X-Gemini-Key": "gm-user", "X-Groq-Key": "gsk-user", "X-Tavily-Key": "tvly-user"}
 
 
 def _prompts(client, headers, project_id, count):
@@ -60,7 +60,7 @@ class TestAllowance:
         assert usage["prompts_per_run"] == 5
         assert usage["engines_per_run"] == 2
         assert CHEAP in usage["trial_models"]
-        assert "OR: openai/gpt-4o" not in usage["trial_models"]
+        assert "OR: openai/gpt-5" not in usage["trial_models"]
 
     def test_me_reports_the_trial(self, client, member):
         me = client.get("/api/auth/me", headers=member["headers"]).json()
@@ -140,13 +140,13 @@ class TestRunShape:
         assert "once" in res.json()["detail"]
 
     def test_expensive_model_needs_own_key(self, client, member):
-        res = _cycle(client, member["headers"], member["project"]["id"], models_=("OR: openai/gpt-4o",))
+        res = _cycle(client, member["headers"], member["project"]["id"], models_=("OR: openai/gpt-5",))
         assert res.status_code == 422
-        assert res.json()["detail"] == "gpt-4o isn't part of the free trial. Add your own OpenRouter key in My Profile to use it."
+        assert res.json()["detail"] == "gpt-5 isn't part of the free trial. Add your own OpenRouter key in My Profile to use it."
 
     def test_expensive_model_with_own_ai_key_still_uses_trial_search(self, client, member, mock_external_ai):
         headers = {**member["headers"], "X-OpenRouter-Key": "sk-or-user"}
-        res = _cycle(client, headers, member["project"]["id"], models_=("OR: openai/gpt-4o",))
+        res = _cycle(client, headers, member["project"]["id"], models_=("OR: openai/gpt-5",))
         assert res.status_code == 200, res.text
         assert _trial(client, member["headers"])["runs_used"] == 1
 
@@ -163,7 +163,8 @@ class TestOwnKeysLiftTheLimits:
         record = test_db.get(models.User, member["id"])
         record.trial_runs_used = 2
         test_db.commit()
-        headers = {**member["headers"], "X-OpenRouter-Key": "sk-or-user", "X-Tavily-Key": "tvly-user"}
+        # Every engine goes through OpenRouter now, so a Groq key covers none of them.
+        headers = {**member["headers"], "X-Groq-Key": "gsk-user", "X-Tavily-Key": "tvly-user"}
         assert _cycle(client, headers, member["project"]["id"], models_=(CHEAP, CHEAP_GROQ)).status_code == 402
 
     def test_full_own_keys_are_unlimited(self, client, member, test_db, mock_external_ai):
@@ -172,7 +173,7 @@ class TestOwnKeysLiftTheLimits:
         test_db.commit()
         headers = {**member["headers"], **OWN_KEYS}
         _prompts(client, member["headers"], member["project"]["id"], 5)  # 10 prompts
-        res = _cycle(client, headers, member["project"]["id"], models_=(CHEAP, CHEAP_GROQ, "OR: openai/gpt-4o"), rounds=2)
+        res = _cycle(client, headers, member["project"]["id"], models_=(CHEAP, CHEAP_GROQ, "OR: openai/gpt-5"), rounds=2)
         assert res.status_code == 200, res.text
         assert _trial(client, member["headers"])["runs_used"] == 2
 
@@ -195,7 +196,7 @@ class TestTrialUsesOnlyTrialKeys:
         monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-MAIN")
         client, model = resolve_llm(CHEAP, user_keys=Credentials(trial=True))
         assert client.api_key == "sk-or-TRIAL"
-        assert model == "openai/gpt-4o-mini"
+        assert model == "nvidia/nemotron-3.5-super-vl:free"
 
         server_client, _ = resolve_llm(CHEAP, user_keys=Credentials())
         assert server_client.api_key == "sk-or-MAIN"
@@ -223,7 +224,7 @@ class TestTrialUsesOnlyTrialKeys:
             def __init__(self, api_key):
                 calls["key"] = api_key
 
-            def search(self, query, max_results, search_depth):
+            def search(self, query, max_results, search_depth, timeout=None):
                 calls["depth"] = search_depth
                 return {"results": []}
 
@@ -329,16 +330,20 @@ class TestDemoAccountIsGone:
     def test_admin_is_unlimited(self, client, admin_headers, project_factory, mock_external_ai):
         project = project_factory(admin_headers, brand_name="AdminBrand")
         _prompts(client, admin_headers, project["id"], 7)
-        res = _cycle(client, admin_headers, project["id"], models_=(CHEAP, CHEAP_GROQ, "OR: openai/gpt-4o"))
+        res = _cycle(client, admin_headers, project["id"], models_=(CHEAP, CHEAP_GROQ, "OR: openai/gpt-5"))
         assert res.status_code == 200, res.text
         assert _trial(client, admin_headers)["is_unlimited"] is True
+
+
+# A Gemini id with no OpenRouter mapping, so it still goes to Google directly.
+GM_MODEL = "GM: gemini-direct-test"
 
 
 class TestGeminiDirect:
     def test_gemini_routes_to_google_with_the_server_key(self, monkeypatch):
         monkeypatch.setenv("GEMINI_API_KEY", "server-gemini")
-        client, model = resolve_llm("GM: gemini-2.5-flash", {})
-        assert model == "gemini-2.5-flash"
+        client, model = resolve_llm(GM_MODEL, {})
+        assert model == "gemini-direct-test"
         assert str(client.base_url).startswith("https://generativelanguage.googleapis.com/")
         assert client.api_key == "server-gemini"
 
@@ -349,21 +354,21 @@ class TestGeminiDirect:
             headers = {"X-Gemini-Key": " user-gemini "}
 
         assert get_byok_keys_from_request(Req()) == {"gemini": "user-gemini"}
-        gm_client, _ = resolve_llm("GM: gemini-2.5-flash", {"gemini": "user-gemini"})
+        gm_client, _ = resolve_llm(GM_MODEL, {"gemini": "user-gemini"})
         assert gm_client.api_key == "user-gemini"
 
     def test_trial_gemini_uses_only_the_trial_gemini_key(self, monkeypatch):
         monkeypatch.setenv("GEMINI_API_KEY", "server-gemini")
         monkeypatch.setattr(config, "DEMO_GEMINI_API_KEY", "")
         with pytest.raises(TrialNotConfigured):
-            resolve_llm("GM: gemini-2.5-flash", Credentials({}, trial=True))
+            resolve_llm(GM_MODEL, Credentials({}, trial=True))
         monkeypatch.setattr(config, "DEMO_GEMINI_API_KEY", "trial-gemini")
-        gm_client, _ = resolve_llm("GM: gemini-2.5-flash", Credentials({}, trial=True))
+        gm_client, _ = resolve_llm(GM_MODEL, Credentials({}, trial=True))
         assert gm_client.api_key == "trial-gemini"
 
     def test_trial_lists_only_engines_with_a_trial_key(self, client, member, monkeypatch):
         monkeypatch.setattr(config, "DEMO_OPENROUTER_API_KEY", "")
         monkeypatch.setattr(config, "DEMO_GROQ_API_KEY", "gsk-trial")
         monkeypatch.setattr(config, "DEMO_GEMINI_API_KEY", "")
-        models_ = _trial(client, member["headers"])["trial_models"]
-        assert models_ and all(m.startswith("GROQ:") for m in models_)
+        # Every trial engine is on OpenRouter, so without its trial key none is offered.
+        assert _trial(client, member["headers"])["trial_models"] == []

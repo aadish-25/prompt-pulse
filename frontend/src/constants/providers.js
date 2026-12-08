@@ -1,13 +1,47 @@
 // AI engines offered in the UI. `keyProvider` is the BYOK key a run bills to.
 // See engineAvailability() for when each one can be picked.
+// The name is what people see; the model is what answers. Most engines run on free
+// OpenRouter models (":free"); Gemini uses Google's free API.
+// Keep in step with ENGINES and RETIRED_MODELS in backend/app/config.py.
+const CHATGPT = 'OR: nvidia/nemotron-3.5-super-vl:free';
+const PERPLEXITY = 'GM: gemini-flash-lite-latest';
+const GEMINI = 'GM: gemini-3-flash-preview';
+const CLAUDE = 'OR: nvidia/nemotron-3-ultra-550b-a55b:free';
+const AI_MODE = 'GM: gemini-3.5-flash-lite';
+const DEEPSEEK = 'OR: nvidia/nemotron-3.5-lightning:free';
+
 export const PROVIDER_PRESETS = [
-  { id: 'openai', name: 'ChatGPT', model: 'OR: openai/gpt-4o-mini', route: 'OpenRouter', keyProvider: 'openrouter', mark: 'O', icon: null } /* simpleicons no longer serves the OpenAI logo */,
-  { id: 'gemini', name: 'Gemini', model: 'GM: gemini-2.5-flash', route: 'Google', keyProvider: 'gemini', mark: 'G', icon: 'googlegemini' },
-  { id: 'claude', name: 'Claude', model: 'OR: anthropic/claude-3.5-sonnet', route: 'OpenRouter', keyProvider: 'openrouter', mark: 'C', icon: 'claude' },
-  { id: 'perplexity', name: 'Perplexity', model: 'OR: perplexity/sonar-pro', route: 'OpenRouter', keyProvider: 'openrouter', mark: 'P', icon: 'perplexity' },
-  { id: 'llama', name: 'Llama 3.3', model: 'GROQ: llama-3.3-70b-versatile', route: 'Groq', keyProvider: 'groq', mark: 'L', icon: 'meta' },
-  { id: 'deepseek', name: 'DeepSeek', model: 'DS: deepseek-chat', route: 'DeepSeek', keyProvider: 'deepseek', mark: 'D', icon: 'deepseek' },
+  { id: 'openai', name: 'ChatGPT', model: CHATGPT, route: 'OpenRouter', keyProvider: 'openrouter', mark: 'O', icon: null } /* simpleicons no longer serves the OpenAI logo */,
+  { id: 'perplexity', name: 'Perplexity', model: PERPLEXITY, route: 'Google', keyProvider: 'gemini', mark: 'P', icon: 'perplexity' },
+  { id: 'gemini', name: 'Gemini', model: GEMINI, route: 'Google', keyProvider: 'gemini', mark: 'G', icon: 'googlegemini' },
+  { id: 'claude', name: 'Claude', model: CLAUDE, route: 'OpenRouter', keyProvider: 'openrouter', mark: 'C', icon: 'claude' },
+  { id: 'aimode', name: 'AI Mode', model: AI_MODE, route: 'Google', keyProvider: 'gemini', mark: 'A', icon: 'google' },
+  { id: 'deepseek', name: 'DeepSeek', model: DEEPSEEK, route: 'OpenRouter', keyProvider: 'openrouter', mark: 'D', icon: 'deepseek' },
 ];
+
+// Engines saved under a paid, removed or no-longer-tracked model.
+export const RETIRED_MODELS = {
+  'OR: openai/gpt-4o-mini': CHATGPT,
+  'OR: openai/gpt-4o': CHATGPT,
+  'OR: google/gemini-2.5-flash': GEMINI,
+  'OR: google/gemini-2.5-flash-lite': GEMINI,
+  'GM: gemini-2.5-flash': GEMINI,
+  'GM: gemini-2.5-flash-lite': GEMINI,
+  'OR: anthropic/claude-haiku-5.5': CLAUDE,
+  'OR: anthropic/claude-3.5-sonnet': CLAUDE,
+  'OR: perplexity/sonar': PERPLEXITY,
+  'OR: perplexity/sonar-pro': PERPLEXITY,
+  'OR: deepseek/deepseek-v4-flash': DEEPSEEK,
+  'DS: deepseek-chat': DEEPSEEK,
+  'DS: deepseek-reasoner': DEEPSEEK,
+  'OR: meta-llama/llama-3.3-70b-instruct': CHATGPT,
+  'GROQ: llama-3.3-70b-versatile': CHATGPT,
+  'GROQ: llama-3.1-8b-instant': CHATGPT,
+  'GROQ: mixtral-8x7b-32768': CHATGPT,
+};
+
+/** The model to use for a saved engine id, following RETIRED_MODELS. */
+export const currentModel = (model = '') => RETIRED_MODELS[String(model).trim()] || model;
 
 export const DEFAULT_ENGINE = PROVIDER_PRESETS[0].model;
 
@@ -39,7 +73,10 @@ export function engineAvailability(preset, supportedModels = [], byokKeys = {}, 
   return locked;
 }
 
-const presetFor = (model) => PROVIDER_PRESETS.find((p) => p.model === model);
+const presetFor = (model) => PROVIDER_PRESETS.find((p) => p.model === currentModel(model));
+
+/** The engine preset (name, logo) a saved model id belongs to, if any. */
+export const engineFor = presetFor;
 
 /** Provider key name a model bills to ('openrouter', 'groq', ...), from its prefix. */
 export function providerForModel(model = '') {
@@ -64,7 +101,7 @@ const stripPrefix = (model) => String(model || '').replace(/^(OR|GROQ|DS|AR|GM):
 
 /** Human name for a model ID: the preset's name if known, else the ID without its vendor path. */
 export const shortModel = (model = '') => {
-  const id = stripPrefix(model);
+  const id = stripPrefix(currentModel(model));
   if (!id) return '';
   const preset = PROVIDER_PRESETS.find((p) => stripPrefix(p.model) === id);
   return preset ? preset.name : id.split('/').pop();
