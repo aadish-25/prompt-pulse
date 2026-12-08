@@ -48,6 +48,7 @@ TAVILY_API_KEY=tvly-...
 OPENROUTER_API_KEY=sk-or-v1-...
 GROQ_API_KEY=gsk_...
 DEEPSEEK_API_KEY=...
+GEMINI_API_KEY=...        # Google AI Studio key, for the direct Gemini engine
 AGENTROUTER_API_KEY=...
 
 # Optional gateway for the server's own keys (used only when both are set;
@@ -60,6 +61,7 @@ LLM_API_KEY=
 DEMO_OPENROUTER_API_KEY=
 DEMO_GROQ_API_KEY=
 DEMO_TAVILY_API_KEY=
+DEMO_GEMINI_API_KEY=
 
 # Free-trial size (defaults shown)
 TRIAL_RUNS=2
@@ -71,6 +73,9 @@ TRIAL_PROMPT_SUGGESTIONS=3
 LOGIN_MAX_FAILURES=5
 LOGIN_MAX_FAILURES_PER_IP=30
 SIGNUPS_PER_IP_PER_DAY=3
+
+# A cycle with no new answer for this long is marked as stopped (default 20)
+STUCK_AFTER_MINUTES=20
 
 # CORS: origins allowed to call the API from a browser. Defaults to localhost only.
 # Set this to your deployed frontend, e.g. https://promptpulse\.example\.com
@@ -164,7 +169,7 @@ The backend mounts its API routers with and without the `/api` prefix. The front
 Every account gets a free trial, paid by the `DEMO_*` trial keys:
 
 - **2 free runs.** A run is one tracking cycle of up to 5 prompts on up to 2 engines, once. A run with fewer prompts still uses a whole run. Re-running a single prompt also uses a run. A run where every answer failed is given back.
-- **Cheap engines only:** GPT-4o mini, Gemini Flash, Llama 3.3 (OpenRouter and Groq) and Llama 3.1 8B. Other engines need the user's own key for that provider.
+- **Cheap engines only:** GPT-4o mini, Gemini 2.5 Flash (direct from Google), Llama 3.3 (OpenRouter and Groq) and Llama 3.1 8B. Only engines whose provider has a `DEMO_*` key are offered. Other engines need the user's own key for that provider.
 - **Web search on the trial uses Tavily "basic" depth** (1 credit per search instead of 2).
 - **3 free prompt-suggestion requests.** Model comparison isn't part of the trial and needs the user's own keys.
 - **The limits are lifted** when the user's own keys cover every engine in the run **and** they add a Tavily key. An AI key alone still leaves web search on the trial.
@@ -172,9 +177,9 @@ Every account gets a free trial, paid by the `DEMO_*` trial keys:
 
 ## Current limitations
 
-- Project schedule preferences are persisted, but automatic daily/weekly/monthly execution requires a scheduler/worker service to be configured.
-- Password changes are supported. Password-reset email delivery is not enabled until an email provider and reset-token flow are configured.
-- Tracking cycles run as FastAPI background tasks. On serverless hosts (Vercel) these can be stopped once the response is sent; a worker queue is needed for reliable long cycles.
+- **No scheduled runs yet.** The schedule option is shown as "coming soon": nothing would trigger the runs. It needs a job runner (see the next point) plus a cron trigger.
+- **Tracking cycles run as background tasks after the API replies.** On serverless hosts (Vercel) the function can be stopped soon after replying, leaving a cycle half done. A cycle with no new answer for `STUCK_AFTER_MINUTES` is closed as stopped (free runs that produced nothing are refunded, and the owner is notified), so it no longer blocks new cycles. Reliable long cycles need a long-running host (Render, Railway) or a queue such as Upstash QStash calling the API once per answer.
+- **No email.** Password reset is disabled ("coming soon") and notifications are in-app only. In-app alerts follow each user's settings in My Profile.
 - Provider API keys entered in My Profile remain in frontend memory and are cleared on logout or refresh. They are not persisted to the user account.
 - The administrator account is configured through environment variables and can't edit its profile through the registered-account profile endpoint.
 

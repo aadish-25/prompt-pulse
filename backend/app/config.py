@@ -14,6 +14,7 @@ OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "")
 AGENTROUTER_API_KEY = os.environ.get("AGENTROUTER_API_KEY", "")
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
 DEEPSEEK_API_KEY = os.environ.get("DEEPSEEK_API_KEY", "")
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 TAVILY_API_KEY = os.environ.get("TAVILY_API_KEY", "")
 CUSTOM_LLM_API_KEY = os.environ.get("LLM_API_KEY", "")
 CUSTOM_LLM_BASE_URL = os.environ.get("LLM_BASE_URL", "")
@@ -21,12 +22,15 @@ CUSTOM_LLM_BASE_URL = os.environ.get("LLM_BASE_URL", "")
 DEMO_OPENROUTER_API_KEY = os.environ.get("DEMO_OPENROUTER_API_KEY", "")
 DEMO_GROQ_API_KEY = os.environ.get("DEMO_GROQ_API_KEY", "")
 DEMO_TAVILY_API_KEY = os.environ.get("DEMO_TAVILY_API_KEY", "")
+DEMO_GEMINI_API_KEY = os.environ.get("DEMO_GEMINI_API_KEY", "")
 
 # Base URLs
 OPENROUTER_BASE_URL = os.environ.get("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
 AGENTROUTER_BASE_URL = os.environ.get("AGENTROUTER_BASE_URL", "https://co.agentrouter.org/v1")
 GROQ_BASE_URL = os.environ.get("GROQ_BASE_URL", "https://api.groq.com/openai/v1")
 DEEPSEEK_BASE_URL = os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com/v1")
+# Google's OpenAI-compatible endpoint for Gemini.
+GEMINI_BASE_URL = os.environ.get("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/")
 
 # Curated Models with Provider Prefixes
 SUPPORTED_MODELS = [
@@ -39,6 +43,9 @@ SUPPORTED_MODELS = [
     "GROQ: llama-3.3-70b-versatile",
     "GROQ: llama-3.1-8b-instant",
     "GROQ: mixtral-8x7b-32768",
+    # Google Gemini direct
+    "GM: gemini-2.5-flash",
+    "GM: gemini-2.5-flash-lite",
     # DeepSeek Direct
     "DS: deepseek-chat",
     "DS: deepseek-reasoner",
@@ -63,6 +70,12 @@ PROVIDER_CONFIG = {
         "name": "agentrouter",
         "base_url": AGENTROUTER_BASE_URL,
         "server_key": lambda: os.environ.get("AGENTROUTER_API_KEY", AGENTROUTER_API_KEY) or CUSTOM_LLM_API_KEY,
+    },
+    "GM": {
+        "name": "gemini",
+        "base_url": GEMINI_BASE_URL,
+        # Not LLM_API_KEY: a gateway key is meaningless to Google.
+        "server_key": lambda: os.environ.get("GEMINI_API_KEY", GEMINI_API_KEY),
     },
     "DS": {
         "name": "deepseek",
@@ -92,7 +105,18 @@ def _base_url_for(provider_url: str, is_byok: bool) -> str:
     return provider_url
 
 
-_TRIAL_KEYS = {"OR": lambda: DEMO_OPENROUTER_API_KEY, "GROQ": lambda: DEMO_GROQ_API_KEY}
+_TRIAL_KEYS = {
+    "OR": lambda: DEMO_OPENROUTER_API_KEY,
+    "GROQ": lambda: DEMO_GROQ_API_KEY,
+    "GM": lambda: DEMO_GEMINI_API_KEY,
+}
+
+
+def has_trial_key(model_name: str) -> bool:
+    """Whether the free trial has its own key for the provider this model bills to."""
+    raw = (model_name or "").strip()
+    prefix = raw.split(":", 1)[0].strip().upper() if ":" in raw else "OR"
+    return bool(_TRIAL_KEYS.get(prefix, lambda: "")())
 
 
 def resolve_llm(

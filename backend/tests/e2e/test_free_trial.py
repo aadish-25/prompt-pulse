@@ -51,7 +51,8 @@ def member(user_factory, project_factory, client):
 
 
 class TestAllowance:
-    def test_new_account_starts_with_two_runs(self, client, member):
+    def test_new_account_starts_with_two_runs(self, client, member, monkeypatch):
+        monkeypatch.setattr(config, "DEMO_OPENROUTER_API_KEY", "sk-or-trial")
         usage = _trial(client, member["headers"])
         assert usage["runs_used"] == 0
         assert usage["runs_limit"] == 2
@@ -331,3 +332,38 @@ class TestDemoAccountIsGone:
         res = _cycle(client, admin_headers, project["id"], models_=(CHEAP, CHEAP_GROQ, "OR: openai/gpt-4o"))
         assert res.status_code == 200, res.text
         assert _trial(client, admin_headers)["is_unlimited"] is True
+
+
+class TestGeminiDirect:
+    def test_gemini_routes_to_google_with_the_server_key(self, monkeypatch):
+        monkeypatch.setenv("GEMINI_API_KEY", "server-gemini")
+        client, model = resolve_llm("GM: gemini-2.5-flash", {})
+        assert model == "gemini-2.5-flash"
+        assert str(client.base_url).startswith("https://generativelanguage.googleapis.com/")
+        assert client.api_key == "server-gemini"
+
+    def test_users_gemini_key_is_read_from_its_header(self, client, member, monkeypatch):
+        from app.auth import get_byok_keys_from_request
+
+        class Req:
+            headers = {"X-Gemini-Key": " user-gemini "}
+
+        assert get_byok_keys_from_request(Req()) == {"gemini": "user-gemini"}
+        gm_client, _ = resolve_llm("GM: gemini-2.5-flash", {"gemini": "user-gemini"})
+        assert gm_client.api_key == "user-gemini"
+
+    def test_trial_gemini_uses_only_the_trial_gemini_key(self, monkeypatch):
+        monkeypatch.setenv("GEMINI_API_KEY", "server-gemini")
+        monkeypatch.setattr(config, "DEMO_GEMINI_API_KEY", "")
+        with pytest.raises(TrialNotConfigured):
+            resolve_llm("GM: gemini-2.5-flash", Credentials({}, trial=True))
+        monkeypatch.setattr(config, "DEMO_GEMINI_API_KEY", "trial-gemini")
+        gm_client, _ = resolve_llm("GM: gemini-2.5-flash", Credentials({}, trial=True))
+        assert gm_client.api_key == "trial-gemini"
+
+    def test_trial_lists_only_engines_with_a_trial_key(self, client, member, monkeypatch):
+        monkeypatch.setattr(config, "DEMO_OPENROUTER_API_KEY", "")
+        monkeypatch.setattr(config, "DEMO_GROQ_API_KEY", "gsk-trial")
+        monkeypatch.setattr(config, "DEMO_GEMINI_API_KEY", "")
+        models_ = _trial(client, member["headers"])["trial_models"]
+        assert models_ and all(m.startswith("GROQ:") for m in models_)

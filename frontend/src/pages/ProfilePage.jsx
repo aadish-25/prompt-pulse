@@ -1,13 +1,79 @@
 import { useEffect, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
-import { Button, Card, Field, PageHeader } from '../components/common/ui';
+import { Badge, Button, Card, Field, PageHeader, Spinner, Switch } from '../components/common/ui';
+import { apiGetNotificationPreferences, apiUpdateNotificationPreferences } from '../services/api';
 
 const KEY_FIELDS = [
   ['openrouter', 'OpenRouter', 'sk-or-…'],
   ['groq', 'Groq', 'gsk_…'],
   ['deepseek', 'DeepSeek', 'sk-…'],
+  ['gemini', 'Google Gemini', 'AIza…'],
   ['tavily', 'Tavily (web search)', 'tvly-…'],
 ];
+
+const PREFS = [
+  ['web_enabled', 'In-app alerts', 'Show alerts in the bell menu. Turning this off silences all of the below.'],
+  ['batch_complete', 'Tracking cycle finished', 'When a cycle you started is done.'],
+  ['batch_failed', 'Tracking cycle failed or stopped', 'When no answers came back, or the server stopped a cycle.'],
+];
+
+/** In-app alert settings. Saved on each toggle; email isn't sent yet, so it's shown but locked. */
+function NotificationSettings() {
+  const [prefs, setPrefs] = useState(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    apiGetNotificationPreferences()
+      .then(setPrefs)
+      .catch((e) => setError(e.message || 'Could not load notification settings.'));
+  }, []);
+
+  const toggle = async (key) => {
+    const next = { ...prefs, [key]: !prefs[key] };
+    setPrefs(next);
+    setError('');
+    try {
+      setPrefs(await apiUpdateNotificationPreferences({ [key]: next[key] }));
+    } catch (e) {
+      setPrefs(prefs);
+      setError(e.message || 'Could not save that change.');
+    }
+  };
+
+  return (
+    <Card title="Notifications">
+      {error && (
+        <p className="alert alert-error">
+          <span>{error}</span>
+        </p>
+      )}
+      {!prefs ? (
+        !error && <Spinner label="Loading…" />
+      ) : (
+        <ul className="pref-list">
+          {PREFS.map(([key, label, hint]) => (
+            <li key={key}>
+              <span>
+                {label}
+                <small>{hint}</small>
+              </span>
+              <Switch checked={Boolean(prefs[key])} label={label} onChange={() => toggle(key)} disabled={key !== 'web_enabled' && !prefs.web_enabled} />
+            </li>
+          ))}
+          <li>
+            <span>
+              <span>
+                Email <Badge>Coming soon</Badge>
+              </span>
+              <small>PromptPulse doesn’t send email yet.</small>
+            </span>
+            <Switch checked={false} label="Email (coming soon)" onChange={() => {}} disabled />
+          </li>
+        </ul>
+      )}
+    </Card>
+  );
+}
 
 export function ProfilePage({ profile = {}, trial = null, sessionKeys = {}, onSaveProfile, onChangePassword, onSaveKeys }) {
   const locked = Boolean(profile.is_admin && !profile.id);
@@ -119,6 +185,8 @@ export function ProfilePage({ profile = {}, trial = null, sessionKeys = {}, onSa
           </form>
         </Card>
       </div>
+
+      <NotificationSettings />
 
       <Card
         title="API keys"

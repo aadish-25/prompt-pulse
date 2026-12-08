@@ -12,7 +12,7 @@ const TRIAL = {
   engines_per_run: 2,
   suggestions_used: 0,
   suggestions_limit: 3,
-  trial_models: ['OR: openai/gpt-4o-mini', 'OR: google/gemini-2.5-flash', 'GROQ: llama-3.3-70b-versatile'],
+  trial_models: ['OR: openai/gpt-4o-mini', 'GM: gemini-2.5-flash', 'GROQ: llama-3.3-70b-versatile'],
 };
 const preset = (id) => PROVIDER_PRESETS.find((p) => p.id === id);
 const prompts = (n) => Array.from({ length: n }, (_, i) => ({ id: i + 1, text: `Prompt ${i + 1}`, active: true }));

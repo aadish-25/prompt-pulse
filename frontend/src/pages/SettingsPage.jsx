@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Pencil, Trash2 } from 'lucide-react';
-import { Badge, Button, Card, Field, PageHeader } from '../components/common/ui';
+import { Button, Card, Field, PageHeader } from '../components/common/ui';
 import { EngineGrid } from '../components/EngineGrid';
 import { splitList } from '../utils/formatters';
 
@@ -110,7 +110,7 @@ export function SettingsPage({ project, projectConfig, supportedModels, byokKeys
           </form>
         </Card>
 
-        <Card title="Engines & schedule" description="Engines used by default when you start a tracking cycle.">
+        <Card title="Default engines" description="Engines used by default when you start a tracking cycle.">
           <EngineGrid
             selected={draft.models || []}
             onChange={(models) => setDraft((d) => ({ ...d, models }))}
@@ -119,29 +119,16 @@ export function SettingsPage({ project, projectConfig, supportedModels, byokKeys
             trial={trial}
           />
           <div className="form-grid form-grid-tight">
-            <Field label="Frequency">
-              <select className="input" value={draft.frequency || 'manual'} onChange={(e) => setDraft((d) => ({ ...d, frequency: e.target.value }))}>
-                <option value="manual">Manual only</option>
-                <option value="daily">Daily</option>
-                <option value="weekly">Weekly</option>
-                <option value="monthly">Monthly</option>
+            <Field label="Automatic runs" hint="Scheduled runs need a job runner this app doesn’t have yet. Start runs by hand for now.">
+              <select className="input" value="manual" disabled>
+                <option value="manual">Manual only (schedules coming soon)</option>
               </select>
             </Field>
-            {draft.frequency !== 'manual' && (
-              <Field label="Time of day">
-                <input className="input" type="time" value={draft.scheduleTime || '09:00'} onChange={(e) => setDraft((d) => ({ ...d, scheduleTime: e.target.value }))} />
-              </Field>
-            )}
           </div>
-          {draft.frequency !== 'manual' && (
-            <p className="note">
-              <Badge tone="warn">Heads up</Badge> The schedule is saved, but automatic runs need a scheduler service that this deployment doesn’t run yet.
-            </p>
-          )}
           <div className="form-foot">
             <span className="muted small">{(draft.models || []).length} engines selected</span>
-            <Button onClick={() => save('engines', draft)} loading={saving === 'engines'} disabled={!(draft.models || []).length}>
-              Save engines & schedule
+            <Button onClick={() => save('engines', { ...draft, frequency: 'manual' })} loading={saving === 'engines'} disabled={!(draft.models || []).length}>
+              Save engines
             </Button>
           </div>
         </Card>

@@ -10,6 +10,7 @@ from app.auth import (
     UserContext,
 )
 from app import trial
+from app.services import run_lifecycle
 from app.logger import logger
 from app.core.cache import app_cache
 from app.api.projects import get_project_or_404
@@ -99,6 +100,7 @@ def start_batch(
     user: UserContext = Depends(get_current_user_optional),
 ):
     project = get_project_or_404(db, project_id, user)
+    run_lifecycle.expire_stuck_runs(db, project_id)
 
     # Guard against concurrent duplicate batches on the same project
     active_batch = (
@@ -163,6 +165,8 @@ def get_batch(batch_id: int, db: Session = Depends(get_db), user: UserContext = 
     if not batch:
         raise HTTPException(404, "Batch not found")
     get_project_or_404(db, batch.project_id, user)
+    if run_lifecycle.expire_stuck_runs(db, batch.project_id):
+        db.refresh(batch)
     return batch
 
 
@@ -203,27 +207,18 @@ def _run_cycle_background(
             cycle.failed_runs = failed
             cycle.status = "completed" if failed == 0 or completed > 0 else "failed"
             db.commit()
-
-            # user_id=None means "system-wide" to the notifications API, so a demo
-            # cycle must not create one: every account would see it.
-            if user_id:
-                db.add(
-                    models.Notification(
-                        user_id=user_id,
-                        title="Tracking cycle completed",
-                        message=f"Cycle #{cycle_id}: {completed} completed, {failed} failed.",
-                        category="tracking",
-                    )
-                )
-                db.commit()
+            run_lifecycle.notify_cycle_finished(db, cycle, user_id)
+            db.commit()
 
         app_cache.invalidate_prefix(f"project:{project_id}")
     except Exception as exc:
         logger.error(f"[CYCLE TASK ERROR] Cycle #{cycle_id}: {exc}", exc_info=True)
         try:
+            db.rollback()
             cycle = db.get(models.TrackingCycle, cycle_id)
             if cycle:
                 cycle.status = "failed"
+                run_lifecycle.notify_cycle_finished(db, cycle, user_id)
                 db.commit()
         except Exception:
             pass
@@ -258,6 +253,7 @@ def start_multi_model_cycle(
 ):
     """Executes or queues batches across multiple selected engines in a tracking cycle."""
     project = get_project_or_404(db, project_id, user)
+    run_lifecycle.expire_stuck_runs(db, project_id)
 
     # Concurrency check
     active_cycle = (
@@ -391,6 +387,8 @@ def get_cycle(
     if not cycle:
         raise HTTPException(404, "Cycle not found")
     get_project_or_404(db, cycle.project_id, user)
+    if run_lifecycle.expire_stuck_runs(db, cycle.project_id):
+        db.refresh(cycle)
 
     batches = (
         db.query(models.TrackingBatch)

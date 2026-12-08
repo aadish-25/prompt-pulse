@@ -126,7 +126,7 @@ export function Field({ label, hint, children, className }) {
   );
 }
 
-export function Switch({ checked, onChange, label }) {
+export function Switch({ checked, onChange, label, disabled = false }) {
   return (
     <button
       type="button"
@@ -136,6 +136,7 @@ export function Switch({ checked, onChange, label }) {
       title={label}
       className={cx('switch', checked && 'is-on')}
       onClick={onChange}
+      disabled={disabled}
     >
       <i aria-hidden />
     </button>

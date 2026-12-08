@@ -148,7 +148,7 @@ def get_byok_keys_from_request(request: Request) -> dict[str, str]:
     if hasattr(raw_headers, "items"):
         headers_lower = {str(k).lower(): v for k, v in raw_headers.items()}
     elif hasattr(raw_headers, "get"):
-        for header_name in ["x-openrouter-key", "x-groq-key", "x-deepseek-key", "x-tavily-key"]:
+        for header_name in ["x-openrouter-key", "x-groq-key", "x-deepseek-key", "x-gemini-key", "x-tavily-key"]:
             val = raw_headers.get(header_name)
             if val is not None:
                 headers_lower[header_name] = val
@@ -163,6 +163,9 @@ def get_byok_keys_from_request(request: Request) -> dict[str, str]:
     if deepseek := headers_lower.get("x-deepseek-key"):
         if isinstance(deepseek, str) and deepseek.strip():
             keys["deepseek"] = deepseek.strip()
+    if gemini := headers_lower.get("x-gemini-key"):
+        if isinstance(gemini, str) and gemini.strip():
+            keys["gemini"] = gemini.strip()
     if tavily := headers_lower.get("x-tavily-key"):
         if isinstance(tavily, str) and tavily.strip():
             keys["tavily"] = tavily.strip()
