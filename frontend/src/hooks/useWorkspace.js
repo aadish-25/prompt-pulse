@@ -10,6 +10,7 @@ import {
   apiDeletePrompt,
   apiDeleteProject,
   apiGenerateVariants,
+  apiGetAdminUsage,
   apiGetCacheStats,
   apiGetCycle,
   apiGetHealth,
@@ -78,6 +79,7 @@ export function useWorkspace() {
   const [intentLoading, setIntentLoading] = useState(false);
   const [cacheStats, setCacheStats] = useState(null);
   const [apiHealth, setApiHealth] = useState(null);
+  const [adminUsage, setAdminUsage] = useState(null);
   const [diagnosticsLoading, setDiagnosticsLoading] = useState(false);
 
   const toastTimer = useRef(0);
@@ -435,8 +437,9 @@ export function useWorkspace() {
 
   const loadDiagnostics = useCallback(async () => {
     setDiagnosticsLoading(true);
-    const [cache, health] = await Promise.allSettled([apiGetCacheStats(), apiGetHealth()]);
+    const [cache, health, usage] = await Promise.allSettled([apiGetCacheStats(), apiGetHealth(), apiGetAdminUsage()]);
     setCacheStats(cache.status === 'fulfilled' ? cache.value : null);
+    setAdminUsage(usage.status === 'fulfilled' ? usage.value : null);
     setApiHealth(health.status === 'fulfilled' ? health.value : { status: 'unreachable' });
     setDiagnosticsLoading(false);
   }, []);
@@ -472,6 +475,7 @@ export function useWorkspace() {
     intentLoading,
     cacheStats,
     apiHealth,
+    adminUsage,
     diagnosticsLoading,
     loadDiagnostics,
     handleCreateProject,

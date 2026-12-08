@@ -32,7 +32,7 @@ export const NAV = [
   {
     label: 'Admin',
     adminOnly: true,
-    items: [{ id: 'diagnostics', label: 'Diagnostics', icon: Wrench }],
+    items: [{ id: 'diagnostics', label: 'Admin', icon: Wrench }],
   },
 ];
 
@@ -53,7 +53,7 @@ export function pageFromPath(pathname) {
 
 export const pathForPage = (id) => (id === 'overview' ? '/dashboard' : `/${id}`);
 
-export const AUTH_PATHS = { landing: '/', login: '/login', register: '/register' };
+export const AUTH_PATHS = { landing: '/', login: '/login', register: '/register', forgot: '/forgot-password', reset: '/reset-password' };
 
 export function authViewFromPath(pathname) {
   return Object.entries(AUTH_PATHS).find(([, p]) => p === pathname)?.[0] || 'landing';

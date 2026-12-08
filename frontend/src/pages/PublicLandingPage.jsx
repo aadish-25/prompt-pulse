@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { BrandMark, Wordmark } from '../components/common/brand';
 import { Button, Field } from '../components/common/ui';
 import { ThemeToggle } from '../components/common/ThemeToggle';
+import { apiRequestPasswordReset } from '../services/api';
 
 function AnswerPreview() {
   return (
@@ -57,7 +58,95 @@ function PasswordInput(props) {
   );
 }
 
-function AuthForm({ view, setView, onSignIn, onRegister, loading, error }) {
+function ForgotPassword({ setView }) {
+  const [address, setAddress] = useState('');
+  const [state, setState] = useState({ busy: false, sent: false, error: '' });
+  return (
+    <>
+      <h1>Reset your password</h1>
+      {state.sent ? (
+        <p className="auth-sub">
+          If an account uses <strong>{address}</strong>, we’ve sent it a link to set a new password. The link works for 30 minutes. Check spam if it
+          doesn’t arrive.
+        </p>
+      ) : (
+        <form
+          className="form"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setState({ busy: true, sent: false, error: '' });
+            try {
+              await apiRequestPasswordReset(address.trim());
+              setState({ busy: false, sent: true, error: '' });
+            } catch (err) {
+              setState({ busy: false, sent: false, error: err.message || 'Could not send the email. Try again.' });
+            }
+          }}
+        >
+          <p className="muted auth-sub">Enter the email on your account and we’ll send you a link.</p>
+          <Field label="Email">
+            <input className="input" required autoFocus type="email" autoComplete="email" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="you@company.com" />
+          </Field>
+          {state.error && <p className="error-text" role="alert">{state.error}</p>}
+          <Button type="submit" loading={state.busy} className="btn-block">
+            Send reset link
+          </Button>
+        </form>
+      )}
+      <p className="auth-alt">
+        <button type="button" className="link" onClick={() => setView('login')}>
+          Back to log in
+        </button>
+      </p>
+    </>
+  );
+}
+
+function ResetPassword({ setView, onReset, loading, error }) {
+  const token = new URLSearchParams(window.location.search).get('token') || '';
+  const [password, setPassword] = useState('');
+  if (!token) {
+    return (
+      <>
+        <h1>This link isn’t complete</h1>
+        <p className="muted auth-sub">Open the link from the email again, or ask for a new one.</p>
+        <Button className="btn-block" onClick={() => setView('forgot')}>
+          Get a new link
+        </Button>
+      </>
+    );
+  }
+  return (
+    <>
+      <h1>Choose a new password</h1>
+      <form
+        className="form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onReset({ token, password });
+        }}
+      >
+        <Field label="New password" hint="8+ characters">
+          <PasswordInput required autoFocus minLength={8} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" />
+        </Field>
+        {error && <p className="error-text" role="alert">{error}</p>}
+        <Button type="submit" loading={loading} className="btn-block">
+          Set password and log in
+        </Button>
+      </form>
+      <p className="muted small">This logs you out everywhere else.</p>
+      {error && (
+        <p className="auth-alt">
+          <button type="button" className="link" onClick={() => setView('forgot')}>
+            Get a new link
+          </button>
+        </p>
+      )}
+    </>
+  );
+}
+
+function AuthForm({ view, setView, onSignIn, onRegister, onReset, resetEnabled, loading, error }) {
   const [login, setLogin] = useState({ username: '', password: '' });
   const [reg, setReg] = useState({ username: '', email: '', password: '' });
 
@@ -89,10 +178,16 @@ function AuthForm({ view, setView, onSignIn, onRegister, loading, error }) {
             </Button>
           </form>
           <p className="auth-alt">
-            {/* Kept visible but disabled until an email provider is set up. */}
-            <button type="button" className="link" disabled aria-disabled="true" title="Password reset is coming soon">
-              Forgot password? <span className="muted">(coming soon)</span>
-            </button>
+            {resetEnabled ? (
+              <button type="button" className="link" onClick={() => setView('forgot')}>
+                Forgot password?
+              </button>
+            ) : (
+              // Kept visible but disabled until the server can send email.
+              <button type="button" className="link" disabled aria-disabled="true" title="Password reset is coming soon">
+                Forgot password? <span className="muted">(coming soon)</span>
+              </button>
+            )}
             <span>
               New here?{' '}
               <button type="button" className="link" onClick={() => setView('register')}>
@@ -141,11 +236,13 @@ function AuthForm({ view, setView, onSignIn, onRegister, loading, error }) {
         </>
       )}
 
+      {view === 'forgot' && <ForgotPassword setView={setView} />}
+      {view === 'reset' && <ResetPassword setView={setView} onReset={onReset} loading={loading} error={error} />}
     </div>
   );
 }
 
-export function PublicLandingPage({ view, setView, onSignIn, onRegister, loading, error }) {
+export function PublicLandingPage({ view, setView, onSignIn, onRegister, onReset, resetEnabled = false, loading, error }) {
   return (
     <div className="public">
       <header className="public-nav">
@@ -200,7 +297,16 @@ export function PublicLandingPage({ view, setView, onSignIn, onRegister, loading
         </main>
       ) : (
         <main className="auth">
-          <AuthForm view={view} setView={setView} onSignIn={onSignIn} onRegister={onRegister} loading={loading} error={error} />
+          <AuthForm
+            view={view}
+            setView={setView}
+            onSignIn={onSignIn}
+            onRegister={onRegister}
+            onReset={onReset}
+            resetEnabled={resetEnabled}
+            loading={loading}
+            error={error}
+          />
         </main>
       )}
 

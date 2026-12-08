@@ -11,17 +11,28 @@ export const PROVIDER_PRESETS = [
 
 export const DEFAULT_ENGINE = PROVIDER_PRESETS[0].model;
 
+const AI_PROVIDERS = ['openrouter', 'groq', 'gemini', 'deepseek'];
+
+/**
+ * True when the user has their own web-search key and at least one AI key. Runs then
+ * use only their keys, with no trial limits, on the engines those keys cover.
+ */
+export const usesOwnKeys = (byokKeys = {}) => Boolean(byokKeys.tavily) && AI_PROVIDERS.some((p) => byokKeys[p]);
+
 /**
  * Whether an engine can be picked, and the short label shown under it.
  * - With the user's own key for its provider it's always available.
- * - On the free trial only the trial's cheap models are; the rest are locked
- *   behind the user's own key.
+ * - With their own AI + Tavily keys, only the engines those keys cover.
+ * - Otherwise (free trial) the trial's cheap models, plus engines they have a key for.
  * - The unlimited administrator can use whatever the server supports.
  */
 export function engineAvailability(preset, supportedModels = [], byokKeys = {}, trial = null) {
   if (byokKeys[preset.keyProvider]) return { available: true, reason: 'Your key' };
   const locked = { available: false, locked: true, reason: `Needs your ${preset.route} key` };
-  if (trial && !trial.is_unlimited) {
+  if (trial?.is_unlimited) return supportedModels.includes(preset.model) ? { available: true, reason: preset.route } : locked;
+  // With your own keys you pick from your own engines; trial engines aren't mixed in.
+  if (usesOwnKeys(byokKeys)) return locked;
+  if (trial) {
     return (trial.trial_models || []).includes(preset.model) ? { available: true, freeTrial: true, reason: 'Free trial' } : locked;
   }
   if (supportedModels.includes(preset.model)) return { available: true, reason: preset.route };
@@ -44,7 +55,8 @@ export const ownKeysCoverRun = (models = [], byokKeys = {}) =>
 
 /** First of `models` the user can run now (own key, or included in the trial); else the trial's first model. */
 export function pickUsableModel(models = [], trial = null, byokKeys = {}) {
-  const usable = (m) => byokKeys[providerForModel(m)] || !trial || trial.is_unlimited || (trial.trial_models || []).includes(m);
+  const usable = (m) =>
+    byokKeys[providerForModel(m)] || !trial || trial.is_unlimited || (!usesOwnKeys(byokKeys) && (trial.trial_models || []).includes(m));
   return models.find(usable) || (trial && !trial.is_unlimited ? trial.trial_models?.[0] : models[0]);
 }
 

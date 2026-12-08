@@ -12,13 +12,13 @@ const KEY_FIELDS = [
 ];
 
 const PREFS = [
-  ['web_enabled', 'In-app alerts', 'Show alerts in the bell menu. Turning this off silences all of the below.'],
+  ['web_enabled', 'In-app alerts', 'Show alerts in the bell menu.'],
   ['batch_complete', 'Tracking cycle finished', 'When a cycle you started is done.'],
   ['batch_failed', 'Tracking cycle failed or stopped', 'When no answers came back, or the server stopped a cycle.'],
 ];
 
-/** In-app alert settings. Saved on each toggle; email isn't sent yet, so it's shown but locked. */
-function NotificationSettings() {
+/** Alert settings, saved on each toggle. Email shows as coming soon until the server can send it. */
+function NotificationSettings({ emailEnabled = false }) {
   const [prefs, setPrefs] = useState(null);
   const [error, setError] = useState('');
 
@@ -57,17 +57,25 @@ function NotificationSettings() {
                 {label}
                 <small>{hint}</small>
               </span>
-              <Switch checked={Boolean(prefs[key])} label={label} onChange={() => toggle(key)} disabled={key !== 'web_enabled' && !prefs.web_enabled} />
+              <Switch checked={Boolean(prefs[key])} label={label} onChange={() => toggle(key)} disabled={key !== 'web_enabled' && !prefs.web_enabled && !(emailEnabled && prefs.email_enabled)} />
             </li>
           ))}
           <li>
             <span>
-              <span>
-                Email <Badge>Coming soon</Badge>
-              </span>
-              <small>PromptPulse doesn’t send email yet.</small>
+              {emailEnabled ? (
+                'Email me too'
+              ) : (
+                <span>
+                  Email <Badge>Coming soon</Badge>
+                </span>
+              )}
+              <small>{emailEnabled ? 'Sends the alerts you turned on above to your account email.' : 'This server doesn’t send email yet.'}</small>
             </span>
-            <Switch checked={false} label="Email (coming soon)" onChange={() => {}} disabled />
+            {emailEnabled ? (
+              <Switch checked={Boolean(prefs.email_enabled)} label="Email me too" onChange={() => toggle('email_enabled')} />
+            ) : (
+              <Switch checked={false} label="Email (coming soon)" onChange={() => {}} disabled />
+            )}
           </li>
         </ul>
       )}
@@ -75,14 +83,142 @@ function NotificationSettings() {
   );
 }
 
-export function ProfilePage({ profile = {}, trial = null, sessionKeys = {}, onSaveProfile, onChangePassword, onSaveKeys }) {
-  const locked = Boolean(profile.is_admin && !profile.id);
-  const lockReason = 'The system administrator account is configured with ADMIN_USERNAME / ADMIN_PASSWORD on the server.';
+/** Your own provider keys: saved to the account (encrypted) when the server allows it, else kept in this tab. */
+function KeysCard({ trial, keys }) {
+  const { storageEnabled, savedKeys = [], byokKeys = {}, saveKey, removeKey, applyMemoryKeys } = keys;
+  const [drafts, setDrafts] = useState({});
+  const [editing, setEditing] = useState('');
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const savedBy = Object.fromEntries(savedKeys.map((k) => [k.provider, k]));
+
+  const act = async (provider, fn) => {
+    setBusy(provider);
+    setError('');
+    try {
+      await fn();
+      setDrafts((d) => ({ ...d, [provider]: '' }));
+      setEditing('');
+    } catch (e) {
+      setError(e.message || 'Could not save that key.');
+    } finally {
+      setBusy('');
+    }
+  };
+
+  return (
+    <Card
+      title="API keys"
+      description="Add an AI key and a Tavily key and your runs use your keys, with no limits, on the engines those keys cover. Scheduled runs use saved keys."
+    >
+      {trial && !trial.is_unlimited && (
+        <div className="trial-note">
+          <p>
+            <strong>Free trial:</strong> {trial.runs_left} of {trial.runs_limit} free runs left (up to {trial.prompts_per_run} prompts on{' '}
+            {trial.engines_per_run} engines each). With only an AI key, you can use its engines but web search still uses your free runs.
+          </p>
+        </div>
+      )}
+      {error && (
+        <p className="alert alert-error">
+          <span>{error}</span>
+        </p>
+      )}
+      {storageEnabled ? (
+        <ul className="key-list">
+          {KEY_FIELDS.map(([id, label, placeholder]) => {
+            const saved = savedBy[id];
+            const open = !saved || editing === id;
+            return (
+              <li key={id}>
+                <span className="key-name">{label}</span>
+                {open ? (
+                  <form
+                    className="key-form"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      act(id, () => saveKey(id, drafts[id] || ''));
+                    }}
+                  >
+                    <input
+                      className="input mono"
+                      type="password"
+                      autoComplete="off"
+                      spellCheck={false}
+                      aria-label={`${label} key`}
+                      placeholder={placeholder}
+                      value={drafts[id] || ''}
+                      onChange={(e) => setDrafts((d) => ({ ...d, [id]: e.target.value }))}
+                    />
+                    <Button type="submit" size="sm" variant="secondary" loading={busy === id} disabled={!(drafts[id] || '').trim()}>
+                      Save
+                    </Button>
+                    {saved && (
+                      <Button size="sm" variant="ghost" onClick={() => setEditing('')}>
+                        Cancel
+                      </Button>
+                    )}
+                  </form>
+                ) : (
+                  <span className="key-saved">
+                    <span className="mono muted">•••• {saved.last4}</span>
+                    <Button size="sm" variant="ghost" onClick={() => setEditing(id)}>
+                      Replace
+                    </Button>
+                    <Button size="sm" variant="ghost" loading={busy === id} onClick={() => act(id, () => removeKey(id))}>
+                      Remove
+                    </Button>
+                  </span>
+                )}
+              </li>
+            );
+          })}
+          <li className="muted small">Saved encrypted on your account. PromptPulse shows only the last 4 characters.</li>
+        </ul>
+      ) : (
+        <form
+          className="form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            applyMemoryKeys({ ...byokKeys, ...drafts });
+          }}
+        >
+          <div className="form-grid">
+            {KEY_FIELDS.map(([id, label, placeholder]) => (
+              <Field key={id} label={label}>
+                <input
+                  className="input mono"
+                  type="password"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={drafts[id] ?? byokKeys[id] ?? ''}
+                  placeholder={placeholder}
+                  onChange={(e) => setDrafts((d) => ({ ...d, [id]: e.target.value }))}
+                />
+              </Field>
+            ))}
+          </div>
+          <div className="form-foot">
+            <span className="muted small">This server can't store keys, so they're kept in this tab only and cleared on refresh.</span>
+            <Button type="submit" variant="secondary">
+              Use these keys
+            </Button>
+          </div>
+        </form>
+      )}
+    </Card>
+  );
+}
+
+export function ProfilePage({ profile = {}, trial = null, keys = {}, emailEnabled = false, onSaveProfile, onChangePassword }) {
+  // The administrator's username and password are set on the server (ADMIN_USERNAME / ADMIN_PASSWORD).
+  const isAdmin = Boolean(profile.is_admin);
+  const locked = isAdmin && !profile.id; // an old admin session without an account row
+  const lockReason = 'The administrator’s username and password are set on the server (ADMIN_USERNAME and ADMIN_PASSWORD).';
 
   const [details, setDetails] = useState({ username: '', email: '', avatar_url: null });
   const [avatarError, setAvatarError] = useState('');
   const [passwords, setPasswords] = useState({ current_password: '', new_password: '' });
-  const [keys, setKeys] = useState(sessionKeys);
   const [busy, setBusy] = useState('');
 
   useEffect(() => {
@@ -110,9 +246,9 @@ export function ProfilePage({ profile = {}, trial = null, sessionKeys = {}, onSa
 
   return (
     <>
-      <PageHeader title="Profile" description="Your account and the API keys used in this browser session." />
+      <PageHeader title="Profile" description="Your account, alerts and API keys." />
 
-      {locked && (
+      {isAdmin && (
         <div className="alert alert-info" role="status" data-testid="locked-profile-note">
           <ShieldCheck size={16} aria-hidden />
           <span>{lockReason}</span>
@@ -146,7 +282,7 @@ export function ProfilePage({ profile = {}, trial = null, sessionKeys = {}, onSa
                 pattern="[A-Za-z0-9_.\-]{3,80}"
                 title="3–80 characters: letters, numbers, dot, dash or underscore"
                 required
-                disabled={locked}
+                disabled={isAdmin}
               />
             </Field>
             <Field label="Email">
@@ -171,14 +307,14 @@ export function ProfilePage({ profile = {}, trial = null, sessionKeys = {}, onSa
             }}
           >
             <Field label="Current password">
-              <input className="input" type="password" autoComplete="current-password" value={passwords.current_password} onChange={(e) => setPasswords((p) => ({ ...p, current_password: e.target.value }))} required disabled={locked} />
+              <input className="input" type="password" autoComplete="current-password" value={passwords.current_password} onChange={(e) => setPasswords((p) => ({ ...p, current_password: e.target.value }))} required disabled={isAdmin} />
             </Field>
             <Field label="New password" hint="At least 8 characters">
-              <input className="input" type="password" autoComplete="new-password" minLength={8} value={passwords.new_password} onChange={(e) => setPasswords((p) => ({ ...p, new_password: e.target.value }))} required disabled={locked} />
+              <input className="input" type="password" autoComplete="new-password" minLength={8} value={passwords.new_password} onChange={(e) => setPasswords((p) => ({ ...p, new_password: e.target.value }))} required disabled={isAdmin} />
             </Field>
             <div className="form-foot">
               <span />
-              <Button type="submit" variant="secondary" disabled={locked || passwords.new_password.length < 8 || !passwords.current_password} loading={busy === 'password'}>
+              <Button type="submit" variant="secondary" disabled={isAdmin || passwords.new_password.length < 8 || !passwords.current_password} loading={busy === 'password'}>
                 Update password
               </Button>
             </div>
@@ -186,43 +322,9 @@ export function ProfilePage({ profile = {}, trial = null, sessionKeys = {}, onSa
         </Card>
       </div>
 
-      <NotificationSettings />
+      <NotificationSettings emailEnabled={emailEnabled} />
 
-      <Card
-        title="API keys"
-        description="With a key for every engine in a run plus a Tavily key, runs are billed to you and have no limits. Keys stay in this browser tab only."
-      >
-        {trial && !trial.is_unlimited && (
-          <div className="trial-note">
-            <p>
-              <strong>Free trial:</strong> {trial.runs_left} of {trial.runs_limit} free runs left (up to {trial.prompts_per_run} prompts on{' '}
-              {trial.engines_per_run} engines each). Add an AI key <em>and</em> a Tavily key to track without limits; with only an AI key, web search
-              still uses your free runs.
-            </p>
-          </div>
-        )}
-        <form
-          className="form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            onSaveKeys(keys);
-          }}
-        >
-          <div className="form-grid">
-            {KEY_FIELDS.map(([id, label, placeholder]) => (
-              <Field key={id} label={label}>
-                <input className="input mono" type="password" autoComplete="off" spellCheck={false} value={keys[id] || ''} placeholder={placeholder} onChange={(e) => setKeys((k) => ({ ...k, [id]: e.target.value }))} />
-              </Field>
-            ))}
-          </div>
-          <div className="form-foot">
-            <span className="muted small">Kept in memory only. Cleared when you refresh or log out; never stored by PromptPulse.</span>
-            <Button type="submit" variant="secondary">
-              Use these keys
-            </Button>
-          </div>
-        </form>
-      </Card>
+      <KeysCard trial={trial} keys={keys} />
     </>
   );
 }

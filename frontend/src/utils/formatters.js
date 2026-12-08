@@ -6,13 +6,20 @@ export const number = (v) => new Intl.NumberFormat('en-US').format(Number(v || 0
 
 export const seconds = (ms) => (ms ? `${(ms / 1000).toFixed(1)}s` : '—');
 
-export const shortDate = (value) =>
-  value ? new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '—';
+/**
+ * The API stores times in UTC and sends them without a zone ("2026-12-08T09:00:00"),
+ * which browsers would read as local time. Treat a zone-less timestamp as UTC.
+ */
+export const toDate = (value) => {
+  if (value instanceof Date) return value;
+  const s = String(value);
+  return new Date(/T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(s) ? `${s}Z` : s);
+};
+
+export const shortDate = (value) => (value ? toDate(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '—');
 
 export const dateTime = (value) =>
-  value
-    ? new Date(value).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
-    : '—';
+  value ? toDate(value).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—';
 
 export const domainName = (value = '') => {
   const raw = String(value || '').trim();
