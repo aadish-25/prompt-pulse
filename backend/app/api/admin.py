@@ -1,5 +1,6 @@
 """Feature switches for the UI, and the administrator's usage overview."""
 import os
+import time
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Query
@@ -149,4 +150,124 @@ def admin_usage(db: Session = Depends(get_db), _admin: UserContext = Depends(req
                 "trial": {p: configured(v) for p, v in (("openrouter", "DEMO_OPENROUTER_API_KEY"), ("groq", "DEMO_GROQ_API_KEY"), ("gemini", "DEMO_GEMINI_API_KEY"), ("tavily", "DEMO_TAVILY_API_KEY"))},
             },
         },
+    }
+
+
+# ── Observability ──────────────────────────────────────────────────────────────
+# Reliability and speed of real answers over a time range. The fabricated demo
+# project is left out, so every number here comes from real engine calls.
+
+OBSERVABILITY_RANGES = {"24h": timedelta(hours=24), "7d": timedelta(days=7), "30d": timedelta(days=30), "90d": timedelta(days=90)}
+_RATE_LIMIT_MARKERS = ("429", "402", "rate limit", "rate-limit", "ratelimit", "too many requests", "quota")
+
+
+def percentile(values: list[int], pct: float) -> int | None:
+    """Nearest-rank percentile (the value at or below which pct% of values fall)."""
+    if not values:
+        return None
+    ordered = sorted(values)
+    rank = max(1, -(-len(ordered) * pct // 100))  # ceil(n * pct / 100)
+    return int(ordered[int(rank) - 1])
+
+
+def is_rate_limit_error(error: str | None) -> bool:
+    text = (error or "").lower()
+    return any(marker in text for marker in _RATE_LIMIT_MARKERS)
+
+
+def _rate(part: int, whole: int) -> float | None:
+    return round(part / whole * 100, 1) if whole else None
+
+
+def _summarise(rows: list) -> dict:
+    """Counts, success rate, latency percentiles and fallback share for answer rows
+    of (status, duration_ms, answered_by, error)."""
+    done = [r for r in rows if r.status == "done"]
+    failed = [r for r in rows if r.status == "failed"]
+    finished = len(done) + len(failed)
+    fallback = sum(1 for r in done if r.answered_by)
+    limited_failed = sum(1 for r in failed if is_rate_limit_error(r.error))
+    rate_limited = fallback + limited_failed
+    latencies = [r.duration_ms for r in done if r.duration_ms is not None]
+    return {
+        "answers": finished,
+        "done": len(done),
+        "failed": len(failed),
+        "in_progress": sum(1 for r in rows if r.status in ("queued", "running")),
+        "success_rate_pct": _rate(len(done), finished),
+        "latency_ms": {
+            "p50": percentile(latencies, 50),
+            "p95": percentile(latencies, 95),
+            "mean": int(sum(latencies) / len(latencies)) if latencies else None,
+            "samples": len(latencies),
+        },
+        # An engine hit a rate limit (429/402) on this answer: either a free fallback
+        # answered it, or it failed with a rate-limit error.
+        "rate_limited": rate_limited,
+        "rate_limited_pct": _rate(rate_limited, finished),
+        "fallback_answers": fallback,
+        "fallback_share_pct": _rate(fallback, len(done)),
+        "rate_limit_failures": limited_failed,
+        # Of the answers that hit a rate limit, how many failover still answered.
+        "failover_recovery_pct": _rate(fallback, rate_limited),
+    }
+
+
+@router.get("/admin/observability")
+def admin_observability(
+    window: str = Query("7d", alias="range", pattern="^(24h|7d|30d|90d|all)$"),
+    db: Session = Depends(get_db),
+    _admin: UserContext = Depends(require_admin_user),
+):
+    """Answer latency, success rate, rate-limit failover and cache hit rate."""
+    from app.config import DEMO_PROJECT_NAME
+    from app.core.cache import app_cache
+
+    now = _utcnow()
+    start = now - OBSERVABILITY_RANGES[window] if window in OBSERVABILITY_RANGES else None
+    E = models.PromptExecution
+    query = (
+        db.query(E.status, E.duration_ms, E.answered_by, E.error, E.model, E.created_at)
+        .join(models.Prompt, models.Prompt.id == E.prompt_id)
+        .join(models.Project, models.Project.id == models.Prompt.project_id)
+        .filter(models.Project.brand_name != DEMO_PROJECT_NAME)
+    )
+    if start is not None:
+        query = query.filter(E.created_at >= start)
+    rows = query.all()
+
+    by_engine: dict[str, list] = {}
+    by_day: dict[str, list] = {}
+    for r in rows:
+        by_engine.setdefault(r.model or "unknown", []).append(r)
+        if r.created_at:
+            by_day.setdefault(r.created_at.date().isoformat(), []).append(r)
+
+    engines = [{"model": model, **_summarise(group)} for model, group in by_engine.items()]
+    engines.sort(key=lambda e: -e["answers"])
+    days = [{"date": day, **_summarise(by_day[day])} for day in sorted(by_day)]
+
+    cooling = 0
+    for key, value in db.query(models.SystemState.key, models.SystemState.value).filter(models.SystemState.key.like("cd:%")):
+        try:
+            if float((value or {}).get("until") or 0) > time.time():
+                cooling += 1
+        except (TypeError, ValueError, AttributeError):
+            continue
+
+    try:
+        cache = app_cache.stats()
+    except Exception:  # a broken cache must not hide the rest
+        cache = None
+
+    return {
+        "range": window,
+        "since": start.isoformat() + "Z" if start else None,
+        "until": now.isoformat() + "Z",
+        "excludes": [DEMO_PROJECT_NAME],
+        "totals": _summarise(rows),
+        "by_engine": engines,
+        "by_day": days,
+        "cooldowns_active": cooling,
+        "cache": cache,
     }

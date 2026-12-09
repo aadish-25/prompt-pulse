@@ -7,6 +7,10 @@ load_dotenv()
 
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
 ROUNDS = 1
+
+# The fabricated demo project (scripts/seed_demo_project.py). Its made-up answers
+# are left out of every real measurement, such as /admin/observability.
+DEMO_PROJECT_NAME = "Fabricated freeCodeCamp"
 MAX_SEARCH_STEPS = 5
 
 # Server Provider API Keys (Fallbacks)
