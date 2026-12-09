@@ -30,7 +30,7 @@ The app tracks six engines by their familiar names. Behind each name is a free m
 | ChatGPT | `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free` | OpenRouter (`OR:`) |
 | Gemini | `gemini-3-flash-preview` | Google AI Studio (`GM:`) |
 | Perplexity | `gemini-flash-lite-latest` | Google AI Studio (`GM:`) |
-| Claude | `recursive/flint-v1.1:free` | OpenRouter (`OR:`) |
+| Claude | `meta/muse-ember-1.1:free` | OpenRouter (`OR:`) |
 | AI Mode | `gemini-3.5-flash-lite` | Google AI Studio (`GM:`) |
 | DeepSeek | `liquid/lfm-3-1.7b:free` | OpenRouter (`OR:`) |
 

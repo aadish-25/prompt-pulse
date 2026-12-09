@@ -7,7 +7,7 @@ from urllib.parse import urlparse
 from pydantic import BaseModel
 import openai
 from openai import OpenAI
-from app.core.model_health import call_with_fallback, cooling_until
+from app.core.model_health import call_with_fallback, cooling_until, fallbacks_for
 from app.core.retry import with_retries
 from app.services.search import search
 from app.trial import TrialNotConfigured, is_trial
@@ -35,16 +35,44 @@ PARALLEL_SEARCHES = 3
 _fallbacks_used: ContextVar[list[str] | None] = ContextVar("fallbacks_used", default=None)
 
 
+ANSWER_MAX_TOKENS = 4000
+DEFAULT_MAX_TOKENS = 1500
+# Backup models tried, in order, when an engine writes an empty answer.
+EMPTY_ANSWER_FALLBACKS = 2
+
+
+class EmptyAnswer(RuntimeError):
+    """The engine finished without writing an answer."""
+
+
+def _provider_glitch(exc: BaseException) -> bool:
+    """OpenRouter's "Provider returned error" 400: the model's host failed this
+    request, not our request being wrong. Another model can answer it."""
+    return isinstance(exc, openai.BadRequestError) and "provider returned error" in str(exc).lower()
+
+
+def _is_openrouter(model: str) -> bool:
+    return model.split(":", 1)[0].strip().upper() == "OR" if ":" in model else False
+
+
 def _chat_completion_with_retry(user_keys: dict[str, str] | None = None, **kwargs):
     """One chat call with the shared retry rule, on the model asked for or, while
     that model is rate-limited, on its free fallback (see app.core.model_health)."""
     raw_model = kwargs.pop("model")
-    kwargs.setdefault("max_tokens", 1500)
 
     def call(candidate, client, clean_model):
+        extra = dict(kwargs)
+        if _is_openrouter(candidate):
+            # The free OpenRouter models think before they write, and the thinking
+            # counts against max_tokens: at 1500 they often ran out before writing
+            # any answer. Keep the thinking short and give the answer room.
+            extra.setdefault("max_tokens", ANSWER_MAX_TOKENS)
+            extra.setdefault("extra_body", {"reasoning": {"effort": "low"}})
+        else:
+            extra.setdefault("max_tokens", DEFAULT_MAX_TOKENS)
         # A 429 hands over to the next key or model at once instead of waiting it out.
         return with_retries(
-            lambda: client.chat.completions.create(model=clean_model, **kwargs),
+            lambda: client.chat.completions.create(model=clean_model, **extra),
             label=f"chat {candidate}",
             retry_rate_limits=False,
         )
@@ -178,7 +206,7 @@ def _run_self_searching(prompt: str, model: str, user_keys) -> "PromptResult | N
     message = response.choices[0].message
     answer = message.content or ""
     if not answer.strip():
-        raise RuntimeError(f"{model} returned an empty answer")
+        raise EmptyAnswer(f"{model} returned an empty answer")
     sources: list[LLMSource] = []
     seen: set[str] = set()
     for note in getattr(message, "annotations", None) or []:
@@ -200,16 +228,29 @@ def run_prompt(
     model: str | None = None,
     user_keys: dict[str, str] | None = None,
 ) -> PromptResult:
-    used: list[str] = []
-    token = _fallbacks_used.set(used)
-    try:
-        result = _run_prompt(prompt, model, user_keys)
-    finally:
-        _fallbacks_used.reset(token)
-    # The last call writes the answer, so its model is the one that answered.
-    if used and used[-1] != result.model:
-        result.answered_by = used[-1]
-    return result
+    engine = (model or MODEL).strip()
+    # An empty answer or a provider glitch is the model failing, not the question:
+    # ask the same question again on the engine's backup models before giving up.
+    chain = [engine] + fallbacks_for(engine)[:EMPTY_ANSWER_FALLBACKS]
+    for i, candidate in enumerate(chain):
+        used: list[str] = []
+        token = _fallbacks_used.set(used)
+        try:
+            result = _run_prompt(prompt, candidate, user_keys)
+        except Exception as exc:  # noqa: BLE001 - re-raised unless a backup can help
+            if not (isinstance(exc, EmptyAnswer) or _provider_glitch(exc)) or i == len(chain) - 1:
+                raise
+            logger.warning(f"[LLM] {exc}; asking backup model {chain[i + 1]}")
+            continue
+        finally:
+            _fallbacks_used.reset(token)
+        # The last call writes the answer, so its model is the one that answered.
+        answered = used[-1] if used else candidate
+        result.model = engine
+        if answered != engine:
+            result.answered_by = answered
+        return result
+    raise AssertionError("unreachable")
 
 
 def _run_prompt(prompt: str, model: str | None, user_keys) -> PromptResult:
@@ -326,7 +367,7 @@ def _run_prompt(prompt: str, model: str | None, user_keys) -> PromptResult:
             messages.extend(run_searches(msg.tool_calls))
 
         if not answer.strip():
-            raise RuntimeError(f"{active_model} returned an empty answer")
+            raise EmptyAnswer(f"{active_model} returned an empty answer")
         cited = extract_cited(answer)
         for i, s in enumerate(sources, start=1):
             s.cited = i in cited

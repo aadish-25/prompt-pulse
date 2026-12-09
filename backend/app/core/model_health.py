@@ -29,12 +29,14 @@ UPSTREAM_COOLDOWN = 5 * 60
 MIN_COOLDOWN = 60
 LOCAL_TTL = 30.0
 
-# Free OpenRouter models that handle our web-search tool (each ran the full
-# search-then-answer loop with a real call on 2026-12-09), tried in order after the engine's own fallbacks.
+# Free models that handle our web-search tool (each ran the full search-then-answer
+# loop with real calls on 2026-12-09), tried in order after the engine's own fallbacks.
+# Gemini comes last, on Google's keys, so a spent OpenRouter allowance still gets an answer.
 FREE_POOL = [
-    "OR: liquid/lfm-3-1.7b:free",
+    "OR: meta/muse-ember-1.1:free",
     "OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
-    "OR: recursive/flint-v1.1:free",
+    "OR: liquid/lfm-3-1.7b:free",
+    "GM: gemini-flash-lite-latest",
 ]
 FALLBACKS: dict[str, list[str]] = {}
 
