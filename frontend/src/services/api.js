@@ -246,6 +246,8 @@ export const apiGetRunStats = (projectId) => api(`/projects/${projectId}/runs/st
 export const apiGetRunsByPrompt = (projectId) => api(`/projects/${projectId}/runs/by-prompt`);
 /** Mention rate per day: `[{ date, total, mentioned }]`. */
 export const apiGetVisibilityTrend = (projectId) => api(`/projects/${projectId}/visibility-trend`);
+/** 0-100 GEO visibility score, weekly trend, competitor rates and overtake alerts. */
+export const apiGetVisibilityScore = (projectId, weeks = 8) => api(`/projects/${projectId}/visibility-score?weeks=${weeks}`);
 export const apiGetEnginePerformance = (projectId, days = 30) => api(`/projects/${projectId}/engine-performance?days=${days}`);
 /** One row per web page the engines read. */
 export const apiGetSourcePages = (projectId) => api(`/projects/${projectId}/sources`);
