@@ -695,3 +695,34 @@ class TestFeature9SessionTerminationAndCredentials:
         # Confirm 0 results remain
         after_res = client.get(f"/api/projects/{proj['id']}/runs", headers=user["headers"])
         assert len(after_res.json()["items"]) == 0
+
+
+def test_clear_history_keeps_the_run_in_progress(client, user_factory, project_factory, mock_external_ai, test_db):
+    """Clear history removes past answers only; a run still going keeps its batch and answers."""
+    from app import models
+
+    user = user_factory()
+    proj = project_factory(user["headers"])
+    prompt = client.post(f"/api/projects/{proj['id']}/prompts", json={"text": "old answer"}, headers=user["headers"]).json()
+    client.post(f"/api/prompts/{prompt['id']}/run-once", headers=user["headers"])
+
+    live = models.TrackingBatch(project_id=proj["id"], rounds=1, status="running", total_runs=1, completed_runs=0, failed_runs=0)
+    test_db.add(live)
+    test_db.flush()
+    test_db.add(models.PromptExecution(prompt_id=prompt["id"], batch_id=live.id, status="running", round=1))
+    # A run of two engines where one engine is already done: its answer stays too.
+    cycle = models.TrackingCycle(project_id=proj["id"], status="running", total_runs=2, completed_runs=1, failed_runs=0)
+    test_db.add(cycle)
+    test_db.flush()
+    finished = models.TrackingBatch(project_id=proj["id"], cycle_id=cycle.id, rounds=1, status="done", total_runs=1, completed_runs=1, failed_runs=0)
+    test_db.add(finished)
+    test_db.flush()
+    test_db.add(models.PromptExecution(prompt_id=prompt["id"], batch_id=finished.id, status="done", round=1))
+    test_db.commit()
+
+    assert client.delete(f"/api/projects/{proj['id']}/results", headers=user["headers"]).status_code == 200
+    test_db.expire_all()
+    left = test_db.query(models.PromptExecution).filter_by(prompt_id=prompt["id"]).all()
+    assert sorted(e.batch_id for e in left) == sorted([live.id, finished.id])
+    assert test_db.get(models.TrackingBatch, live.id) is not None
+    assert test_db.get(models.TrackingBatch, finished.id) is not None

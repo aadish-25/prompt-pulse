@@ -146,7 +146,7 @@ export function RunsPage({ projectId, runStats, dataVersion, search, setSearch, 
                       </button>
                       <small className="muted num">
                         #{r.id}
-                        {r.batch_id ? ` · batch ${r.batch_id}` : ' · single run'}
+                        {r.cycle_id ? ` · run #${r.cycle_id}` : r.batch_id ? ` · batch ${r.batch_id}` : ' · single run'}
                         {r.round > 1 ? ` · round ${r.round}` : ''}
                       </small>
                     </td>
