@@ -66,8 +66,14 @@ def find_target_mentions(
                 break
 
         if not matched and len(brand_name) >= 4:
+            brand_lower = brand_name.lower()
             for token in re.findall(r"\b[A-Za-z0-9\-_]{4,}\b", clean_line):
-                if difflib.SequenceMatcher(None, token.lower(), brand_name.lower()).ratio() >= 0.82:
+                token_lower = token.lower()
+                # A piece of the brand name is an ordinary word, not the brand:
+                # "course" is not Coursera, "Schools" is not W3Schools.
+                if len(token_lower) < len(brand_lower) and token_lower in brand_lower:
+                    continue
+                if difflib.SequenceMatcher(None, token_lower, brand_lower).ratio() >= 0.82:
                     results.append(ExtractedBrandMention(sentence=clean_line, matched_as=token))
                     break
 

@@ -25,7 +25,9 @@ from app.config import resolve_llm, server_key_pool  # noqa: E402
 from app.db import engine  # noqa: E402
 from app.services.extraction import find_target_mentions  # noqa: E402
 
-JUDGE = "GM: gemini-3-flash-preview"
+# Judges in order: when one runs out of free requests, the next takes over.
+JUDGES = ["GM: gemini-flash-lite-latest", "OR: nvidia/nemotron-3-ultra-550b-a55b:free", "GM: gemini-3.5-flash-lite"]
+CACHE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "eval", "judge-cache.json")
 # Brand -> the aliases a user would enter for it.
 BRANDS = {
     "freeCodeCamp": ["freeCodeCamp.org"],
@@ -50,22 +52,30 @@ PROMPT = (
 )
 
 
-def judge(answer: str) -> dict:
-    client, clean = resolve_llm(JUDGE)
-    keys = list(dict.fromkeys([client.api_key] + server_key_pool(JUDGE)))
+def _parse(content: str) -> dict:
+    content = (content or "").strip()
+    start, end = content.find("{"), content.rfind("}")
+    return json.loads(content[start:end + 1])
+
+
+def judge(answer: str) -> tuple[dict, str]:
     last = None
-    for attempt in range(3):
+    for model in JUDGES:
+        client, clean = resolve_llm(model)
+        keys = list(dict.fromkeys([client.api_key] + server_key_pool(model)))
         for key in keys:
-            try:
-                resp = client.with_options(api_key=key, timeout=90).chat.completions.create(
-                    model=clean,
-                    messages=[{"role": "user", "content": PROMPT.format(brands=json.dumps(list(BRANDS)), answer=answer)}],
-                    response_format={"type": "json_object"},
-                )
-                return json.loads(resp.choices[0].message.content)
-            except Exception as exc:  # rate limit or bad reply: next key
-                last = exc
-        time.sleep(10 * (attempt + 1))
+            for _ in range(2):
+                try:
+                    resp = client.with_options(api_key=key, timeout=180).chat.completions.create(
+                        model=clean,
+                        messages=[{"role": "user", "content": PROMPT.format(brands=json.dumps(list(BRANDS)), answer=answer)}],
+                    )
+                    return _parse(resp.choices[0].message.content), model
+                except Exception as exc:  # out of quota, rate limited or bad JSON: retry, then next key
+                    last = exc
+                    if getattr(exc, "status_code", None) == 429:
+                        break
+                    time.sleep(3)
     raise last
 
 
@@ -77,10 +87,18 @@ def main():
             where p.project_id = :pid and e.status = 'done' and e.raw_answer is not null order by e.id
         """), {"pid": project_id}).all()
 
+    cache = json.load(open(CACHE, encoding="utf-8")) if os.path.exists(CACHE) else {}
     tp = fp = fn = tn = 0
     misses = []
+    judged_by = {}
     for i, (eid, answer) in enumerate(answers, 1):
-        truth = judge(answer)
+        if str(eid) not in cache:
+            verdict, model = judge(answer)
+            cache[str(eid)] = {"verdict": verdict, "judge": model}
+            with open(CACHE, "w", encoding="utf-8") as f:
+                json.dump(cache, f)
+        truth = cache[str(eid)]["verdict"]
+        judged_by[cache[str(eid)]["judge"]] = judged_by.get(cache[str(eid)]["judge"], 0) + 1
         for brand, aliases in BRANDS.items():
             gold = bool(truth.get(brand))
             pred = bool(find_target_mentions(answer, brand, aliases))
@@ -99,7 +117,7 @@ def main():
     po = (tp + tn) / n
     pe = ((tp + fp) * (tp + fn) + (fn + tn) * (fp + tn)) / (n * n)
     print(json.dumps({
-        "answers": len(answers), "pairs": n, "positives": tp + fn, "negatives": tn + fp,
+        "answers": len(answers), "judged_by": judged_by, "pairs": n, "positives": tp + fn, "negatives": tn + fp,
         "tp": tp, "tn": tn, "fp": fp, "fn": fn,
         "precision": precision, "recall": recall, "f1": f1, "accuracy": po,
         "cohen_kappa": (po - pe) / (1 - pe) if pe < 1 else None,

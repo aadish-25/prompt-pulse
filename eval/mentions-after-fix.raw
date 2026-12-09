@@ -1,0 +1,26 @@
+{
+  "answers": 64,
+  "judged_by": {
+    "GM: gemini-flash-lite-latest": 64
+  },
+  "pairs": 768,
+  "positives": 313,
+  "negatives": 455,
+  "tp": 312,
+  "tn": 455,
+  "fp": 0,
+  "fn": 1,
+  "precision": 1.0,
+  "recall": 0.9968051118210862,
+  "f1": 0.9984,
+  "accuracy": 0.9986979166666666,
+  "cohen_kappa": 0.9973023098971505,
+  "disagreements": [
+    {
+      "execution": 765,
+      "brand": "LinkedIn Learning",
+      "judge": true,
+      "detector": false
+    }
+  ]
+}
