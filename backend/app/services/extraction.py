@@ -7,6 +7,7 @@ import os
 from app.config import MODEL, has_trial_key, resolve_llm
 from app.trial import is_trial
 from app.services.structured_output import structured_completion
+from app.core.model_health import call_with_fallback
 from app.logger import logger, log_span
 
 
@@ -96,14 +97,19 @@ def analyze_answer(
         fast = analysis_model(engine, user_keys)
         for raw_model in dict.fromkeys((fast, engine)):
             try:
-                client, clean_model = resolve_llm(raw_model, user_keys=user_keys)
-                result = structured_completion(
-                    client=client,
-                    model=clean_model,
-                    messages=messages,
-                    response_model=ExtractionResult,
-                    max_tokens=800,
-                    raw_model=raw_model,
+                # Same key pool, cooldowns and backup models as the answer itself:
+                # a spent key must not fail an answer that was already written.
+                result, _used = call_with_fallback(
+                    raw_model,
+                    user_keys,
+                    lambda candidate, client, clean_model: structured_completion(
+                        client=client,
+                        model=clean_model,
+                        messages=messages,
+                        response_model=ExtractionResult,
+                        max_tokens=1500 if candidate.upper().startswith("OR") else 800,
+                        raw_model=candidate,
+                    ),
                 )
                 break
             except Exception as exc:
