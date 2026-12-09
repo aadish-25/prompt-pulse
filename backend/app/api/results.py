@@ -19,6 +19,7 @@ from app.api.projects import get_project_or_404
 from app.services.gap_analysis import generate_gap_analysis
 from app.services.multi_llm import COMPARISON_PRESETS, compare_prompt_across_models
 from app.services.intent import classify_prompt_intent
+from app.services import visibility_score
 
 router = APIRouter()
 
@@ -224,6 +225,27 @@ def visibility_trend(
         .all()
     )
     return [schemas.TrendPointOut(date=str(d)[:10], total=n, mentioned=int(m or 0)) for d, n, m in reversed(rows)]
+
+
+@router.get("/projects/{project_id}/visibility-score")
+def get_visibility_score(
+    project_id: int,
+    weeks: int = Query(8, ge=2, le=26),
+    db: Session = Depends(get_db),
+    user: UserContext = Depends(get_current_user_optional),
+):
+    """The brand's 0-100 GEO visibility score for the last 7 days, the score for each
+    of the last `weeks` weeks, the change from the week before, competitor mention
+    rates, and competitors that overtook the brand this week.
+    How the score is worked out: see app/services/visibility_score.py."""
+    project = get_project_or_404(db, project_id, user)
+    cache_key = f"project:{project_id}:visibility-score:{weeks}"
+    cached = app_cache.get(cache_key)
+    if cached is not None:
+        return cached
+    report = visibility_score.build_report(db, project, weeks=weeks)
+    app_cache.set(cache_key, report, ttl_seconds=60.0)
+    return report
 
 
 @router.get("/projects/{project_id}/engine-performance")

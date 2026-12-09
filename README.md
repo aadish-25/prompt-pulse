@@ -200,6 +200,7 @@ Vite serves the frontend at `http://localhost:5173` and proxies `/api` to `http:
 | `GET` | `/projects/{id}/runs/stats` | Answer counts by status and by engine |
 | `GET` | `/projects/{id}/runs/by-prompt` | One row per prompt: runs, completed, mentioned |
 | `GET` | `/projects/{id}/visibility-trend` | Brand-mention rate per day |
+| `GET` | `/projects/{id}/visibility-score` | 0-100 GEO visibility score for the last 7 days, its weekly trend (`weeks`, default 8), competitor mention rates and overtake alerts |
 | `GET` | `/projects/{id}/sources` | One row per web page the engines read |
 | `GET` | `/executions/{id}` | One answer with its searches, sources, mentions and analysis |
 | `DELETE` | `/projects/{id}/results` | Clear project execution history |
@@ -208,6 +209,27 @@ Vite serves the frontend at `http://localhost:5173` and proxies `/api` to `http:
 | `GET` | `/projects/{id}/citations` | Retrieve domain citation metrics |
 
 The backend mounts its API routers with and without the `/api` prefix. The frontend uses `/api` by default.
+
+## Visibility score
+
+The Overview leads with one 0-100 score per brand, worked out from the last 7 days of completed answers
+(`backend/app/services/visibility_score.py`):
+
+| Part | Weight | Value (0-1) |
+|---|---|---|
+| Mentions (M) | 35% | answers naming the brand / all answers |
+| Position | 20% | M × mean list position: 1st item 1.0, 2nd 0.8, 3rd 0.6, 4th 0.4, 5th+ 0.2, running text only 0.5 |
+| Sentiment | 15% | M × mean sentiment: positive 1.0, neutral 0.5, negative 0 |
+| Citations | 15% | answers citing a page on the brand's own domain / all answers (dropped, and the rest rescaled, when no domain is set) |
+| Share of voice | 15% | brand mentions / (brand mentions + competitor mentions), counted once per brand per answer |
+
+Position and sentiment are scaled by M so one good placement can't lift a brand that is rarely mentioned.
+The same score is computed for each of the last weeks to show the trend and the change from the week before.
+
+When a cycle finishes, competitor mention rates for this week and last week are compared. A competitor that is
+named in more answers than the brand this week, after being named in no more last week, raises an alert on the
+Overview and one notification per competitor per week (both weeks need 3+ answers). The alert follows the
+"visibility change" switch in My Profile and goes by email too when email is on.
 
 ## Usage limits
 
