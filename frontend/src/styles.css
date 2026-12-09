@@ -4484,3 +4484,106 @@ select.input {
   margin: 0 0 8px;
   line-height: 1.5;
 }
+
+/* ── Visibility score ─────────────────────────────────────────────────────── */
+
+.score-panel {
+  display: grid;
+  grid-template-columns: minmax(180px, 0.8fr) minmax(220px, 1.2fr) minmax(220px, 1fr);
+  gap: 24px;
+  align-items: center;
+}
+
+.score-hero {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+
+.score-value {
+  font-family: var(--font-display);
+  font-size: 48px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.score-max {
+  margin-left: 4px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-3);
+  letter-spacing: 0;
+}
+
+.score-parts {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.score-part {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.score-part dt {
+  color: var(--text-2);
+}
+
+.score-part dd {
+  display: grid;
+  grid-template-columns: 1fr 64px;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--text);
+  text-align: right;
+}
+
+.score-bar {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--surface-sunk);
+  overflow: hidden;
+}
+
+.score-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--brand);
+}
+
+.score-chart-caption {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.score-chart g:focus {
+  outline: none;
+}
+
+.score-chart g:focus .chart-dot {
+  stroke-width: 3;
+}
+
+.score-chart-empty {
+  margin: 0;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.score-alerts .alert:last-child {
+  margin-bottom: 16px;
+}
+
+@media (max-width: 900px) {
+  .score-panel {
+    grid-template-columns: 1fr;
+  }
+}
