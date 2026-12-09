@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Play, Trash2 } from 'lucide-react';
 import { Modal } from '../common/Modal';
-import { Button, Field, Spinner, StatusPill } from '../common/ui';
+import { Button, Field, Spinner, StatusPill, Tabs } from '../common/ui';
 import { apiGetExecution } from '../../services/api';
 import { useProjectQuery } from '../../hooks/useProjectQuery';
 import { EngineGrid } from '../EngineGrid';
@@ -32,23 +32,33 @@ export function RunCycleModal({ prompts = [], defaultModels, supportedModels, by
   const [promptIds, setPromptIds] = useState(() => prompts.slice(0, promptCap || prompts.length).map((p) => p.id));
   const [rounds, setRounds] = useState(1);
   const [busy, setBusy] = useState(false);
+  // 'all' sends every active prompt; 'pick' is a one-off run of the ticked prompts.
+  const [scope, setScope] = useState('all');
 
   const trialRun = onTrialPlan && !ownKeysCoverRun(models, byokKeys);
-  const choosePrompts = trialRun && prompts.length > promptCap;
-  const promptCount = trialRun ? promptIds.length : prompts.length;
+  const picking = trialRun ? prompts.length > promptCap : scope === 'pick';
+  const choosePrompts = picking;
+  const promptCount = trialRun || picking ? promptIds.length : prompts.length;
   const effectiveRounds = trialRun ? 1 : rounds;
   const total = promptCount * models.length * effectiveRounds;
   const outOfRuns = trialRun && trial.runs_left <= 0;
   const tooManyEngines = trialRun && models.length > engineCap;
   const unusedSlots = trialRun ? Math.max(0, promptCap - promptCount) : 0;
 
+  const cap = trialRun ? promptCap : prompts.length;
   const togglePrompt = (id) =>
-    setPromptIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : ids.length < promptCap ? [...ids, id] : ids));
+    setPromptIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : ids.length < cap ? [...ids, id] : ids));
 
   return (
     <Modal
       title="Run tracking"
-      subtitle={trialRun ? 'Send your prompts to each selected engine, on your free trial.' : 'Send every active prompt to each selected engine.'}
+      subtitle={
+        trialRun
+          ? 'Send your prompts to each selected engine, on your free trial.'
+          : picking
+            ? 'Send the prompts you pick to each selected engine, once.'
+            : 'Send every active prompt to each selected engine.'
+      }
       onClose={onClose}
       size="lg"
       footer={
@@ -72,7 +82,7 @@ export function RunCycleModal({ prompts = [], defaultModels, supportedModels, by
             onClick={async () => {
               setBusy(true);
               try {
-                await onStart({ rounds: effectiveRounds, models, promptIds: trialRun ? promptIds : null });
+                await onStart({ rounds: effectiveRounds, models, promptIds: trialRun || picking ? promptIds : null });
               } finally {
                 setBusy(false);
               }
@@ -119,16 +129,47 @@ export function RunCycleModal({ prompts = [], defaultModels, supportedModels, by
         max={trialRun ? engineCap : 0}
       />
 
+      {!trialRun && prompts.length > 1 && (
+        <div className="prompt-scope">
+          <span className="field-label">Prompts</span>
+          <Tabs
+            label="Which prompts"
+            value={scope}
+            onChange={(next) => {
+              setScope(next);
+              if (next === 'pick') setPromptIds(prompts.map((p) => p.id));
+            }}
+            tabs={[
+              { id: 'all', label: 'All active', count: prompts.length },
+              { id: 'pick', label: 'Choose prompts' },
+            ]}
+          />
+        </div>
+      )}
+
       {choosePrompts && (
         <fieldset className="prompt-pick">
           <legend>
-            Prompts in this run <span className="muted num">({promptIds.length} of {promptCap})</span>
+            Prompts in this run{' '}
+            <span className="muted num">
+              ({promptIds.length} of {cap})
+            </span>
+            {!trialRun && (
+              <span className="prompt-pick-bulk">
+                <button type="button" className="link" onClick={() => setPromptIds(prompts.map((p) => p.id))}>
+                  Select all
+                </button>
+                <button type="button" className="link" onClick={() => setPromptIds([])}>
+                  Clear
+                </button>
+              </span>
+            )}
           </legend>
           {prompts.map((p) => {
             const on = promptIds.includes(p.id);
             return (
-              <label key={p.id} className={cx('prompt-pick-row', !on && promptIds.length >= promptCap && 'is-full')}>
-                <input type="checkbox" checked={on} disabled={!on && promptIds.length >= promptCap} onChange={() => togglePrompt(p.id)} />
+              <label key={p.id} className={cx('prompt-pick-row', !on && promptIds.length >= cap && 'is-full')}>
+                <input type="checkbox" checked={on} disabled={!on && promptIds.length >= cap} onChange={() => togglePrompt(p.id)} />
                 <span>{p.text}</span>
               </label>
             );

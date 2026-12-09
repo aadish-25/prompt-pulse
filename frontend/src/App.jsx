@@ -27,7 +27,7 @@ import { ProfilePage } from './pages/ProfilePage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import { DiagnosticsPage } from './pages/DiagnosticsPage';
 import { ObservabilityPage } from './pages/ObservabilityPage';
-import { AUTH_PATHS, authViewFromPath, pageFromPath, pathForPage } from './constants/navigation';
+import { AUTH_PATHS, authViewFromPath, pageFromPath, pathForPage, pathForRun, runIdFromPath } from './constants/navigation';
 import { PROVIDER_PRESETS, pickUsableModel, usesOwnKeys } from './constants/providers';
 import { useAccountKeys } from './hooks/useAccountKeys';
 import { apiGetConfig } from './services/api';
@@ -95,13 +95,24 @@ function Workspace({ serverConfig }) {
   );
 
   useEffect(() => {
-    const onPop = () => setPage(pageFromPath(window.location.pathname));
+    const onPop = () => {
+      setPage(pageFromPath(window.location.pathname));
+      const runId = runIdFromPath(window.location.pathname);
+      if (runId) ws.setActiveAnalysisRunId(runId);
+    };
     window.addEventListener('popstate', onPop);
     // Normalise unknown or legacy paths (e.g. "/") to the page actually shown.
     const canonical = pathForPage(pageFromPath(window.location.pathname));
-    if (window.location.pathname !== canonical) window.history.replaceState({}, '', canonical);
+    if (window.location.pathname !== canonical && !runIdFromPath(window.location.pathname)) window.history.replaceState({}, '', canonical);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
+
+  // The run open on Analysis is in the address, so it can be reloaded or shared.
+  useEffect(() => {
+    if (page !== 'analysis' || !ws.activeAnalysisRunId) return;
+    const url = pathForRun(ws.activeAnalysisRunId);
+    if (window.location.pathname !== url) window.history.replaceState({ page }, '', url);
+  }, [page, ws.activeAnalysisRunId]);
 
   useEffect(() => {
     if (page === 'diagnostics' && profile?.is_admin) ws.loadDiagnostics();
@@ -145,6 +156,8 @@ function Workspace({ serverConfig }) {
         content = (
           <PromptsPage
             prompts={proj.prompts}
+            engines={proj.projectConfig?.models || []}
+            cycleActive={cycleActive}
             search={searches.prompts}
             setSearch={setSearch('prompts')}
             runningIds={ws.runningPromptIds}
@@ -167,6 +180,7 @@ function Workspace({ serverConfig }) {
             setSearch={setSearch('runs')}
             cycleActive={cycleActive}
             onRun={() => ws.setModal('run-cycle')}
+            onRetryFailed={ws.handleRetryFailed}
             onOpen={(r) => {
               ws.setActiveAnalysisRunId(r.id);
               go('analysis');
@@ -177,7 +191,19 @@ function Workspace({ serverConfig }) {
         );
         break;
       case 'analysis':
-        content = <AnalysisPage {...common} dataVersion={proj.dataVersion} activeRunId={ws.activeAnalysisRunId} setActiveRunId={ws.setActiveAnalysisRunId} />;
+        content = (
+          <AnalysisPage
+            {...common}
+            dataVersion={proj.dataVersion}
+            engines={Object.keys(proj.runStats?.by_model || {}).filter((m) => m !== 'unknown')}
+            activeRunId={ws.activeAnalysisRunId}
+            setActiveRunId={ws.setActiveAnalysisRunId}
+            onOpenProject={(id) => {
+              ws.keepRunOnSwitch.current = true;
+              proj.selectProject(id);
+            }}
+          />
+        );
         break;
       case 'sources':
         content = <SourcesPage {...common} citations={proj.citations} dataVersion={proj.dataVersion} search={searches.sources} setSearch={setSearch('sources')} />;

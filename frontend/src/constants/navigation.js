@@ -49,7 +49,18 @@ export const PAGE_LABELS = {
 
 export const PAGE_IDS = Object.keys(PAGE_LABELS);
 
+// A run has its own address on the Analysis page: /analysis/run/31.
+const RUN_PATH = /^\/?analysis\/run\/(\d+)\/?$/;
+
+export const runIdFromPath = (pathname) => {
+  const m = pathname.match(RUN_PATH);
+  return m ? Number(m[1]) : null;
+};
+
+export const pathForRun = (id) => `/analysis/run/${id}`;
+
 export function pageFromPath(pathname) {
+  if (runIdFromPath(pathname)) return 'analysis';
   const slug = pathname.replace(/^\/+|\/+$/g, '');
   if (!slug || slug === 'dashboard') return 'overview';
   return PAGE_IDS.includes(slug) ? slug : 'overview';

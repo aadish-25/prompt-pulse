@@ -1,11 +1,70 @@
-import { useEffect, useMemo, useState } from 'react';
-import { MessageSquareText, Pencil, Play, Plus, Sparkles, Trash2 } from 'lucide-react';
-import { Badge, Button, Card, EmptyState, IconButton, PageHeader, Pagination, SearchField, Spinner, Switch, Tabs, paginate } from '../components/common/ui';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ChevronDown, MessageSquareText, Pencil, Play, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { Badge, Button, Card, EmptyState, IconButton, PageHeader, Pagination, SearchField, Spinner, Switch, Tabs, paginate, useDismiss } from '../components/common/ui';
+import { shortModel } from '../constants/providers';
+import { ALL_ENGINES } from '../hooks/useWorkspace';
 import { includesText } from '../utils/formatters';
 
 const PAGE_SIZE = 12;
 
-export function PromptsPage({ prompts = [], search, setSearch, runningIds = [], onAdd, onGenerate, onToggle, onRun, onEdit, onDelete }) {
+/** "Run" asks which engine to use: one engine, or all of the project's engines at once. */
+function RunMenu({ engines, onRun, busy }) {
+  const [open, setOpen] = useState(false);
+  const [at, setAt] = useState(null);
+  const close = useCallback(() => setOpen(false), []);
+  const ref = useDismiss(open, close);
+  // The list sits in a card that clips overflow, so the menu is placed against the window.
+  const toggle = (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const below = window.innerHeight - r.bottom > 320;
+    setAt(below ? { top: r.bottom + 4, right: window.innerWidth - r.right } : { bottom: window.innerHeight - r.top + 4, right: window.innerWidth - r.right });
+    setOpen((v) => !v);
+  };
+  useEffect(() => {
+    if (!open) return undefined;
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', close);
+    return () => {
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('resize', close);
+    };
+  }, [open, close]);
+  const pick = (model) => {
+    close();
+    onRun(model);
+  };
+  if (engines.length <= 1) {
+    return (
+      <Button variant="ghost" size="sm" icon={Play} onClick={() => onRun(engines[0])}>
+        Run
+      </Button>
+    );
+  }
+  return (
+    <div className="run-menu" ref={ref}>
+      <Button variant="ghost" size="sm" icon={Play} aria-haspopup="menu" aria-expanded={open} onClick={toggle}>
+        Run <ChevronDown size={13} aria-hidden />
+      </Button>
+      {open && (
+        <div className="menu run-menu-list" role="menu" style={at || undefined}>
+          <p className="menu-label">Run this prompt on</p>
+          {engines.map((m) => (
+            <button key={m} type="button" role="menuitem" className="menu-item" onClick={() => pick(m)}>
+              {shortModel(m)}
+            </button>
+          ))}
+          <div className="menu-sep" />
+          <button type="button" role="menuitem" className="menu-item" disabled={busy} onClick={() => pick(ALL_ENGINES)}>
+            All {engines.length} engines
+            {busy && <small className="muted">a run is in progress</small>}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function PromptsPage({ prompts = [], engines = [], cycleActive = false, search, setSearch, runningIds = [], onAdd, onGenerate, onToggle, onRun, onEdit, onDelete }) {
   const [filter, setFilter] = useState('all');
   const [page, setPage] = useState(1);
   useEffect(() => setPage(1), [search, filter]);
@@ -68,9 +127,7 @@ export function PromptsPage({ prompts = [], search, setSearch, runningIds = [], 
                     {running ? (
                       <Spinner label="Running…" />
                     ) : (
-                      <Button variant="ghost" size="sm" icon={Play} onClick={() => onRun(p)}>
-                        Run
-                      </Button>
+                      <RunMenu engines={engines} busy={cycleActive} onRun={(model) => onRun(p, model)} />
                     )}
                     <IconButton icon={Pencil} label="Edit prompt" onClick={() => onEdit(p)} />
                     <IconButton icon={Trash2} label="Delete prompt" className="is-danger" onClick={() => onDelete(p)} />
