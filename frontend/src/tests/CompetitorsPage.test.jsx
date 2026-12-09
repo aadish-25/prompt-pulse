@@ -21,6 +21,9 @@ describe('Competitors page', () => {
     expect(within(table).getByRole('columnheader', { name: 'Mentioned' })).toBeInTheDocument();
     expect(within(table).getByRole('columnheader', { name: 'Cited' })).toBeInTheDocument();
     expect(within(table).queryByRole('columnheader', { name: 'Answers' })).not.toBeInTheDocument();
+    expect(within(table).getByRole('columnheader', { name: 'Mention rate' })).toBeInTheDocument();
+    expect(screen.getByText('Most mentioned competitor')).toBeInTheDocument();
+    expect(screen.getByText('You were mentioned in')).toBeInTheDocument();
     const snyk = within(table).getByText('Snyk').closest('tr');
     const cells = within(snyk).getAllByRole('cell').map((c) => c.textContent);
     expect(cells).toContain('7');

@@ -16,6 +16,7 @@ export function AnalysisPage({ project, dataVersion, activeRunId, setActiveRunId
   const [query, setQuery] = useState('');
   const [promptId, setPromptId] = useState(null);
   const [railOpen, setRailOpen] = useState(true);
+  const [engine, setEngine] = useState('');
 
   const byPrompt = useProjectQuery(() => apiGetRunsByPrompt(project.id), [project.id, dataVersion]);
   const score = useProjectQuery(() => apiGetVisibilityScore(project.id), [project.id, dataVersion]);
@@ -31,14 +32,20 @@ export function AnalysisPage({ project, dataVersion, activeRunId, setActiveRunId
   const promptRuns = useProjectQuery(
     () => apiListRuns(project.id, { promptId: selectedPromptId, limit: 50 }),
     [project.id, selectedPromptId, dataVersion],
-    { enabled: selectedPromptId != null }
+    { enabled: selectedPromptId != null },
   );
-  const runs = promptRuns.data?.items || [];
+  const allRuns = promptRuns.data?.items || [];
+  // One prompt can run on several engines, many times: pick the engine, then the run.
+  const engines = [...new Set(allRuns.map((r) => r.model).filter(Boolean))];
+  const runs = engine && engines.includes(engine) ? allRuns.filter((r) => r.model === engine) : allRuns;
 
-  // Show the prompt's newest run until the user picks one.
+  // A new prompt starts on all engines.
+  useEffect(() => setEngine(''), [selectedPromptId]);
+
+  // Show the newest run for the chosen engine until the user picks one.
   useEffect(() => {
     if (runs.length && !runs.some((r) => String(r.id) === String(activeRunId))) setActiveRunId(runs[0].id);
-  }, [runs]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [promptRuns.data, engine]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const activeRow = runs.find((r) => String(r.id) === String(activeRunId));
   const activeRun = detail.data && String(detail.data.id) === String(activeRunId) ? detail.data : null;
@@ -58,7 +65,11 @@ export function AnalysisPage({ project, dataVersion, activeRunId, setActiveRunId
     return (
       <>
         <PageHeader title="Analysis" />
-        <EmptyState icon={BrainCircuit} title="Nothing to analyse yet" description="Once a run completes, you can read each answer here with its sources and brand analysis." />
+        <EmptyState
+          icon={BrainCircuit}
+          title="Nothing to analyse yet"
+          description="Once a run completes, you can read each answer here with its sources and brand analysis."
+        />
       </>
     );
   }
@@ -80,6 +91,9 @@ export function AnalysisPage({ project, dataVersion, activeRunId, setActiveRunId
       <div className={cx('split split-panes', !railOpen && 'is-rail-hidden')}>
         <aside className="split-rail card" aria-label="Prompts with runs" hidden={!railOpen}>
           <div className="rail-head">
+            <h2 className="rail-title">
+              Prompts <span className="muted num">{groups.length}</span>
+            </h2>
             <SearchField value={query} onChange={setQuery} placeholder="Find a prompt" />
           </div>
           <ul className="rail-list">
@@ -112,16 +126,30 @@ export function AnalysisPage({ project, dataVersion, activeRunId, setActiveRunId
                 <h2>{activeGroup.text}</h2>
                 {activeRow?.answered_by && (
                   <p className="cell-note">
-                    {shortModel(activeRow.model)} was rate-limited, so a free fallback model wrote this answer. It isn’t counted in the per-engine numbers.
+                    {shortModel(activeRow.model)} was rate-limited, so a free fallback model wrote this answer. It isn’t counted in the
+                    per-engine numbers.
                   </p>
                 )}
                 <div className="detail-meta">
+                  {engines.length > 1 && (
+                    <label className="run-picker">
+                      <span className="sr-only">Engine</span>
+                      <select className="input input-sm" value={engine} onChange={(e) => setEngine(e.target.value)}>
+                        <option value="">All engines ({allRuns.length})</option>
+                        {engines.map((m) => (
+                          <option key={m} value={m}>
+                            {shortModel(m)} ({allRuns.filter((r) => r.model === m).length})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   <label className="run-picker">
                     <span className="sr-only">Run</span>
                     <select className="input input-sm" value={activeRunId || ''} onChange={(e) => setActiveRunId(Number(e.target.value))}>
-                      {runs.map((r) => (
+                      {runs.map((r, i) => (
                         <option key={r.id} value={r.id}>
-                          {shortModel(r.model) || 'Unknown engine'} · {dateTime(r.created_at)}
+                          {`Run ${r.id} · ${dateTime(r.created_at)}${engine ? '' : ` · ${shortModel(r.model) || 'Unknown engine'}`}${i === 0 ? ' (latest)' : ''}`}
                         </option>
                       ))}
                     </select>

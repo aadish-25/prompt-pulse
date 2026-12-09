@@ -183,7 +183,7 @@ function Workspace({ serverConfig }) {
         content = <SourcesPage {...common} citations={proj.citations} dataVersion={proj.dataVersion} search={searches.sources} setSearch={setSearch('sources')} />;
         break;
       case 'competitors':
-        content = <CompetitorsPage {...common} summary={proj.summary} dataVersion={proj.dataVersion} search={searches.competitors} setSearch={setSearch('competitors')} />;
+        content = <CompetitorsPage {...common} summary={proj.summary} search={searches.competitors} setSearch={setSearch('competitors')} />;
         break;
       case 'intent':
         content = <IntentPage prompts={proj.prompts} classifications={ws.intentDetails} onClassify={ws.handleClassifyPrompts} loading={ws.intentLoading} />;
