@@ -3077,20 +3077,41 @@ select.input {
   flex-direction: column;
 }
 
-/* A soft wash behind the top of the landing page: a brand tint and faint grid lines that fade out. */
+/* A soft wash behind the whole landing page: faint grid lines, with brand-tinted glows near the top. */
 .public:not(.public-auth)::before {
   content: '';
   position: absolute;
-  inset: 0 0 auto;
-  height: min(1000px, 120svh);
+  inset: 0;
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(60% 55% at 78% 30%, color-mix(in srgb, var(--brand) 11%, transparent), transparent 70%),
-    radial-gradient(45% 40% at 8% 0%, color-mix(in srgb, var(--eng-openai) 6%, transparent), transparent 70%),
+    radial-gradient(900px 600px at 82% 260px, color-mix(in srgb, var(--brand) 11%, transparent), transparent 70%),
+    radial-gradient(700px 500px at 0% 0%, color-mix(in srgb, var(--eng-openai) 6%, transparent), transparent 70%),
     linear-gradient(color-mix(in srgb, var(--line) 65%, transparent) 1px, transparent 1px) 0 0 / 56px 56px,
     linear-gradient(90deg, color-mix(in srgb, var(--line) 65%, transparent) 1px, transparent 1px) 0 0 / 56px 56px;
-  mask-image: linear-gradient(to bottom, #000 35%, transparent);
+  mask-image: linear-gradient(to bottom, #000 70%, rgb(0 0 0 / 0.35));
+}
+
+.text-accent {
+  color: var(--brand);
+}
+
+/* The same soft glow as the hero card, for other cards on the page. */
+.glow-wrap {
+  position: relative;
+  isolation: isolate;
+}
+
+.glow-wrap::before {
+  content: '';
+  position: absolute;
+  inset: -22% -18%;
+  z-index: -1;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--brand) 16%, transparent), transparent);
+}
+
+.glow-wrap .rate-panel {
+  box-shadow: var(--shadow-lg);
 }
 
 .public > main {
@@ -3117,6 +3138,12 @@ select.input {
   gap: 8px;
 }
 
+.public-actions .btn-sm {
+  height: 34px;
+  padding: 0 13px;
+  font-size: 14px;
+}
+
 .hero {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -3124,7 +3151,7 @@ select.input {
   gap: 72px;
   max-width: var(--public-max);
   margin: 0 auto;
-  padding: 72px 32px 96px;
+  padding: 64px 32px 72px;
 }
 
 .hero h1 {
@@ -3352,8 +3379,7 @@ select.input {
 .land-section {
   max-width: var(--public-max);
   margin: 0 auto;
-  padding: 72px 32px;
-  border-top: 1px solid var(--line);
+  padding: 56px 32px;
 }
 
 .land-section h2,
@@ -3382,7 +3408,7 @@ select.input {
   align-items: center;
 }
 
-.land-split .rate-panel {
+.land-split .glow-wrap {
   width: min(100%, 500px);
   justify-self: end;
 }
@@ -3506,32 +3532,57 @@ select.input {
 .land-steps ol {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 40px;
-  margin: 32px 0 0;
+  gap: 20px;
+  margin: 28px 0 0;
   padding: 0;
   list-style: none;
-  counter-reset: step;
 }
 
 .land-steps li {
-  counter-increment: step;
-  padding-top: 20px;
-  border-top: 2px solid var(--brand-soft-2);
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  transition: box-shadow 0.2s ease, transform 0.2s ease;
 }
 
-.land-steps li::before {
-  content: counter(step);
-  display: block;
-  margin-bottom: 12px;
+.land-steps li:hover {
+  box-shadow: var(--shadow-lg);
+  transform: translateY(-2px);
+}
+
+.step-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.step-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--brand-soft);
   color: var(--brand-text);
-  font-family: var(--font-display);
-  font-size: 28px;
-  font-weight: 800;
+}
+
+.step-num {
+  color: var(--brand-text);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .land-steps h3 {
   font-size: 17px;
-  margin-bottom: 8px;
+  font-weight: 600;
 }
 
 .land-steps p {
@@ -3540,12 +3591,34 @@ select.input {
 }
 
 .land-close {
-  display: grid;
-  justify-items: center;
-  gap: 22px;
-  padding: 64px 32px;
-  background: var(--brand-soft);
-  text-align: center;
+  max-width: var(--public-max);
+  margin: 0 auto;
+  padding: 8px 32px 64px;
+}
+
+.land-close-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 32px 36px;
+  border: 1px solid var(--brand-soft-2);
+  border-radius: var(--radius-lg);
+  background:
+    radial-gradient(420px 220px at 100% 0%, color-mix(in srgb, var(--brand) 14%, transparent), transparent 70%),
+    var(--brand-soft);
+  box-shadow: var(--shadow-lg);
+}
+
+.land-close-card h2 {
+  font-size: clamp(22px, 2.4vw, 28px);
+}
+
+.land-close-card p {
+  margin-top: 6px;
+  color: var(--text-2);
+  font-size: 15px;
 }
 
 /* Log in and sign up: one screen, no page scroll. */
@@ -3598,40 +3671,17 @@ select.input {
 }
 
 .public-foot {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
-  gap: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 24px;
   width: 100%;
   max-width: var(--public-max);
   margin: 0 auto;
-  padding: 48px 32px 32px;
-}
-
-.foot-brand p {
-  margin-top: 12px;
-  max-width: 34ch;
-  font-size: 14px;
-}
-
-.foot-col {
-  display: grid;
-  align-content: start;
-  justify-items: start;
-  gap: 8px;
-  font-size: 14px;
-  color: var(--text-2);
-}
-
-.foot-col h4 {
-  margin-bottom: 4px;
-  font-size: 13px;
-  color: var(--text);
-}
-
-.foot-copy {
-  grid-column: 1 / -1;
-  padding-top: 20px;
+  padding: 24px 32px 32px;
   border-top: 1px solid var(--line);
+  font-size: 13px;
 }
 
 @media (max-width: 960px) {
@@ -3642,7 +3692,7 @@ select.input {
   }
 
   .hero-visual,
-  .land-split .rate-panel {
+  .land-split .glow-wrap {
     justify-self: stretch;
     width: 100%;
   }
@@ -3665,12 +3715,9 @@ select.input {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .public-foot {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-
-  .foot-brand {
-    grid-column: 1 / -1;
+  .land-close-card {
+    flex-direction: column;
+    align-items: flex-start;
   }
 }
 
@@ -3678,6 +3725,7 @@ select.input {
   .public-nav,
   .hero,
   .land-section,
+  .land-close,
   .public-foot {
     padding-left: 18px;
     padding-right: 18px;
@@ -3688,10 +3736,13 @@ select.input {
     padding-bottom: 56px;
   }
 
-  .land-section,
-  .land-close {
-    padding-top: 48px;
-    padding-bottom: 48px;
+  .land-section {
+    padding-top: 44px;
+    padding-bottom: 44px;
+  }
+
+  .land-close-card {
+    padding: 24px 20px;
   }
 
   /* On phones the engine strip sits under the card instead of over its last row. */
