@@ -229,6 +229,11 @@ export const apiStartMultiModelRun = (projectId, { rounds = 1, models = [], prom
     send('POST', { rounds: Number(rounds), models, prompt_scope: 'active', ...(promptIds?.length ? { prompt_ids: promptIds } : {}) })
   );
 
+/** `{ total, by_engine }`: failed prompt-and-engine pairs that haven't succeeded since. */
+export const apiGetFailedPairs = (projectId) => api(`/projects/${projectId}/runs/failed-pairs`);
+/** Runs each failed prompt again on the engine it failed on, as one cycle. */
+export const apiRetryFailed = (projectId) => api(`/projects/${projectId}/runs/retry-failed`, send('POST', {}));
+
 export const apiGetCycle = (id) => api(`/cycles/${id}`);
 const query = (params) => {
   const search = new URLSearchParams();

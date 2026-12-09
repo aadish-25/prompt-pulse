@@ -1,15 +1,15 @@
 import { useCallback, useState } from 'react';
-import { Activity, Play, Trash2 } from 'lucide-react';
+import { Activity, Play, RotateCcw, Trash2 } from 'lucide-react';
 import { Button, Card, EmptyState, Field, IconButton, PageHeader, SearchField, Spinner, StatusPill, Tabs } from '../components/common/ui';
 import { shortModel } from '../constants/providers';
-import { apiListRuns } from '../services/api';
-import { useDebounced, useRunPages } from '../hooks/useProjectQuery';
+import { apiGetFailedPairs, apiListRuns } from '../services/api';
+import { useDebounced, useProjectQuery, useRunPages } from '../hooks/useProjectQuery';
 import { dateTime, number, seconds } from '../utils/formatters';
 
 const PAGE_SIZE = 50;
 
 /** Every answer, newest first, read from the server a page at a time. */
-export function RunsPage({ projectId, runStats, dataVersion, search, setSearch, onRun, onOpen, onDelete, onClear, cycleActive }) {
+export function RunsPage({ projectId, runStats, dataVersion, search, setSearch, onRun, onRetryFailed, onOpen, onDelete, onClear, cycleActive }) {
   const [status, setStatus] = useState('all');
   const [model, setModel] = useState('all');
   const [from, setFrom] = useState('');
@@ -20,6 +20,10 @@ export function RunsPage({ projectId, runStats, dataVersion, search, setSearch, 
   const filtersKey = `${projectId}|${JSON.stringify(filters)}`;
   const fetchPage = useCallback((cursor) => apiListRuns(projectId, { limit: PAGE_SIZE, cursor, ...filters }), [filtersKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const { items: rows, loading, error, hasMore, loadMore } = useRunPages(fetchPage, filtersKey, dataVersion);
+
+  const retry = useProjectQuery(() => apiGetFailedPairs(projectId), [projectId, dataVersion]);
+  const retryable = retry.data?.total || 0;
+  const retryEngines = Object.keys(retry.data?.by_engine || {}).map(shortModel);
 
   const byStatus = runStats?.by_status || {};
   const total = runStats?.total || 0;
@@ -46,6 +50,7 @@ export function RunsPage({ projectId, runStats, dataVersion, search, setSearch, 
       />
 
       <Card className="runs-filters">
+        <div className="runs-tabs-row">
         <Tabs
           label="Filter by status"
           variant="underline"
@@ -58,6 +63,17 @@ export function RunsPage({ projectId, runStats, dataVersion, search, setSearch, 
             { id: 'running', label: 'In progress', count: running },
           ]}
         />
+        {retryable > 0 && (status === 'all' || status === 'failed') && (
+          <div className="retry-failed">
+            <span className="muted">
+              {retryable} failed {retryable === 1 ? 'run' : 'runs'} to retry · {retryEngines.join(', ')}
+            </span>
+            <Button variant="secondary" size="sm" icon={RotateCcw} onClick={onRetryFailed} disabled={cycleActive}>
+              Retry failed
+            </Button>
+          </div>
+        )}
+        </div>
         <div className="runs-filter-row">
           <div className="field">
             <span className="field-label" aria-hidden>

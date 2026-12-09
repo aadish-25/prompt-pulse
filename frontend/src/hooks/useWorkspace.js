@@ -18,6 +18,7 @@ import {
   apiMarkAllNotificationsRead,
   apiMarkNotificationRead,
   apiRunPromptOnce,
+  apiRetryFailed,
   apiStartMultiModelRun,
   apiUpdateProject,
   apiUpdateProjectSettings,
@@ -30,6 +31,9 @@ import { settingsPayload, useProject } from '../context/ProjectContext';
 import { useAuth } from '../context/AuthContext';
 import { splitList } from '../utils/formatters';
 import { pickUsableModel } from '../constants/providers';
+import { runIdFromPath } from '../constants/navigation';
+
+export const ALL_ENGINES = '*';
 
 const POLL_MS = 3500;
 const TERMINAL = ['done', 'completed', 'failed', 'cancelled'];
@@ -66,7 +70,10 @@ export function useWorkspace() {
   const [modal, setModal] = useState('');
   const [selectedRun, setSelectedRun] = useState(null);
   const [editingPrompt, setEditingPrompt] = useState(null);
-  const [activeAnalysisRunId, setActiveAnalysisRunId] = useState(null);
+  // A run link (/analysis/run/31) opens that run.
+  const [activeAnalysisRunId, setActiveAnalysisRunId] = useState(() => runIdFromPath(window.location.pathname));
+  const lastProjectId = useRef(projectId);
+  const keepRunOnSwitch = useRef(false);
   const [toast, setToast] = useState('');
   const [error, setError] = useState('');
   const [confirmDialog, setConfirmDialog] = useState(null);
@@ -130,7 +137,10 @@ export function useWorkspace() {
     setVariantData(null);
     setCompareReport(null);
     setIntentDetails({});
-    setActiveAnalysisRunId(null);
+    // Keep a linked run when the first project loads; clear it on a real switch.
+    if (lastProjectId.current && lastProjectId.current !== projectId && !keepRunOnSwitch.current) setActiveAnalysisRunId(null);
+    keepRunOnSwitch.current = false;
+    lastProjectId.current = projectId;
     setRunningPromptIds([]);
   }, [projectId]);
 
@@ -306,12 +316,28 @@ export function useWorkspace() {
       notify(`Tracking started: ${cycle.total_runs} runs across ${models.length} engine${models.length === 1 ? '' : 's'}.`);
     });
 
-  const handleRunSingle = (prompt) =>
+  const handleRetryFailed = () =>
     attempt(async () => {
+      const cycle = await apiRetryFailed(projectId);
+      setActiveCycle({
+        id: cycle.cycle_id || cycle.id,
+        status: cycle.status || 'queued',
+        total_runs: cycle.total_runs || 0,
+        completed_runs: 0,
+        failed_runs: 0,
+      });
+      notify(`Retrying ${cycle.total_runs} failed run${cycle.total_runs === 1 ? '' : 's'}, each on the engine it failed on.`);
+    });
+
+  // model: one engine, or ALL_ENGINES to send this prompt to every engine as a one-off batch.
+  const handleRunSingle = (prompt, model) =>
+    model === ALL_ENGINES
+      ? handleStartCycle({ rounds: 1, models: projectConfig.models, promptIds: [prompt.id] })
+      : attempt(async () => {
       setRunningPromptIds((ids) => [...ids, prompt.id]);
       try {
         // The project's first engine may be outside the free trial; use one the user can run.
-        const result = await apiRunPromptOnce(prompt.id, pickUsableModel(projectConfig.models, trial, getByokKeys()));
+        const result = await apiRunPromptOnce(prompt.id, model || pickUsableModel(projectConfig.models, trial, getByokKeys()));
         await loadProjectData(projectId, { quiet: true });
         setSelectedRun(result);
         setModal('run-detail');
@@ -456,6 +482,7 @@ export function useWorkspace() {
     setEditingPrompt,
     activeAnalysisRunId,
     setActiveAnalysisRunId,
+    keepRunOnSwitch,
     toast,
     error,
     setError,
@@ -486,6 +513,7 @@ export function useWorkspace() {
     handleDeleteProject,
     handleStartCycle,
     handleRunSingle,
+    handleRetryFailed,
     handleDeleteExecution,
     handleClearResults,
     handleAddBulkPrompts,
