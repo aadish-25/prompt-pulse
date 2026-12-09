@@ -4,7 +4,7 @@ import { useProjectQuery } from '../hooks/useProjectQuery';
 import { Button, Card, PageHeader } from '../components/common/ui';
 import { EngineBreakdown, EngineTrendChart, PromptEngineGrid } from '../components/common/EngineCharts';
 import { BarLegend, DomainBars } from '../components/common/DomainBars';
-import { VisibilityScorePanel } from '../components/common/VisibilityScore';
+import { OvertakeAlerts, ScoreStat } from '../components/common/VisibilityScore';
 import { shortModel } from '../constants/providers';
 import { number, pct } from '../utils/formatters';
 
@@ -32,7 +32,6 @@ export function OverviewPage({ project, summary, prompts = [], dataVersion, cita
   const perf = useProjectQuery(() => apiGetEnginePerformance(project.id), [project.id, dataVersion]);
   const scoreQuery = useProjectQuery(() => apiGetVisibilityScore(project.id), [project.id, dataVersion]);
   const report = scoreQuery.data;
-  const rivals = (report?.competitors || []).filter((c) => c.mention_rate).slice(0, 5);
   const data = perf.data || { engines: [], trend: [], prompts: [], answers: 0, mentioned: 0 };
   const engines = data.engines || [];
   const ranked = engines.filter((e) => e.answers).sort((a, b) => rate(b.mentioned, b.answers) - rate(a.mentioned, a.answers));
@@ -52,28 +51,10 @@ export function OverviewPage({ project, summary, prompts = [], dataVersion, cita
         }
       />
 
-      <Card
-        title="Visibility score"
-        description="One 0-100 number for how visible you are in AI answers: mentions, position in lists, sentiment, citations of your site and share of voice against competitors."
-      >
-        <VisibilityScorePanel report={report} brand={project.brand_name} />
-        {rivals.length > 0 && (
-          <p className="legend-line muted">
-            Competitors this week:{' '}
-            {rivals
-              .map((c) => `${c.brand} ${pct(c.mention_rate * 100)}${c.previous_mention_rate !== null ? ` (was ${pct(c.previous_mention_rate * 100)})` : ''}`)
-              .join(' · ')}
-            {report?.brand_mention_rate !== null && report?.brand_mention_rate !== undefined && ` · you ${pct(report.brand_mention_rate * 100)}`}
-          </p>
-        )}
-      </Card>
+      <OvertakeAlerts alerts={report?.alerts} brand={project.brand_name} onOpen={() => onNavigate('competitors')} />
 
       <div className="stats">
-        <Stat
-          label="Mention rate, all engines"
-          value={pct(rate(data.mentioned, data.answers))}
-          detail={data.answers ? `${number(data.mentioned)} of ${number(data.answers)} answers, last ${data.days || 30} days` : 'No completed answers yet'}
-        />
+        <ScoreStat report={report} onOpen={() => onNavigate('analysis')} />
         <Stat
           label="Strongest engine"
           value={best ? shortModel(best.model) : '—'}

@@ -1,7 +1,12 @@
 import { useState } from 'react';
-import { TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
-import { Badge } from './ui';
+import { ArrowRight, Info, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
+import { Badge, Card } from './ui';
 import { number, pct, shortDate } from '../../utils/formatters';
+
+// The score lives in three places so no page carries all of it:
+//   Overview     -> ScoreStat (number, weekly change) + OvertakeAlerts
+//   Analysis     -> ScoreBreakdown (the five parts and the weekly line)
+//   Competitors  -> WeeklyRivals (each rival's mention rate this week vs last)
 
 // Matches WEIGHTS in backend/app/services/visibility_score.py.
 const PARTS = [
@@ -12,19 +17,22 @@ const PARTS = [
   { key: 'share_of_voice', label: 'Share of voice', hint: 'Your mentions against all competitor mentions' },
 ];
 
+const SCORE_HINT = 'A 0-100 score for the last 7 days: mentions, position in lists, sentiment, citations of your site and share of voice.';
+
+const hasReport = (report) => Boolean(report && Array.isArray(report.trend));
+const ratePct = (r) => pct((r || 0) * 100);
+
 const W = 320;
 const H = 96;
 const PAD = { left: 6, right: 6, top: 10, bottom: 10 };
 
-/** Weekly score line: one brand-coloured series, a dot per scored week, hover for the value. */
+/** Weekly score line: one brand-coloured series, a dot per scored week. Nothing until two weeks have a score. */
 export function WeeklyScoreChart({ trend = [] }) {
   const [hover, setHover] = useState(null);
   const points = trend
     .map((w, i) => ({ ...w, i }))
     .filter((w) => w.score !== null && w.score !== undefined);
-  if (points.length < 2) {
-    return <p className="score-chart-empty">The weekly trend appears after two weeks with completed runs.</p>;
-  }
+  if (points.length < 2) return null;
   const step = (W - PAD.left - PAD.right) / Math.max(trend.length - 1, 1);
   const x = (i) => PAD.left + i * step;
   const y = (v) => PAD.top + (1 - v / 100) * (H - PAD.top - PAD.bottom);
@@ -53,9 +61,10 @@ export function WeeklyScoreChart({ trend = [] }) {
   );
 }
 
+/** Week-over-week change; nothing at all when there is no score last week to compare with. */
 function Delta({ delta }) {
-  if (delta === null || delta === undefined) return <Badge>No score last week</Badge>;
-  if (delta === 0) return <Badge>No change vs last week</Badge>;
+  if (delta === null || delta === undefined) return null;
+  if (delta === 0) return <Badge>No change</Badge>;
   const up = delta > 0;
   const Icon = up ? TrendingUp : TrendingDown;
   return (
@@ -66,7 +75,8 @@ function Delta({ delta }) {
   );
 }
 
-export function OvertakeAlerts({ alerts = [], brand }) {
+/** One line per competitor that passed you this week; the detail lives on the Competitors page. */
+export function OvertakeAlerts({ alerts = [], brand, onOpen }) {
   if (!alerts.length) return null;
   return (
     <div className="score-alerts">
@@ -74,44 +84,85 @@ export function OvertakeAlerts({ alerts = [], brand }) {
         <p key={a.competitor} className="alert alert-warn" role="status">
           <TriangleAlert size={16} aria-hidden />
           <span>
-            <strong>{a.competitor} overtook {brand} this week.</strong> It appeared in {pct(a.competitor_rate * 100)} of
-            answers against your {pct(a.brand_rate * 100)} (last week {pct(a.previous_competitor_rate * 100)} vs{' '}
-            {pct(a.previous_brand_rate * 100)}).
+            <strong>{a.competitor} overtook {brand} this week</strong>: {ratePct(a.competitor_rate)} of answers against your{' '}
+            {ratePct(a.brand_rate)}.
           </span>
+          {onOpen && (
+            <button type="button" className="link" onClick={onOpen}>
+              Competitors <ArrowRight size={13} aria-hidden />
+            </button>
+          )}
         </p>
       ))}
     </div>
   );
 }
 
-/** The 0-100 GEO visibility score with its parts, weekly trend and overtake alerts. */
-export function VisibilityScorePanel({ report, brand }) {
-  if (!report || !Array.isArray(report.trend)) {
-    return <p className="chart-empty">Your visibility score appears after your first completed run.</p>;
-  }
-  const { score, delta, points = {}, weights = {}, answers, mentioned } = report;
+/** The Overview's score tile: the number, its weekly change and one line of context. Sits in a `.stats` strip. */
+export function ScoreStat({ report, onOpen }) {
+  const ready = hasReport(report);
+  const score = ready ? report.score : null;
+  return (
+    <div className="stat stat-score">
+      <span className="stat-label stat-label-row">
+        <span>
+          Visibility score
+          <span className="hint-icon" title={SCORE_HINT} aria-label={SCORE_HINT} role="img">
+            <Info size={13} aria-hidden />
+          </span>
+        </span>
+        {ready && onOpen && (
+          <button type="button" className="link" onClick={onOpen}>
+            Breakdown <ArrowRight size={13} aria-hidden />
+          </button>
+        )}
+      </span>
+      <span className="stat-value-row">
+        <strong className="stat-value num" aria-label={score === null ? 'No score yet' : `Score ${score} out of 100`}>
+          {score === null ? '—' : score}
+          {score !== null && <span className="score-max">/100</span>}
+        </strong>
+        {ready && <Delta delta={report.delta} />}
+      </span>
+      <span className="stat-detail">
+        {!ready
+          ? 'After your first completed run'
+          : report.answers
+            ? `Mentioned in ${number(report.mentioned)} of ${number(report.answers)} answers this week`
+            : 'No completed answers this week'}
+      </span>
+    </div>
+  );
+}
+
+/** What this week's score is made of, with the weekly line beside it once there are two weeks. */
+export function ScoreBreakdown({ report }) {
+  if (!hasReport(report) || report.score === null || report.score === undefined) return null;
+  const { score, delta, points = {}, weights = {} } = report;
   const parts = PARTS.filter((p) => p.key in weights);
+  const total = Object.values(weights).reduce((s, w) => s + w, 0);
+  const scoredWeeks = report.trend.filter((w) => w.score !== null && w.score !== undefined).length;
 
   return (
-    <>
-      <OvertakeAlerts alerts={report.alerts} brand={brand} />
-      <div className="score-panel">
-        <div className="score-hero">
-          <span className="stat-label">Visibility score, last 7 days</span>
-          <strong className="score-value num" aria-label={score === null ? 'No score yet' : `Score ${score} out of 100`}>
-            {score === null ? '—' : score}
+    <Card
+      title="Visibility score"
+      description="How this week's score adds up. Hover a part for what it measures."
+      className="score-card"
+      actions={
+        <span className="score-head">
+          <strong className="num" aria-label={`Score ${score} out of 100`}>
+            {score}
             <span className="score-max">/100</span>
           </strong>
           <Delta delta={delta} />
-          <span className="stat-detail">
-            {answers ? `${number(mentioned)} of ${number(answers)} answers mention you` : 'No completed answers this week'}
-          </span>
-        </div>
-
+        </span>
+      }
+    >
+      <div className={scoredWeeks >= 2 ? 'score-panel' : 'score-panel score-panel-solo'}>
         <dl className="score-parts" aria-label="What the score is made of">
           {parts.map((p) => {
             const got = points[p.key];
-            const max = (100 * weights[p.key]) / Object.values(weights).reduce((s, w) => s + w, 0);
+            const max = total ? (100 * weights[p.key]) / total : 0;
             return (
               <div key={p.key} className="score-part" title={p.hint}>
                 <dt>{p.label}</dt>
@@ -127,9 +178,43 @@ export function VisibilityScorePanel({ report, brand }) {
             );
           })}
         </dl>
-
         <WeeklyScoreChart trend={report.trend} />
       </div>
-    </>
+    </Card>
+  );
+}
+
+/** You and each rival: share of this week's answers that name them, against last week. */
+export function WeeklyRivals({ report, brand }) {
+  if (!hasReport(report)) return null;
+  const rivals = (report.competitors || []).filter((c) => c.mention_rate || c.previous_mention_rate).slice(0, 6);
+  if (!rivals.length) return null;
+  const overtook = new Set((report.alerts || []).map((a) => a.competitor));
+  const rows = [
+    { brand, mention_rate: report.brand_mention_rate, previous_mention_rate: report.previous_brand_mention_rate, you: true },
+    ...rivals,
+  ].sort((a, b) => (b.mention_rate || 0) - (a.mention_rate || 0) || Number(!!b.you) - Number(!!a.you));
+
+  return (
+    <Card title="This week" description="Share of the last 7 days' answers that name each brand, against the week before.">
+      <ul className="week-list">
+        {rows.map((r) => {
+          const was = r.previous_mention_rate;
+          const change = was === null || was === undefined ? null : Math.round(((r.mention_rate || 0) - was) * 100);
+          return (
+            <li key={r.brand} className={r.you ? 'is-own' : undefined}>
+              <span className="voice-name truncate">
+                {r.brand} {r.you && <Badge tone="brand">You</Badge>}
+                {overtook.has(r.brand) && <Badge tone="warn">Passed you</Badge>}
+              </span>
+              <span className="num">{ratePct(r.mention_rate)}</span>
+              <span className={`num week-change${change > 0 ? ' is-up' : change < 0 ? ' is-down' : ''}`}>
+                {change === null ? 'new' : change === 0 ? '±0' : `${change > 0 ? '+' : '−'}${Math.abs(change)} pts`}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
   );
 }

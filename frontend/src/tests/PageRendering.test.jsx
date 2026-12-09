@@ -39,7 +39,7 @@ describe('Page rendering and role guarding', () => {
     );
 
     expect((await screen.findAllByText('75%')).length).toBeGreaterThan(0);
-    expect(screen.getByText('3 of 4 answers, last 30 days')).toBeInTheDocument();
+    expect(screen.getByText('100% mention rate')).toBeInTheDocument();
     expect(screen.getAllByText('ChatGPT').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Perplexity').length).toBeGreaterThan(0);
     expect(screen.getByRole('img', { name: /mention rate by day for 2 engines/i })).toBeInTheDocument();

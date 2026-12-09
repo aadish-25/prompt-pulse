@@ -1682,7 +1682,8 @@ select.input {
 }
 
 .grid > .card + .card,
-.settings > .card + .card {
+.settings > .card + .card,
+.stack > .card + .card {
   margin-top: 0;
 }
 
@@ -4489,8 +4490,8 @@ select.input {
 
 .score-panel {
   display: grid;
-  grid-template-columns: minmax(180px, 0.8fr) minmax(220px, 1.2fr) minmax(220px, 1fr);
-  gap: 24px;
+  grid-template-columns: minmax(240px, 1.2fr) minmax(220px, 1fr);
+  gap: 32px;
   align-items: center;
 }
 
@@ -4572,12 +4573,6 @@ select.input {
   stroke-width: 3;
 }
 
-.score-chart-empty {
-  margin: 0;
-  color: var(--text-3);
-  font-size: 13px;
-}
-
 .score-alerts .alert:last-child {
   margin-bottom: 16px;
 }
@@ -4586,4 +4581,95 @@ select.input {
   .score-panel {
     grid-template-columns: 1fr;
   }
+}
+
+/* Score tile on the Overview strip, breakdown card on Analysis, weekly list on Competitors */
+
+.stat-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.stat-label-row .link {
+  font-size: 12px;
+}
+
+.hint-icon {
+  display: inline-flex;
+  margin-left: 5px;
+  vertical-align: -2px;
+  color: var(--text-3);
+  cursor: help;
+}
+
+.stat-value-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.stat-score .score-max {
+  font-size: 14px;
+}
+
+.score-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.score-head > strong {
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.score-card {
+  margin-bottom: 16px;
+}
+
+.score-panel-solo {
+  grid-template-columns: minmax(0, 560px);
+}
+
+.alert .link {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.week-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.week-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 56px 64px;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.week-list .num {
+  text-align: right;
+}
+
+.week-change {
+  color: var(--text-3);
+}
+
+.week-change.is-up {
+  color: var(--ok);
+}
+
+.week-change.is-down {
+  color: var(--bad);
 }
