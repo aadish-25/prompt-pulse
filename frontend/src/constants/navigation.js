@@ -5,6 +5,7 @@ import {
   FlaskConical,
   Gauge,
   Layers3,
+  LineChart,
   ListTree,
   MessageSquareText,
   Wrench,
@@ -32,7 +33,10 @@ export const NAV = [
   {
     label: 'Admin',
     adminOnly: true,
-    items: [{ id: 'diagnostics', label: 'Admin', icon: Wrench }],
+    items: [
+      { id: 'diagnostics', label: 'Admin', icon: Wrench },
+      { id: 'observability', label: 'Observability', icon: LineChart },
+    ],
   },
 ];
 
