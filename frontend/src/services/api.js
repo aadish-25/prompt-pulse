@@ -178,6 +178,8 @@ export const apiListKeys = () => api('/auth/keys');
 export const apiSaveKey = (provider, key) => api(`/auth/keys/${provider}`, send('PUT', { key }));
 export const apiDeleteKey = (provider) => api(`/auth/keys/${provider}`, { method: 'DELETE' });
 export const apiGetAdminUsage = () => api('/admin/usage');
+/** Latency, success rate, rate-limit failover and cache hit rate; `range` is 24h, 7d, 30d, 90d or all. */
+export const apiGetObservability = (range = '7d') => api(`/admin/observability?range=${encodeURIComponent(range)}`);
 export const apiGetAdminUsers = ({ page = 1, size = 25, q = '' } = {}) =>
   api(`/admin/users?page=${page}&size=${size}&q=${encodeURIComponent(q)}`);
 /** Free-trial runs and prompt suggestions used and left for this account. */

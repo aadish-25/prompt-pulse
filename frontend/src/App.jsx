@@ -26,6 +26,7 @@ import { SettingsPage } from './pages/SettingsPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import { DiagnosticsPage } from './pages/DiagnosticsPage';
+import { ObservabilityPage } from './pages/ObservabilityPage';
 import { AUTH_PATHS, authViewFromPath, pageFromPath, pathForPage } from './constants/navigation';
 import { PROVIDER_PRESETS, pickUsableModel, usesOwnKeys } from './constants/providers';
 import { useAccountKeys } from './hooks/useAccountKeys';
@@ -46,7 +47,7 @@ function useServerConfig(signedIn) {
   return config;
 }
 
-const PROJECTLESS_PAGES = ['profile', 'notifications', 'diagnostics'];
+const PROJECTLESS_PAGES = ['profile', 'notifications', 'diagnostics', 'observability'];
 
 function CycleBanner({ cycle, onView }) {
   const done = (cycle.completed_runs || 0) + (cycle.failed_runs || 0);
@@ -251,6 +252,9 @@ function Workspace({ serverConfig }) {
             usage={ws.adminUsage}
           />
         );
+        break;
+      case 'observability':
+        content = <ObservabilityPage profile={profile} />;
         break;
       default:
         content = (
