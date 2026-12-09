@@ -30,12 +30,12 @@ from dotenv import load_dotenv  # noqa: E402
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", "..", ".env"))
 
 from app import models  # noqa: E402
-from app.config import ENGINES  # noqa: E402
+from app.config import DEMO_PROJECT_NAME, ENGINES  # noqa: E402
 from app.db import SessionLocal  # noqa: E402
 from app.services.citations import extract_cited  # noqa: E402
 from app.services.extraction import find_target_mentions  # noqa: E402
 
-PROJECT_NAME = "Fabricated freeCodeCamp"
+PROJECT_NAME = DEMO_PROJECT_NAME
 ALIASES = ["freeCodeCamp", "freeCodeCamp.org"]
 OWN_DOMAIN = "freecodecamp.org"
 COMPETITOR_DOMAINS = ["codecademy.com", "theodinproject.com", "w3schools.com", "coursera.org", "udemy.com"]
