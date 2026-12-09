@@ -38,7 +38,7 @@ _DEFAULT_TRIAL_MODELS = [
     "OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
     "GM: gemini-flash-lite-latest",
     "GM: gemini-3-flash-preview",
-    "OR: recursive/flint-v1.1:free",
+    "OR: meta/muse-ember-1.1:free",
     "GM: gemini-3.5-flash-lite",
     "OR: liquid/lfm-3-1.7b:free",
 ]

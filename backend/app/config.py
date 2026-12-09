@@ -48,7 +48,7 @@ ENGINES = [
     {"model": "OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", "name": "ChatGPT", "maker": "OpenAI"},
     {"model": "GM: gemini-flash-lite-latest", "name": "Perplexity", "maker": "Perplexity"},
     {"model": "GM: gemini-3-flash-preview", "name": "Gemini", "maker": "Google"},
-    {"model": "OR: recursive/flint-v1.1:free", "name": "Claude", "maker": "Anthropic"},
+    {"model": "OR: meta/muse-ember-1.1:free", "name": "Claude", "maker": "Anthropic"},
     {"model": "GM: gemini-3.5-flash-lite", "name": "AI Mode", "maker": "Google"},
     {"model": "OR: liquid/lfm-3-1.7b:free", "name": "DeepSeek", "maker": "DeepSeek"},
 ]
@@ -137,6 +137,8 @@ RETIRED_MODELS = {
     "OR: nvidia/nemotron-3.5-super-vl:free": CHATGPT,
     "OR: nvidia/nemotron-3-ultra-550b-a55b:free": CLAUDE,
     "OR: nvidia/nemotron-3.5-lightning:free": DEEPSEEK,
+    # flint-v1.1 spent its whole reply budget thinking and wrote nothing (2026-12-09).
+    "OR: recursive/flint-v1.1:free": CLAUDE,
 }
 
 

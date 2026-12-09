@@ -6,7 +6,7 @@
 const CHATGPT = 'OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free';
 const PERPLEXITY = 'GM: gemini-flash-lite-latest';
 const GEMINI = 'GM: gemini-3-flash-preview';
-const CLAUDE = 'OR: recursive/flint-v1.1:free';
+const CLAUDE = 'OR: meta/muse-ember-1.1:free';
 const AI_MODE = 'GM: gemini-3.5-flash-lite';
 const DEEPSEEK = 'OR: liquid/lfm-3-1.7b:free';
 

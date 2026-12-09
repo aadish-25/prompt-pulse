@@ -100,7 +100,7 @@ class TestCooldowns:
 
         fake_openrouter.limited.add("openai/gpt-4o-mini")
         first = _chat_completion_with_retry(model="OR: openai/gpt-4o-mini", messages=[])
-        assert "lfm-3" in first.choices[0].message.content
+        assert model_health.FREE_POOL[0].split(": ", 1)[1] in first.choices[0].message.content
         # A 429 with another key or model to try hands over at once, without retries.
         assert fake_openrouter.log.count("openai/gpt-4o-mini") == 1
 
@@ -109,7 +109,7 @@ class TestCooldowns:
         fake_openrouter.log.clear()
         second = _chat_completion_with_retry(model="OR: openai/gpt-4o-mini", messages=[])
         assert "openai/gpt-4o-mini" not in fake_openrouter.log
-        assert "lfm-3" in second.choices[0].message.content
+        assert model_health.FREE_POOL[0].split(": ", 1)[1] in second.choices[0].message.content
 
     def test_cooldown_is_shared_through_the_database(self, fake_openrouter, test_db):
         until = time.time() + 3600
@@ -138,7 +138,7 @@ class TestCooldowns:
     def test_openrouter_and_gemini_engines_have_free_fallbacks(self):
         assert model_health.fallbacks_for("GM: gemini-flash-lite-latest")
         assert "GM: gemini-flash-lite-latest" not in model_health.fallbacks_for("GM: gemini-flash-lite-latest")
-        assert model_health.fallbacks_for("GM: gemini-3-flash-preview")[0] == "OR: liquid/lfm-3-1.7b:free"
+        assert model_health.fallbacks_for("GM: gemini-3-flash-preview")[0] == model_health.FREE_POOL[0]
         assert model_health.fallbacks_for("GROQ: openai/gpt-oss-20b") == []
 
 
