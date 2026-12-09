@@ -91,6 +91,7 @@ class WebSearchResultOut(BaseModel):
 class PromptExecutionOut(BaseModel):
     id: int
     prompt_id: int
+    project_id: int | None = None
     batch_id: int | None = None
     created_at: datetime | None = None
     prompt_text: str | None = None
@@ -396,6 +397,11 @@ class MultiModelRunRequest(BaseModel):
     options: dict = Field(default_factory=dict)
     execution_mode: str = "parallel"
     prompt_scope: str = "active"
+
+
+class RetryFailedRequest(BaseModel):
+    # Leave empty to retry every failed run that hasn't since succeeded.
+    execution_ids: list[int] | None = None
 
 
 class MultiModelCycleOut(BaseModel):
