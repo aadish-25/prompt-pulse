@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ListPlus, Repeat, TrendingUp } from 'lucide-react';
 import { BrandMark, ProviderMark, Wordmark } from '../components/common/brand';
 import { PROVIDER_PRESETS } from '../constants/providers';
 import { Button, Field, PasswordInput } from '../components/common/ui';
@@ -88,6 +88,12 @@ const SAMPLE_RATES = [
   ['claude', 34],
   ['aimode', 66],
   ['deepseek', 19],
+];
+
+const STEPS = [
+  { icon: ListPlus, title: 'Add the questions buyers ask', body: 'Write your own, or get suggestions from your category and competitors.' },
+  { icon: Repeat, title: 'Run them on every engine', body: 'Once, or daily, weekly or monthly. Each run asks every engine the same questions.' },
+  { icon: TrendingUp, title: 'Watch what changes', body: 'Mention rate per engine, how you’re described, which rivals appear and which sites get cited.' },
 ];
 
 function RatePanel() {
@@ -340,36 +346,49 @@ export function PublicLandingPage({ view, setView, onSignIn, onRegister, onReset
 
           <section className="land-section land-sample land-split">
             <div className="land-intro">
-              <h2>Every answer, with its sources</h2>
+              <h2>
+                Every answer, <span className="text-accent">with its sources</span>
+              </h2>
               <p>
                 Each engine answers with a live web search. PromptPulse keeps the full answer, marks where your brand appears and lists the pages it read, so
                 you can see which ones it trusted.
               </p>
             </div>
-            <RatePanel />
+            <div className="glow-wrap">
+              <RatePanel />
+            </div>
           </section>
 
           <section className="land-section land-steps">
-            <h2>How it works</h2>
+            <h2>
+              How it <span className="text-accent">works</span>
+            </h2>
             <ol>
-              <li>
-                <h3>Add the questions buyers ask</h3>
-                <p>Write your own, or get suggestions from your category and competitors.</p>
-              </li>
-              <li>
-                <h3>Run them on every engine</h3>
-                <p>Once, or on a daily, weekly or monthly schedule. Each run asks every engine the same questions.</p>
-              </li>
-              <li>
-                <h3>Watch what changes</h3>
-                <p>Mention rate per engine, how you’re described, which rivals appear instead and which sites get cited.</p>
-              </li>
+              {STEPS.map(({ icon: Icon, title, body }, i) => (
+                <li key={title}>
+                  <span className="step-top">
+                    <span className="step-icon" aria-hidden>
+                      <Icon size={17} strokeWidth={1.8} />
+                    </span>
+                    <span className="step-num">Step {i + 1}</span>
+                  </span>
+                  <h3>{title}</h3>
+                  <p>{body}</p>
+                </li>
+              ))}
             </ol>
           </section>
 
           <section className="land-close">
-            <h2>Find out where you stand today.</h2>
-            <Button onClick={() => setView('register')}>Get started</Button>
+            <div className="land-close-card">
+              <div>
+                <h2>Find out where you stand today.</h2>
+                <p>Start with two free runs of up to 5 questions each.</p>
+              </div>
+              <Button onClick={() => setView('register')}>
+                Get started <ArrowRight size={16} />
+              </Button>
+            </div>
           </section>
         </main>
       ) : (
@@ -389,30 +408,13 @@ export function PublicLandingPage({ view, setView, onSignIn, onRegister, onReset
 
       {isLanding && (
         <footer className="public-foot">
-          <div className="foot-brand">
-            <span className="brand">
-              <BrandMark />
-              <Wordmark />
-            </span>
-            <p className="muted">Tracks how AI answers talk about your brand. Built on live web search.</p>
-          </div>
-          <div className="foot-col">
-            <h4>Product</h4>
-            <span>Mention tracking</span>
-            <span>Sources and citations</span>
-            <span>Competitors</span>
-            <span>Scheduled runs</span>
-          </div>
-          <div className="foot-col">
-            <h4>Account</h4>
-            <button type="button" className="link" onClick={() => setView('register')}>
-              Create an account
-            </button>
-            <button type="button" className="link" onClick={() => setView('login')}>
-              Log in to your account
-            </button>
-          </div>
-          <small className="foot-copy muted">© {new Date().getFullYear()} PromptPulse</small>
+          <span className="brand">
+            <BrandMark />
+            <Wordmark />
+          </span>
+          <small className="muted">
+            © {new Date().getFullYear()} PromptPulse · Built by Aadish Sonawane
+          </small>
         </footer>
       )}
     </div>
