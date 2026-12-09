@@ -5,7 +5,7 @@ import { engineAvailability, pickUsableModel, PROVIDER_PRESETS, shortModel, uses
 import { toDate } from '../utils/formatters';
 
 const preset = (id) => PROVIDER_PRESETS.find((p) => p.id === id);
-const TRIAL = { is_unlimited: false, trial_models: ['OR: nvidia/nemotron-3.5-super-vl:free', 'GROQ: openai/gpt-oss-120b'] };
+const TRIAL = { is_unlimited: false, trial_models: ['OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', 'GROQ: openai/gpt-oss-120b'] };
 
 describe('engines with your own keys', () => {
   it('counts as own keys only with a search key and an AI key', () => {

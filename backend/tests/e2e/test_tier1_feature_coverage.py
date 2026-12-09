@@ -273,7 +273,7 @@ class TestFeature4ProjectLifecycle:
         # Update settings
         settings_update = {
             "brand_context": {"industry": "audio", "target_region": "IN"},
-            "models": ["OR: nvidia/nemotron-3.5-super-vl:free", "GROQ: openai/gpt-oss-120b"],
+            "models": ["OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", "GROQ: openai/gpt-oss-120b"],
             "schedule": {"frequency": "weekly", "enabled": True, "time": "08:00"}
         }
         # Scheduled runs use the owner's saved keys, so they're refused until keys are saved.
@@ -409,7 +409,7 @@ class TestFeature6BatchExecutionLifecycle:
 
         res = client.post(f"/api/projects/{proj['id']}/runs", json={
             "rounds": 1,
-            "model": "OR: nvidia/nemotron-3.5-super-vl:free"
+            "model": "OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
         }, headers=user["headers"])
         assert res.status_code == 200
         batch = res.json()

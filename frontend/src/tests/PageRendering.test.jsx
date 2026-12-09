@@ -13,11 +13,11 @@ describe('Page rendering and role guarding', () => {
       answers: 4,
       mentioned: 3,
       engines: [
-        { model: 'OR: nvidia/nemotron-3.5-super-vl:free', answers: 2, mentioned: 2, own_cited: 1, positive: 2, neutral: 0, negative: 0 },
+        { model: 'OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', answers: 2, mentioned: 2, own_cited: 1, positive: 2, neutral: 0, negative: 0 },
         { model: 'OR: perplexity/sonar', answers: 2, mentioned: 1, own_cited: 0, positive: 0, neutral: 1, negative: 0 },
       ],
-      trend: [{ date: '2026-12-01', answers: 4, mentioned: 3, engines: { 'OR: nvidia/nemotron-3.5-super-vl:free': { answers: 2, mentioned: 2 }, 'OR: perplexity/sonar': { answers: 2, mentioned: 1 } } }],
-      prompts: [{ prompt_id: 1, text: 'Top AI tools', answers: 4, mentioned: 3, engines: { 'OR: nvidia/nemotron-3.5-super-vl:free': { answers: 2, mentioned: 2 } } }],
+      trend: [{ date: '2026-12-01', answers: 4, mentioned: 3, engines: { 'OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free': { answers: 2, mentioned: 2 }, 'OR: perplexity/sonar': { answers: 2, mentioned: 1 } } }],
+      prompts: [{ prompt_id: 1, text: 'Top AI tools', answers: 4, mentioned: 3, engines: { 'OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free': { answers: 2, mentioned: 2 } } }],
     };
     vi.spyOn(global, 'fetch').mockImplementation(async () => ({
       status: 200,

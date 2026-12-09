@@ -69,7 +69,7 @@ class TestTier3PairwiseInteractions:
         # 6. Start batch run for all prompts
         batch_res = client.post(f"/api/projects/{proj_id}/runs", json={
             "rounds": 1,
-            "model": "OR: nvidia/nemotron-3.5-super-vl:free"
+            "model": "OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
         }, headers=auth_headers)
         assert batch_res.status_code == 200
         batch_id = batch_res.json()["id"]

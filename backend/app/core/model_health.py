@@ -29,12 +29,12 @@ UPSTREAM_COOLDOWN = 5 * 60
 MIN_COOLDOWN = 60
 LOCAL_TTL = 30.0
 
-# Free OpenRouter models that handle our web-search tool (checked with a real
-# call on 2026-12-08), tried in order after the engine's own fallbacks.
+# Free OpenRouter models that handle our web-search tool (each ran the full
+# search-then-answer loop with a real call on 2026-12-09), tried in order after the engine's own fallbacks.
 FREE_POOL = [
-    "OR: nvidia/nemotron-3.5-lightning:free",
-    "OR: nvidia/nemotron-3.5-super-vl:free",
-    "OR: nvidia/nemotron-3-ultra-550b-a55b:free",
+    "OR: liquid/lfm-3-1.7b:free",
+    "OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+    "OR: recursive/flint-v1.1:free",
 ]
 FALLBACKS: dict[str, list[str]] = {}
 
