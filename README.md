@@ -101,6 +101,11 @@ QSTASH_NEXT_SIGNING_KEY=
 PUBLIC_API_URL=https://your-app.vercel.app   # where QStash can reach this API
 QSTASH_PARALLELISM=4                         # answers per cycle run at once
 
+# Run a cycle's engines side by side (ChatGPT, Gemini, Perplexity... at once). OFF = one answer at a time.
+# Leave OFF while engines share OpenRouter free keys; turn ON once each engine has its own key.
+PARALLEL_ENGINES=OFF
+PARALLEL_MAX_WORKERS=3                       # with ON: most engines running at once
+
 # Lets a cron service call /api/internal/cron/tick with "Authorization: Bearer <CRON_SECRET>" (16+ characters)
 CRON_SECRET=
 
@@ -249,6 +254,12 @@ Every account gets a free trial, paid by the `DEMO_*` trial keys:
 - **With QStash configured**, each answer is a message that QStash delivers to `/api/internal/tasks/answer`: one short request per answer, retried if it fails, at most `QSTASH_PARALLELISM` at a time per cycle. Requests are verified with QStash's signature. Users' keys travel inside the message encrypted with `ENCRYPTION_SECRET`; if that isn't set, runs with user keys run in the API process instead.
 - **Without QStash** (local development, or a long-running host such as Render or Railway), answers run in the API process.
 - A delivered-twice task runs once (rows are claimed atomically), and the last task to finish closes the cycle and sends the alert.
+
+**Parallel engines (`PARALLEL_ENGINES`, default `OFF`).** The scheduling lives in `backend/app/services/parallelism.py`.
+
+- `OFF`: nothing changes. In the API process answers run one at a time (`CONCURRENT_WORKERS = 1`), and QStash keeps `QSTASH_PARALLELISM`. Use this while every engine runs on the same OpenRouter free keys, where parallel calls only produce 429s.
+- `ON`: each engine in a cycle is a lane. Lanes run side by side, up to `PARALLEL_MAX_WORKERS` at once (default 3), and inside a lane answers still go one at a time, so each provider key has at most one call in flight per cycle. On QStash the messages are queued round-robin across engines and the cycle's parallelism becomes `min(PARALLEL_MAX_WORKERS, engines)`, overriding `QSTASH_PARALLELISM`. A single-engine run stays sequential.
+- Retries, key rotation and 429 cooldowns (`core/retry.py`, `core/model_health.py`) work per call, the same in both modes. The setting is read on every dispatch, so changing the env var (and redeploying on Vercel) is all it takes.
 
 QStash is Upstash's HTTP message queue and scheduler. It's a separate product from Upstash Redis, in the same Upstash account, with a free tier.
 

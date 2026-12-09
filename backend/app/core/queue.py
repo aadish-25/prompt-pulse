@@ -88,12 +88,15 @@ def _publish_batch(messages: list[dict]) -> None:
     response.raise_for_status()
 
 
-def dispatch(execution_ids: list[int], keys, background_tasks, group: str) -> str:
+def dispatch(execution_ids: list[int], keys, background_tasks, group: str, lanes: list[list[int]] | None = None) -> str:
     """Starts the given queued answers. Returns the mode used ("qstash" or "inline").
 
     `group` (e.g. "cycle-12") limits how many of its answers run at once on QStash.
+    `lanes` (one id list per engine) is used when PARALLEL_ENGINES is ON
+    (services/parallelism.py): engines then run side by side.
     Falls back to inline if QStash can't take them, so a run never silently stalls.
     """
+    from app.services import parallelism
     from app.services.runner import run_inline
 
     if not execution_ids:
@@ -103,7 +106,9 @@ def dispatch(execution_ids: list[int], keys, background_tasks, group: str) -> st
         if sealed is None:
             logger.warning("[QUEUE] Keys can't be encrypted (ENCRYPTION_SECRET unset); running inline")
         else:
-            parallelism = _env("QSTASH_PARALLELISM", "3")
+            schedule = parallelism.plan(execution_ids, lanes)
+            # OFF: QStash's own setting, as before. ON: one slot per engine lane, capped by PARALLEL_MAX_WORKERS.
+            limit = str(schedule.workers) if schedule.parallel else _env("QSTASH_PARALLELISM", "3")
             destination = public_url(ANSWER_TASK_PATH)
             messages = [
                 {
@@ -112,11 +117,11 @@ def dispatch(execution_ids: list[int], keys, background_tasks, group: str) -> st
                         "Content-Type": "application/json",
                         "Upstash-Retries": "2",
                         "Upstash-Flow-Control-Key": group,
-                        "Upstash-Flow-Control-Value": f"parallelism={parallelism}",
+                        "Upstash-Flow-Control-Value": f"parallelism={limit}",
                     },
                     "body": json.dumps({"execution_id": eid, "credentials": sealed}),
                 }
-                for eid in execution_ids
+                for eid in schedule.order
             ]
             try:
                 for i in range(0, len(messages), 100):
@@ -126,7 +131,7 @@ def dispatch(execution_ids: list[int], keys, background_tasks, group: str) -> st
             except Exception as exc:
                 # Answers already published are claimed atomically, so running all inline is safe.
                 logger.error(f"[QUEUE] QStash publish failed ({exc}); running {group} inline")
-    background_tasks.add_task(run_inline, execution_ids, keys)
+    background_tasks.add_task(run_inline, execution_ids, keys, lanes)
     return "inline"
 
 

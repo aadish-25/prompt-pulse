@@ -9,20 +9,19 @@ request each through a queue (core/queue.py) on serverless hosts, whose
 functions are stopped soon after replying.
 """
 import time
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app import models, trial
-from app.config import CONCURRENT_WORKERS, MODEL
+from app.config import MODEL
 from app.core.cache import app_cache
 from app.db import SessionLocal
 from app.logger import log_span, logger
 from app.services.extraction import analyze_answer, find_target_mentions
 from app.services.llm import run_prompt
-from app.services import visibility_score
+from app.services import parallelism, visibility_score
 
 IN_PROGRESS = ("queued", "running")
 # A "running" answer older than this was abandoned (its worker died) and may be retried.
@@ -179,10 +178,13 @@ def run_answer(execution_id: int, user_keys=None) -> str:
         db.close()
 
 
-def run_inline(execution_ids: list[int], user_keys=None) -> None:
-    """Runs answers in this process (local development, long-running servers)."""
-    with ThreadPoolExecutor(max_workers=max(CONCURRENT_WORKERS, 1)) as pool:
-        list(pool.map(lambda eid: run_answer(eid, user_keys), execution_ids))
+def run_inline(execution_ids: list[int], user_keys=None, lanes: list[list[int]] | None = None) -> None:
+    """Runs answers in this process (local development, long-running servers).
+
+    `lanes` (one id list per engine) lets engines run side by side when
+    PARALLEL_ENGINES is ON; see services/parallelism.py."""
+    schedule = parallelism.plan(execution_ids, lanes)
+    parallelism.run(schedule, lambda eid: run_answer(eid, user_keys))
 
 
 # ── Closing batches and cycles ─────────────────────────────────────────────────

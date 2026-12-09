@@ -234,7 +234,7 @@ FORCE_MIN_SEARCHES = True  # when True, model must search at least MIN_SEARCHES 
 MIN_SEARCHES = 3  # minimum searches floor
 
 # Batch Execution Concurrency
-CONCURRENT_WORKERS = 1  # sequential execution to prevent in-flight credit budget exhaustion
+CONCURRENT_WORKERS = 1  # sequential execution to prevent in-flight credit budget exhaustion (PARALLEL_ENGINES=OFF; see services/parallelism.py)
 
 # Prompt Variant Generation
 DEFAULT_VARIANT_COUNT = 5
