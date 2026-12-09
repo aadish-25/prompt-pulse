@@ -215,8 +215,10 @@ def start_multi_model_cycle(
         background_tasks=background_tasks,
         options=body.options,
     )
-    batch_ids = [b.id for b in batches]
+    return _cycle_out(cycle, batches, project_id, "Multi-model cycle initiated")
 
+
+def _cycle_out(cycle, batches, project_id: int, message: str) -> schemas.MultiModelCycleOut:
     return schemas.MultiModelCycleOut(
         id=cycle.id,
         cycle_id=cycle.id,
@@ -225,11 +227,106 @@ def start_multi_model_cycle(
         total_runs=cycle.total_runs,
         completed_runs=cycle.completed_runs,
         failed_runs=cycle.failed_runs,
-        batch_ids=batch_ids,
+        batch_ids=[b.id for b in batches],
         batches=[schemas.TrackingBatchOut.model_validate(b) for b in batches],
-        message="Multi-model cycle initiated",
+        message=message,
         created_at=cycle.created_at,
     )
+
+
+def _ensure_no_active_cycle(db: Session, project: models.Project) -> None:
+    active_cycle = (
+        db.query(models.TrackingCycle)
+        .filter(
+            models.TrackingCycle.project_id == project.id,
+            models.TrackingCycle.status.in_(("queued", "running")),
+        )
+        .first()
+    )
+    if active_cycle:
+        raise HTTPException(
+            409,
+            f"Cycle #{active_cycle.id} is currently running for {project.brand_name}. Please wait for it to complete.",
+        )
+
+
+def failed_pairs(db: Session, project_id: int, execution_ids: list[int] | None = None) -> dict[str, list[int]]:
+    """Engine -> prompts whose run failed and hasn't succeeded on that engine since."""
+    E = models.PromptExecution
+    q = (
+        db.query(E.prompt_id, E.model, E.created_at)
+        .join(models.Prompt, models.Prompt.id == E.prompt_id)
+        .filter(models.Prompt.project_id == project_id, E.status == "failed", E.model.isnot(None))
+    )
+    if execution_ids:
+        q = q.filter(E.id.in_(execution_ids))
+    latest_fail: dict[tuple[int, str], object] = {}
+    for prompt_id, model, created_at in q:
+        key = (prompt_id, current_model(model))
+        if key not in latest_fail or (created_at and created_at > latest_fail[key]):
+            latest_fail[key] = created_at
+    if not latest_fail:
+        return {}
+    done = (
+        db.query(E.prompt_id, E.model, E.created_at)
+        .join(models.Prompt, models.Prompt.id == E.prompt_id)
+        .filter(models.Prompt.project_id == project_id, E.status == "done")
+    )
+    for prompt_id, model, created_at in done:
+        key = (prompt_id, current_model(model or ""))
+        if key in latest_fail and created_at and (latest_fail[key] is None or created_at > latest_fail[key]):
+            del latest_fail[key]
+    plan: dict[str, list[int]] = {}
+    for prompt_id, engine in sorted(latest_fail):
+        plan.setdefault(engine, []).append(prompt_id)
+    return plan
+
+
+@router.get("/projects/{project_id}/runs/failed-pairs")
+def get_failed_pairs(project_id: int, db: Session = Depends(get_db), user: UserContext = Depends(get_current_user_optional)):
+    """How many failed prompt-and-engine pairs a retry would run, per engine."""
+    get_project_or_404(db, project_id, user)
+    plan = failed_pairs(db, project_id)
+    return {"total": sum(len(v) for v in plan.values()), "by_engine": {k: len(v) for k, v in plan.items()}}
+
+
+@router.post("/projects/{project_id}/runs/retry-failed", response_model=schemas.MultiModelCycleOut)
+def retry_failed(
+    project_id: int,
+    body: schemas.RetryFailedRequest,
+    background_tasks: BackgroundTasks,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: UserContext = Depends(get_current_user_optional),
+):
+    """Runs each failed prompt again on the engine it failed on, as one cycle."""
+    project = get_project_or_404(db, project_id, user)
+    run_lifecycle.expire_stuck_runs(db, project_id)
+    _ensure_no_active_cycle(db, project)
+    plan = failed_pairs(db, project_id, body.execution_ids)
+    if not plan:
+        raise HTTPException(400, "There are no failed runs to retry.")
+    engines = list(plan)
+    user_keys = trial.authorize_tracking(
+        db,
+        user,
+        keystore.keys_for(request, db, user),
+        engines=engines,
+        prompt_count=len({pid for ids in plan.values() for pid in ids}),
+    )
+    cycle, batches = cycles.start_cycle(
+        db,
+        project,
+        engines=engines,
+        prompt_ids=[],
+        rounds=1,
+        keys=user_keys,
+        trial_user_id=user.user_id,
+        background_tasks=background_tasks,
+        prompts_by_engine=plan,
+    )
+    app_cache.invalidate_prefix(f"project:{project_id}")
+    return _cycle_out(cycle, batches, project_id, "Retrying failed runs")
 
 
 @router.get("/cycles/{cycle_id}", response_model=schemas.MultiModelCycleOut)

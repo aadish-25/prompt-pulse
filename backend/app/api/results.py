@@ -439,6 +439,8 @@ def get_execution(execution_id: int, db: Session = Depends(get_db), user: UserCo
     if not execution:
         raise HTTPException(404, "Run not found")
     get_project_or_404(db, execution.prompt.project_id, user)
+    # Lets a run link open in the right project.
+    execution.project_id = execution.prompt.project_id
     return execution
 
 
