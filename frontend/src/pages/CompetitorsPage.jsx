@@ -3,7 +3,7 @@ import { Layers3 } from 'lucide-react';
 import { Badge, Card, EmptyState, PageHeader, Pagination, SearchField, paginate } from '../components/common/ui';
 import { includesText, number, pct } from '../utils/formatters';
 
-const PAGE_SIZE = 15;
+const PAGE_SIZE = 10;
 
 // "codecademy.com" and "Codecademy" are the same tracked competitor.
 const root = (s = '') => s.toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').split(/[./]/)[0].replace(/[^a-z0-9]/g, '');
@@ -22,8 +22,12 @@ export function CompetitorsPage({ summary, project, search, setSearch }) {
   const missingTracked = (project?.competitors || []).filter((c) => !all.some((x) => root(x.brand) === root(c)));
 
   // Share of voice: you and the top rivals, out of all brand mentions in the answers.
-  const voices = [{ brand: project.brand_name, count: yours, you: true }, ...all.slice(0, 6)].sort((a, b) => b.count - a.count);
-  const voiceTotal = voices.reduce((n, v) => n + v.count, 0) || 1;
+  // Highest share first; on a tie, your brand goes first.
+  const voiceRows = [{ brand: project.brand_name, count: yours, you: true }, ...all.slice(0, 6)];
+  const voiceTotal = voiceRows.reduce((n, v) => n + v.count, 0) || 1;
+  const voices = voiceRows
+    .map((v) => ({ ...v, share: (v.count / voiceTotal) * 100 }))
+    .sort((a, b) => b.share - a.share || Number(!!b.you) - Number(!!a.you));
   const yourRank = [{ brand: project.brand_name, count: yours }, ...all].sort((a, b) => b.count - a.count).findIndex((c) => c.brand === project.brand_name) + 1;
   const leader = all[0];
 
@@ -67,9 +71,9 @@ export function CompetitorsPage({ summary, project, search, setSearch }) {
                   {v.brand} {v.you && <Badge tone="brand">You</Badge>}
                 </span>
                 <span className="voice-track">
-                  <span className="voice-fill" style={{ width: `${(v.count / voiceTotal) * 100}%` }} />
+                  <span className="voice-fill" style={{ width: `${v.share}%` }} />
                 </span>
-                <span className="num">{pct((v.count / voiceTotal) * 100)}</span>
+                <span className="num">{pct(v.share)}</span>
               </li>
             ))}
           </ul>
@@ -90,6 +94,7 @@ export function CompetitorsPage({ summary, project, search, setSearch }) {
                   <col />
                   <col className="col-tracked" />
                   <col className="col-answers" />
+                  <col className="col-answers" />
                   <col className="col-share" />
                 </colgroup>
                 <thead>
@@ -97,7 +102,8 @@ export function CompetitorsPage({ summary, project, search, setSearch }) {
                     <th className="num">#</th>
                     <th>Brand</th>
                     <th>Tracked</th>
-                    <th className="num">Answers</th>
+                    <th className="num" title="Answers that name this brand">Mentioned</th>
+                    <th className="num" title="Answers that cite a page from this brand's own website">Cited</th>
                     <th className="num">Of all answers</th>
                   </tr>
                 </thead>
@@ -107,7 +113,8 @@ export function CompetitorsPage({ summary, project, search, setSearch }) {
                       <td className="num muted">{all.indexOf(c) + 1}</td>
                       <td className="cell-main truncate">{c.brand}</td>
                       <td>{isTracked(c.brand) ? <Badge tone="brand">Tracked</Badge> : <span className="muted">No</span>}</td>
-                      <td className="num">{c.count}</td>
+                      <td className="num">{number(c.count)}</td>
+                      <td className="num">{number(c.cited || 0)}</td>
                       <td className="num">
                         <span className="share-cell">
                           <span className="bar bar-thin">

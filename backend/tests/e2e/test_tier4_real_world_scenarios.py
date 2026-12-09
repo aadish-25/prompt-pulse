@@ -278,6 +278,11 @@ class TestTier4RealWorldApplicationScenarios:
         assert summary["visibility_percentage"] == 50.0
         assert summary["own_domain_cited_count"] == 1
         assert summary["own_domain_citation_percentage"] == 50.0
+        # Mentioned counts answers naming the brand; cited counts answers citing its own site.
+        # stackshare.io/snyk is a page about Snyk, not Snyk's site, so it does not count.
+        rivals = {c["brand"]: c for c in summary["top_competitors"]}
+        assert rivals["Snyk"] == {"brand": "Snyk", "count": 2, "cited": 1}
+        assert rivals["Prisma Cloud"] == {"brand": "Prisma Cloud", "count": 1, "cited": 0}
         assert summary["sentiment_breakdown"].get("positive") == 1
         assert any(c["brand"] == "Snyk" for c in summary["top_competitors"])
 

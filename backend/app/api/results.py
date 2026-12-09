@@ -39,6 +39,41 @@ def _is_own_domain(source_domain: str, target_domains: set[str]) -> bool:
     return any(source == t or source.endswith("." + t) for t in target_domains if t)
 
 
+# Second-level labels that sit in front of a country code, as in example.co.uk.
+_SECOND_LEVEL = {"co", "com", "org", "net", "ac", "gov", "edu", "ne", "or", "go"}
+
+
+def _site_name(domain: str) -> str:
+    """The name part of a host: 'docs.snyk.io' -> 'snyk', 'www.bbc.co.uk' -> 'bbc'."""
+    labels = [x for x in _normalize_domain(domain).split(".") if x]
+    if len(labels) < 2:
+        return ""
+    labels = labels[:-1]  # drop the top-level domain
+    if len(labels) >= 2 and labels[-1] in _SECOND_LEVEL:
+        labels = labels[:-1]
+    return labels[-1]
+
+
+def _brand_key(brand: str) -> str:
+    return "".join(ch for ch in (brand or "").lower() if ch.isalnum())
+
+
+def _competitor_owns(source_domain: str, brand: str) -> bool:
+    """True when a cited site is the competitor's own site.
+
+    A competitor given as a domain ("snyk.io") matches that domain and its
+    subdomains. A competitor given as a name matches only when the site's name
+    is exactly the name without spaces or punctuation: "Khan Academy" owns
+    khanacademy.org, but "Snyk" does not own stackshare.io/snyk or snykfan.com.
+    Names shorter than 3 characters never match, to avoid accidental hits.
+    """
+    brand = (brand or "").strip()
+    if "." in brand and " " not in brand:
+        return _is_own_domain(source_domain, {_normalize_domain(brand)})
+    key = _brand_key(brand)
+    return len(key) >= 3 and _site_name(source_domain) == key
+
+
 @router.get("/batches/{batch_id}/runs", response_model=list[schemas.PromptExecutionOut])
 def list_batch_runs(batch_id: int, db: Session = Depends(get_db), user: UserContext = Depends(get_current_user_optional)):
     batch = db.get(models.TrackingBatch, batch_id)
@@ -527,6 +562,16 @@ def project_summary(project_id: int, db: Session = Depends(get_db), user: UserCo
 
     top_competitors = sorted(competitor_counts.items(), key=lambda x: -x[1])
 
+    # Answers that cite at least one page from each competitor's own site.
+    competitor_cited: dict[str, int] = {b: 0 for b in competitor_counts}
+    for e in executions:
+        cited_domains = {s.domain for s in e.web_search_results if s.cited and s.domain}
+        if not cited_domains:
+            continue
+        for brand in competitor_cited:
+            if any(_competitor_owns(d, brand) for d in cited_domains):
+                competitor_cited[brand] += 1
+
     summary_result = schemas.SummaryOut(
         total_runs=total,
         mentioned_count=len(mentioned),
@@ -535,7 +580,9 @@ def project_summary(project_id: int, db: Session = Depends(get_db), user: UserCo
         own_domain_cited_count=own_domain_cited,
         own_domain_citation_percentage=round(own_domain_cited / total * 100, 1),
         sentiment_breakdown=sentiments,
-        top_competitors=[{"brand": b, "count": c} for b, c in top_competitors],
+        top_competitors=[
+            {"brand": b, "count": c, "cited": competitor_cited.get(b, 0)} for b, c in top_competitors
+        ],
     )
     app_cache.set(cache_key, summary_result, ttl_seconds=60.0)
     return summary_result
