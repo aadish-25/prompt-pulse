@@ -7,7 +7,7 @@ import os
 from app.config import MODEL, has_trial_key, resolve_llm
 from app.trial import is_trial
 from app.services.structured_output import structured_completion
-from app.core.model_health import call_with_fallback
+from app.core.model_health import call_with_fallback, fallbacks_for
 from app.logger import logger, log_span
 
 
@@ -95,7 +95,10 @@ def analyze_answer(
         ]
         result = None
         fast = analysis_model(engine, user_keys)
-        for raw_model in dict.fromkeys((fast, engine)):
+        # A small model sometimes writes JSON that doesn't fit; the engine's backup
+        # models get a turn before the analysis gives up.
+        chain = list(dict.fromkeys((fast, engine, *fallbacks_for(engine)[:2])))
+        for raw_model in chain:
             try:
                 # Same key pool, cooldowns and backup models as the answer itself:
                 # a spent key must not fail an answer that was already written.
@@ -113,9 +116,9 @@ def analyze_answer(
                 )
                 break
             except Exception as exc:
-                if raw_model == engine:
+                if raw_model == chain[-1]:
                     raise
-                logger.warning(f"[EXTRACTION] Fast model {raw_model} failed ({type(exc).__name__}); using {engine}")
+                logger.warning(f"[EXTRACTION] {raw_model} failed ({type(exc).__name__}); trying the next model")
 
         # Safety net: strip target brand and close typos from competitor list
         result.other_brands = [

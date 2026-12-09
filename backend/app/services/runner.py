@@ -19,7 +19,7 @@ from app.config import MODEL
 from app.core.cache import app_cache
 from app.db import SessionLocal
 from app.logger import log_span, logger
-from app.services.extraction import analyze_answer, find_target_mentions
+from app.services.extraction import ExtractionResult, analyze_answer, find_target_mentions
 from app.services.llm import run_prompt
 from app.services import parallelism, visibility_score
 
@@ -42,7 +42,17 @@ def perform(db: Session, execution: models.PromptExecution, prompt: models.Promp
         try:
             result = run_prompt(prompt.text, model=model, user_keys=user_keys)
             mentions = find_target_mentions(result.answer, project.brand_name, project.aliases)
-            analysis = analyze_answer(result.answer, project.brand_name, model=model, user_keys=user_keys)
+            try:
+                analysis = analyze_answer(result.answer, project.brand_name, model=model, user_keys=user_keys)
+            except Exception as exc:  # noqa: BLE001 - the answer itself is still good
+                # The written answer and its mentions are kept; only the sentiment
+                # and competitor list are missing, and say so.
+                logger.warning(f"[ANALYSIS FAILED] Execution #{execution.id}: {type(exc).__name__}: {str(exc)[:200]}")
+                analysis = ExtractionResult(
+                    other_brands=[],
+                    target_sentiment="neutral" if mentions else "not_mentioned",
+                    target_remark="Sentiment couldn't be read for this answer.",
+                )
 
             execution.raw_answer = result.answer
             execution.model = result.model or model
