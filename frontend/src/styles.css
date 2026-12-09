@@ -1683,7 +1683,8 @@ select.input {
 
 .grid > .card + .card,
 .settings > .card + .card,
-.stack > .card + .card {
+.stack > .card + .card,
+.split > .card + .card {
   margin-top: 0;
 }
 
@@ -4030,7 +4031,7 @@ select.input {
 .series-line {
   fill: none;
   stroke: var(--series);
-  stroke-width: 1.75;
+  stroke-width: 1.5;
   stroke-linejoin: round;
   stroke-linecap: round;
   opacity: 0.9;
@@ -4039,11 +4040,11 @@ select.input {
 .series-dot {
   fill: var(--surface);
   stroke: var(--series);
-  stroke-width: 1.75;
+  stroke-width: 1.5;
 }
 
 .chart-line-all {
-  stroke-width: 3.25;
+  stroke-width: 2.5;
 }
 
 .engine-rows {
@@ -4607,19 +4608,41 @@ select.input {
 }
 
 .table-competitors .col-share {
-  width: 170px;
+  width: 200px;
+}
+
+.table-competitors th.is-center,
+.table-competitors td.is-center {
+  text-align: center;
 }
 
 .share-cell {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  width: 100%;
+  gap: 10px;
 }
 
-.share-cell .bar {
-  width: 70px;
+.share-track {
+  flex: 1;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--surface-sunk);
+  box-shadow: inset 0 0 0 1px var(--line);
+  overflow: hidden;
+}
+
+.share-track > span {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: 4px;
+  background: var(--brand);
+}
+
+.share-value {
+  flex: none;
+  width: 48px;
+  text-align: right;
 }
 
 /* ── Admin ────────────────────────────────────────────────────────────────── */
@@ -4822,34 +4845,29 @@ select.input {
   white-space: nowrap;
 }
 
-.week-list {
-  display: grid;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
 
-.week-list li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 56px 64px;
+.score-card.is-collapsed > .card-head {
   align-items: center;
-  gap: 10px;
+  margin-bottom: 0;
+}
+
+.score-toggle svg {
+  transition: transform 0.15s ease;
+}
+
+.score-card.is-collapsed .score-toggle svg {
+  transform: rotate(-90deg);
+}
+
+.rail-title {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.rail-title .muted {
   font-size: 13px;
-}
-
-.week-list .num {
-  text-align: right;
-}
-
-.week-change {
-  color: var(--text-3);
-}
-
-.week-change.is-up {
-  color: var(--ok);
-}
-
-.week-change.is-down {
-  color: var(--bad);
+  font-weight: 500;
 }

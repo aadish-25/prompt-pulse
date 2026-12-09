@@ -7,9 +7,11 @@ export const engineColor = (model) => `var(--eng-${engineFor(model)?.id || 'othe
 
 const rate = (part, whole) => (whole ? (part / whole) * 100 : 0);
 
-const W = 720;
-const H = 240;
-const PAD = { left: 40, right: 16, top: 14, bottom: 30 };
+const W = 1100;
+const H = 250;
+// INSET keeps the first and last day off the axes so dates and the 0% label don't touch.
+const PAD = { left: 40, right: 16, top: 12, bottom: 28 };
+const INSET = 28;
 
 /**
  * Mention rate per day: one bold line for all engines together and one thin line
@@ -30,9 +32,9 @@ export function EngineTrendChart({ trend = [], engines = [] }) {
     return <p className="chart-empty">The trend appears after your first completed run.</p>;
   }
 
-  const innerW = W - PAD.left - PAD.right;
+  const innerW = W - PAD.left - PAD.right - 2 * INSET;
   const innerH = H - PAD.top - PAD.bottom;
-  const x = (i) => PAD.left + (days.length === 1 ? innerW / 2 : (i * innerW) / (days.length - 1));
+  const x = (i) => PAD.left + INSET + (days.length === 1 ? innerW / 2 : (i * innerW) / (days.length - 1));
   const y = (v) => PAD.top + ((100 - v) / 100) * innerH;
   const fmt = (d) => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   const labelEvery = Math.ceil(days.length / 7);
@@ -110,7 +112,7 @@ export function EngineTrendChart({ trend = [], engines = [] }) {
             ))}
           <path className="chart-line chart-line-all" d={path(overall)} />
           {overall.map((p) => (
-            <circle key={p.day.date} className="chart-dot" cx={p.x} cy={p.y} r="4">
+            <circle key={p.day.date} className="chart-dot" cx={p.x} cy={p.y} r="3.5">
               <title>{`All engines, ${fmt(p.day.at)}: ${pct(rate(p.day.mentioned, p.day.answers))} (${p.day.mentioned} of ${p.day.answers})`}</title>
             </circle>
           ))}

@@ -1,8 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { ScoreBreakdown, ScoreStat, WeeklyRivals } from '../components/common/VisibilityScore';
+import { ScoreBreakdown, ScoreStat } from '../components/common/VisibilityScore';
 import { OverviewPage } from '../pages/OverviewPage';
-import { CompetitorsPage } from '../pages/CompetitorsPage';
 
 const report = {
   brand: 'Acme',
@@ -66,6 +65,17 @@ describe('Visibility score', () => {
     expect(screen.getByRole('img', { name: /visibility score by week, 3 weeks with data/i })).toBeInTheDocument();
   });
 
+  it('breakdown collapses to just the score', () => {
+    localStorage.removeItem('pp_score_collapsed');
+    render(<ScoreBreakdown report={report} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Hide score breakdown' }));
+    expect(screen.queryByText('Share of voice')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Score 42.5 out of 100')).toBeInTheDocument();
+    expect(localStorage.getItem('pp_score_collapsed')).toBe('1');
+    fireEvent.click(screen.getByRole('button', { name: 'Show score breakdown' }));
+    expect(screen.getByText('Share of voice')).toBeInTheDocument();
+  });
+
   it('breakdown hides citations without a domain and shows no trend note before two weeks', () => {
     const { citations, ...weights } = report.weights;
     const trend = report.trend.map((w, i) => (i < 3 ? { ...w, score: null } : w));
@@ -73,13 +83,6 @@ describe('Visibility score', () => {
     expect(screen.queryByText('Citations')).not.toBeInTheDocument();
     expect(screen.queryByRole('img', { name: /by week/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/weekly trend appears/i)).not.toBeInTheDocument();
-  });
-
-  it('weekly rivals list you and each competitor against last week', () => {
-    render(<WeeklyRivals report={report} brand="Acme" />);
-    const rows = [...document.querySelectorAll('.week-list li')].map((li) => li.textContent);
-    expect(rows[0]).toMatch(/Rival.*Passed you.*100%.*\+100 pts/);
-    expect(rows[1]).toMatch(/Acme.*You.*25%.*−75 pts/);
   });
 
   it('Overview shows the score tile and a one-line alert, but not the breakdown', async () => {
@@ -104,20 +107,5 @@ describe('Visibility score', () => {
     expect(global.fetch.mock.calls.some((c) => String(c[0]).includes('/projects/7/visibility-score?weeks=8'))).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: /breakdown/i }));
     expect(onNavigate).toHaveBeenCalledWith('analysis');
-  });
-
-  it('Competitors page loads this week vs last week', async () => {
-    mockApi();
-    render(
-      <CompetitorsPage
-        project={{ id: 7, brand_name: 'Acme', competitors: [] }}
-        summary={{ total_runs: 4, mentioned_count: 1, top_competitors: [{ brand: 'Rival', count: 4, cited: 0 }] }}
-        search=""
-        setSearch={() => {}}
-        dataVersion={1}
-      />
-    );
-    expect(await screen.findByText('This week')).toBeInTheDocument();
-    expect(screen.getByText('Passed you')).toBeInTheDocument();
   });
 });

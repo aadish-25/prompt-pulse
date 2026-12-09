@@ -1,9 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Layers3 } from 'lucide-react';
 import { Badge, Card, EmptyState, PageHeader, Pagination, SearchField, paginate } from '../components/common/ui';
-import { WeeklyRivals } from '../components/common/VisibilityScore';
-import { apiGetVisibilityScore } from '../services/api';
-import { useProjectQuery } from '../hooks/useProjectQuery';
 import { includesText, number, pct } from '../utils/formatters';
 
 const PAGE_SIZE = 10;
@@ -11,9 +8,8 @@ const PAGE_SIZE = 10;
 // "codecademy.com" and "Codecademy" are the same tracked competitor.
 const root = (s = '') => s.toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').split(/[./]/)[0].replace(/[^a-z0-9]/g, '');
 
-export function CompetitorsPage({ summary, project, search, setSearch, dataVersion }) {
+export function CompetitorsPage({ summary, project, search, setSearch }) {
   const [page, setPage] = useState(1);
-  const week = useProjectQuery(() => apiGetVisibilityScore(project.id), [project?.id, dataVersion], { enabled: Boolean(project?.id) });
   useEffect(() => setPage(1), [search]);
 
   const all = summary?.top_competitors || [];
@@ -55,36 +51,33 @@ export function CompetitorsPage({ summary, project, search, setSearch, dataVersi
           <span className="stat-detail">of {number(all.length + 1)} brands named</span>
         </div>
         <div className="stat">
-          <span className="stat-label">Named most often</span>
+          <span className="stat-label">Most mentioned competitor</span>
           <strong className="stat-value">{leader?.brand}</strong>
-          <span className="stat-detail num">in {number(leader?.count || 0)} answers</span>
+          <span className="stat-detail num">mentioned in {number(leader?.count || 0)} of {number(answers)} answers</span>
         </div>
         <div className="stat">
-          <span className="stat-label">You were named in</span>
+          <span className="stat-label">You were mentioned in</span>
           <strong className="stat-value num">{number(yours)}</strong>
           <span className="stat-detail num">of {number(answers)} answers</span>
         </div>
       </div>
 
       <div className="grid grid-side">
-        <div className="stack">
-          <Card title="Share of voice" description="You and the most-named brands, as a share of their mentions together.">
-            <ul className="voice-list">
-              {voices.map((v) => (
-                <li key={v.brand} className={v.you ? 'is-own' : undefined}>
-                  <span className="voice-name truncate">
-                    {v.brand} {v.you && <Badge tone="brand">You</Badge>}
-                  </span>
-                  <span className="voice-track">
-                    <span className="voice-fill" style={{ width: `${v.share}%` }} />
-                  </span>
-                  <span className="num">{pct(v.share)}</span>
-                </li>
-              ))}
-            </ul>
-          </Card>
-          <WeeklyRivals report={week.data} brand={project.brand_name} />
-        </div>
+        <Card title="Share of voice" description="You and the most-named brands, as a share of their mentions together.">
+          <ul className="voice-list">
+            {voices.map((v) => (
+              <li key={v.brand} className={v.you ? 'is-own' : undefined}>
+                <span className="voice-name truncate">
+                  {v.brand} {v.you && <Badge tone="brand">You</Badge>}
+                </span>
+                <span className="voice-track">
+                  <span className="voice-fill" style={{ width: `${v.share}%` }} />
+                </span>
+                <span className="num">{pct(v.share)}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
 
         <Card flush title="All brands named" description="Every brand the answers named, most often first.">
           <div className="toolbar">
@@ -108,10 +101,10 @@ export function CompetitorsPage({ summary, project, search, setSearch, dataVersi
                   <tr>
                     <th className="num">#</th>
                     <th>Brand</th>
-                    <th>Tracked</th>
-                    <th className="num" title="Answers that name this brand">Mentioned</th>
-                    <th className="num" title="Answers that cite a page from this brand's own website">Cited</th>
-                    <th className="num">Of all answers</th>
+                    <th className="is-center" title="A competitor you added to this project">Tracked</th>
+                    <th className="is-center" title="Answers that name this brand">Mentioned</th>
+                    <th className="is-center" title="Answers that cite a page from this brand's own website">Cited</th>
+                    <th title="Share of all answers that name this brand">Mention rate</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -119,15 +112,15 @@ export function CompetitorsPage({ summary, project, search, setSearch, dataVersi
                     <tr key={c.brand}>
                       <td className="num muted">{all.indexOf(c) + 1}</td>
                       <td className="cell-main truncate">{c.brand}</td>
-                      <td>{isTracked(c.brand) ? <Badge tone="brand">Tracked</Badge> : <span className="muted">No</span>}</td>
-                      <td className="num">{number(c.count)}</td>
-                      <td className="num">{number(c.cited || 0)}</td>
-                      <td className="num">
+                      <td className="is-center">{isTracked(c.brand) ? <Badge tone="brand">Tracked</Badge> : <span className="muted">No</span>}</td>
+                      <td className="num is-center">{number(c.count)}</td>
+                      <td className="num is-center">{number(c.cited || 0)}</td>
+                      <td>
                         <span className="share-cell">
-                          <span className="bar bar-thin">
-                            <span className="bar-retrieved" style={{ width: `${answers ? (c.count / answers) * 100 : 0}%` }} />
+                          <span className="share-track" aria-hidden>
+                            <span style={{ width: `${answers ? Math.min(100, (c.count / answers) * 100) : 0}%` }} />
                           </span>
-                          {pct(answers ? (c.count / answers) * 100 : 0)}
+                          <span className="num share-value">{pct(answers ? (c.count / answers) * 100 : 0)}</span>
                         </span>
                       </td>
                     </tr>

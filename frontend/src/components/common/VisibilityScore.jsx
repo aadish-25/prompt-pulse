@@ -1,12 +1,11 @@
 import { useState } from 'react';
-import { ArrowRight, Info, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
-import { Badge, Card } from './ui';
+import { ArrowRight, ChevronDown, Info, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
+import { Badge, Card, IconButton } from './ui';
 import { number, pct, shortDate } from '../../utils/formatters';
 
-// The score lives in three places so no page carries all of it:
+// The score is split across pages so no page carries all of it:
 //   Overview     -> ScoreStat (number, weekly change) + OvertakeAlerts
 //   Analysis     -> ScoreBreakdown (the five parts and the weekly line)
-//   Competitors  -> WeeklyRivals (each rival's mention rate this week vs last)
 
 // Matches WEIGHTS in backend/app/services/visibility_score.py.
 const PARTS = [
@@ -29,9 +28,7 @@ const PAD = { left: 6, right: 6, top: 10, bottom: 10 };
 /** Weekly score line: one brand-coloured series, a dot per scored week. Nothing until two weeks have a score. */
 export function WeeklyScoreChart({ trend = [] }) {
   const [hover, setHover] = useState(null);
-  const points = trend
-    .map((w, i) => ({ ...w, i }))
-    .filter((w) => w.score !== null && w.score !== undefined);
+  const points = trend.map((w, i) => ({ ...w, i })).filter((w) => w.score !== null && w.score !== undefined);
   if (points.length < 2) return null;
   const step = (W - PAD.left - PAD.right) / Math.max(trend.length - 1, 1);
   const x = (i) => PAD.left + i * step;
@@ -84,8 +81,10 @@ export function OvertakeAlerts({ alerts = [], brand, onOpen }) {
         <p key={a.competitor} className="alert alert-warn" role="status">
           <TriangleAlert size={16} aria-hidden />
           <span>
-            <strong>{a.competitor} overtook {brand} this week</strong>: {ratePct(a.competitor_rate)} of answers against your{' '}
-            {ratePct(a.brand_rate)}.
+            <strong>
+              {a.competitor} overtook {brand} this week
+            </strong>
+            : {ratePct(a.competitor_rate)} of answers against your {ratePct(a.brand_rate)}.
           </span>
           {onOpen && (
             <button type="button" className="link" onClick={onOpen}>
@@ -136,7 +135,25 @@ export function ScoreStat({ report, onOpen }) {
 }
 
 /** What this week's score is made of, with the weekly line beside it once there are two weeks. */
+const COLLAPSE_KEY = 'pp_score_collapsed';
+
 export function ScoreBreakdown({ report }) {
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(COLLAPSE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggle = () =>
+    setCollapsed((v) => {
+      try {
+        localStorage.setItem(COLLAPSE_KEY, v ? '0' : '1');
+      } catch {
+        /* storage unavailable */
+      }
+      return !v;
+    });
   if (!hasReport(report) || report.score === null || report.score === undefined) return null;
   const { score, delta, points = {}, weights = {} } = report;
   const parts = PARTS.filter((p) => p.key in weights);
@@ -146,8 +163,8 @@ export function ScoreBreakdown({ report }) {
   return (
     <Card
       title="Visibility score"
-      description="How this week's score adds up. Hover a part for what it measures."
-      className="score-card"
+      description={collapsed ? undefined : "How this week's score adds up. Hover a part for what it measures."}
+      className={collapsed ? 'score-card is-collapsed' : 'score-card'}
       actions={
         <span className="score-head">
           <strong className="num" aria-label={`Score ${score} out of 100`}>
@@ -155,66 +172,40 @@ export function ScoreBreakdown({ report }) {
             <span className="score-max">/100</span>
           </strong>
           <Delta delta={delta} />
+          <IconButton
+            icon={ChevronDown}
+            label={collapsed ? 'Show score breakdown' : 'Hide score breakdown'}
+            aria-expanded={!collapsed}
+            className="score-toggle"
+            onClick={toggle}
+          />
         </span>
       }
     >
-      <div className={scoredWeeks >= 2 ? 'score-panel' : 'score-panel score-panel-solo'}>
-        <dl className="score-parts" aria-label="What the score is made of">
-          {parts.map((p) => {
-            const got = points[p.key];
-            const max = total ? (100 * weights[p.key]) / total : 0;
-            return (
-              <div key={p.key} className="score-part" title={p.hint}>
-                <dt>{p.label}</dt>
-                <dd>
-                  <span className="score-bar" aria-hidden>
-                    <span style={{ width: `${max ? Math.min(100, ((got || 0) / max) * 100) : 0}%` }} />
-                  </span>
-                  <span className="num">
-                    {got === null || got === undefined ? '—' : got} / {Math.round(max)}
-                  </span>
-                </dd>
-              </div>
-            );
-          })}
-        </dl>
-        <WeeklyScoreChart trend={report.trend} />
-      </div>
-    </Card>
-  );
-}
-
-/** You and each rival: share of this week's answers that name them, against last week. */
-export function WeeklyRivals({ report, brand }) {
-  if (!hasReport(report)) return null;
-  const rivals = (report.competitors || []).filter((c) => c.mention_rate || c.previous_mention_rate).slice(0, 6);
-  if (!rivals.length) return null;
-  const overtook = new Set((report.alerts || []).map((a) => a.competitor));
-  const rows = [
-    { brand, mention_rate: report.brand_mention_rate, previous_mention_rate: report.previous_brand_mention_rate, you: true },
-    ...rivals,
-  ].sort((a, b) => (b.mention_rate || 0) - (a.mention_rate || 0) || Number(!!b.you) - Number(!!a.you));
-
-  return (
-    <Card title="This week" description="Share of the last 7 days' answers that name each brand, against the week before.">
-      <ul className="week-list">
-        {rows.map((r) => {
-          const was = r.previous_mention_rate;
-          const change = was === null || was === undefined ? null : Math.round(((r.mention_rate || 0) - was) * 100);
-          return (
-            <li key={r.brand} className={r.you ? 'is-own' : undefined}>
-              <span className="voice-name truncate">
-                {r.brand} {r.you && <Badge tone="brand">You</Badge>}
-                {overtook.has(r.brand) && <Badge tone="warn">Passed you</Badge>}
-              </span>
-              <span className="num">{ratePct(r.mention_rate)}</span>
-              <span className={`num week-change${change > 0 ? ' is-up' : change < 0 ? ' is-down' : ''}`}>
-                {change === null ? 'new' : change === 0 ? '±0' : `${change > 0 ? '+' : '−'}${Math.abs(change)} pts`}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
+      {!collapsed && (
+        <div className={scoredWeeks >= 2 ? 'score-panel' : 'score-panel score-panel-solo'}>
+          <dl className="score-parts" aria-label="What the score is made of">
+            {parts.map((p) => {
+              const got = points[p.key];
+              const max = total ? (100 * weights[p.key]) / total : 0;
+              return (
+                <div key={p.key} className="score-part" title={p.hint}>
+                  <dt>{p.label}</dt>
+                  <dd>
+                    <span className="score-bar" aria-hidden>
+                      <span style={{ width: `${max ? Math.min(100, ((got || 0) / max) * 100) : 0}%` }} />
+                    </span>
+                    <span className="num">
+                      {got === null || got === undefined ? '—' : got} / {Math.round(max)}
+                    </span>
+                  </dd>
+                </div>
+              );
+            })}
+          </dl>
+          <WeeklyScoreChart trend={report.trend} />
+        </div>
+      )}
     </Card>
   );
 }
