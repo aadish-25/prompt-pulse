@@ -1,0 +1,272 @@
+{
+  "answers": 64,
+  "judged_by": {
+    "GM: gemini-flash-lite-latest": 64
+  },
+  "pairs": 768,
+  "positives": 313,
+  "negatives": 455,
+  "tp": 312,
+  "tn": 414,
+  "fp": 41,
+  "fn": 1,
+  "precision": 0.8838526912181303,
+  "recall": 0.9968051118210862,
+  "f1": 0.9369369369369368,
+  "accuracy": 0.9453125,
+  "cohen_kappa": 0.8889676775326151,
+  "disagreements": [
+    {
+      "execution": 86,
+      "brand": "Coursera",
+      "judge": false,
+      "detector": true
+    },
+    {
+      "execution": 87,
+      "brand": "Coursera",
+      "judge": false,
+      "detector": true
+    },
+    {
+      "execution": 88,
+      "brand": "Coursera",
+      "judge": false,
+      "detector": true
+    },
+    {
+      "execution": 110,
+      "brand": "Coursera",
+      "judge": false,
+      "detector": true
+    },
+    {
+      "execution": 137,
+      "brand": "Coursera",
+      "judge": false,
+      "detector": true
+    },
+    {
+      "execution": 740,
+      "brand": "Coursera",
+      "judge": false,
+      "detector": true
+    },
+    {
+      "execution": 748,
+      "brand": "Coursera",
+      "judge": false,
+      "detector": true
+    },
+    {
+      "execution": 752,
+      "brand": "Coursera",
+      "judge": false,
+      "detector": true
+    },
+    {
+      "execution": 753,
+      "brand": "Coursera",
+      "judge": false,
+      "detector": true
+    },
+    {
+      "execution": 756,
+      "brand": "Coursera",
+      "judge": false,
+      "detector": true
+    },
+    {
+      "execution": 757,
+      "brand": "Coursera",
+      "judge": false,
+      "detector": true
+    },
+    {
+      "execution": 758,
+      "brand": "W3Schools",
+      "judge": false,
+      "detector": true
+    },
+    {
+      "execution": 758,
+      "brand": "Coursera",
+      "judge": false,
+      "detector": true
+    },
+    {
+      "execution": 759,
+      "brand": "Coursera",
+      "judge": false,
+      "detector": true
+    },
+    {
+      "execution": 761,
+      "brand": "Coursera",
+      "judge": false,
+      "detector": true
+    },
+    {
+      "execution": 762,
+      "brand": "Coursera",
+      "judge": false,
+      "detector": true
+    },
+    {
+      "execution": 763,
+      "brand": "Coursera",
+      "judge": false,
+      "detector": true
+    },
+    {
+      "execution": 765,
+      "brand": "Coursera",
+      "judge": false,
+      "detector": true
+    },
+    {
+      "execution": 765,
+      "brand": "LinkedIn Learning",
+      "judge": true,
+      "detector": false
+    },
+    {
+      "execution": 766,
+      "brand": "Coursera",
+      "judge": false,
+      "detector": true
+    },
+    {
+      "execution": 767,
+      "brand": "Coursera",
+      "judge": false,
+      "detector": true
+    },
+    {
+      "execution": 768,
+      "brand": "Coursera",
+      "judge": false,
+      "detector": true
+    },
+    {
+      "execution": 770,
+      "brand": "Coursera",
+      "judge": false,
+      "detector": true
+    },
+    {
+      "execution": 772,
+      "brand": "Coursera",
+      "judge": false,
+      "detector": true
+    },
+    {
+      "execution": 773,
+      "brand": "Coursera",
+      "judge": false,
+      "detector": true
+    },
+    {
+      "execution": 774,
+      "brand": "Coursera",
+      "judge": false,
+      "detector": true
+    },
+    {
+      "execution": 775,
+      "brand": "Coursera",
+      "judge": false,
+      "detector": true
+    },
+    {
+      "execution": 1065,
+      "brand": "Coursera",
+      "judge": false,
+      "detector": true
+    },
+    {
+      "execution": 1069,
+      "brand": "Coursera",
+      "judge": false,
+      "detector": true
+    },
+    {
+      "execution": 1070,
+      "brand": "Coursera",
+      "judge": false,
+      "detector": true
+    },
+    {
+      "execution": 1071,
+      "brand": "Coursera",
+      "judge": false,
+      "detector": true
+    },
+    {
+      "execution": 1074,
+      "brand": "Coursera",
+      "judge": false,
+      "detector": true
+    },
+    {
+      "execution": 1077,
+      "brand": "Coursera",
+      "judge": false,
+      "detector": true
+    },
+    {
+      "execution": 1079,
+      "brand": "Coursera",
+      "judge": false,
+      "detector": true
+    },
+    {
+      "execution": 1081,
+      "brand": "Coursera",
+      "judge": false,
+      "detector": true
+    },
+    {
+      "execution": 1084,
+      "brand": "Coursera",
+      "judge": false,
+      "detector": true
+    },
+    {
+      "execution": 1085,
+      "brand": "Coursera",
+      "judge": false,
+      "detector": true
+    },
+    {
+      "execution": 1087,
+      "brand": "Coursera",
+      "judge": false,
+      "detector": true
+    },
+    {
+      "execution": 1089,
+      "brand": "Coursera",
+      "judge": false,
+      "detector": true
+    },
+    {
+      "execution": 1090,
+      "brand": "Coursera",
+      "judge": false,
+      "detector": true
+    },
+    {
+      "execution": 1091,
+      "brand": "Coursera",
+      "judge": false,
+      "detector": true
+    },
+    {
+      "execution": 1094,
+      "brand": "Coursera",
+      "judge": false,
+      "detector": true
+    }
+  ]
+}

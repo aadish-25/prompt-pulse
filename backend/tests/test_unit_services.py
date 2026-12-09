@@ -84,6 +84,14 @@ class TestBrandMentionExtraction:
         matched_tokens = [m.matched_as for m in mentions]
         assert "Sony" not in matched_tokens
 
+    def test_a_word_inside_the_brand_name_is_not_a_mention(self):
+        """Found on real answers: 'course' matched Coursera, 'Schools' matched W3Schools."""
+        assert find_target_mentions("Take a free course on Python.", "Coursera", aliases=[]) == []
+        assert find_target_mentions("Schools often teach HTML first.", "W3Schools", aliases=[]) == []
+        # A plural or a typo of the whole name still counts.
+        assert find_target_mentions("Many freeCodeCamps exist.", "freeCodeCamp", aliases=[])
+        assert find_target_mentions("Try Coursara for this.", "Coursera", aliases=[])
+
     def test_fuzzy_match_for_minor_typos(self):
         """Ensure high-similarity typos (>= 82% match) are captured for brands >= 4 chars."""
         answer = "Many developers recommend Anthroopic for complex code reasoning."

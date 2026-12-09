@@ -1,0 +1,108 @@
+{
+  "answers_total": 75,
+  "projects": 1,
+  "old_answers": 7,
+  "new_answers": 30,
+  "latency_old": {
+    "n": 7,
+    "p50_s": 30.398,
+    "p95_s": 40.96659999999999,
+    "mean_s": 31.037000000000003
+  },
+  "latency_new": {
+    "n": 26,
+    "p50_s": 28.005499999999998,
+    "p95_s": 120.4245,
+    "mean_s": 41.085884615384614
+  },
+  "latency_new_by_engine": {
+    "ChatGPT": {
+      "n": 4,
+      "p50_s": 21.3075,
+      "p95_s": 23.07645,
+      "mean_s": 20.03825
+    },
+    "Perplexity": {
+      "n": 5,
+      "p50_s": 20.393,
+      "p95_s": 29.2274,
+      "mean_s": 21.712
+    },
+    "Gemini": {
+      "n": 5,
+      "p50_s": 47.002,
+      "p95_s": 151.8182,
+      "mean_s": 77.041
+    },
+    "Claude": {
+      "n": 4,
+      "p50_s": 63.1235,
+      "p95_s": 117.94574999999998,
+      "mean_s": 73.94175
+    },
+    "AI Mode": {
+      "n": 5,
+      "p50_s": 22.799,
+      "p95_s": 27.1816,
+      "mean_s": 22.4018
+    },
+    "DeepSeek": {
+      "n": 3,
+      "p50_s": 29.801,
+      "p95_s": 33.7358,
+      "mean_s": 28.846333333333334
+    }
+  },
+  "reliability_old": {
+    "done": 7,
+    "failed": 0,
+    "success_rate": 1.0,
+    "rescued_by_fallback": 0,
+    "success_without_fallback": 1.0
+  },
+  "reliability_new": {
+    "done": 26,
+    "failed": 4,
+    "success_rate": 0.8666666666666667,
+    "rescued_by_fallback": 0,
+    "success_without_fallback": 0.8666666666666667
+  },
+  "context_old": {
+    "n": 7,
+    "mean_tokens": 9206.285714285714,
+    "p50_tokens": 8676.0
+  },
+  "context_new": {
+    "n": 26,
+    "mean_tokens": 4017.5384615384614,
+    "p50_tokens": 2609.0
+  },
+  "results_per_answer_old": 23.857142857142858,
+  "results_per_answer_new": 21.884615384615383,
+  "cost_old_per_1000_answers_usd": 1.709742857142857,
+  "cost_new_per_1000_answers_usd": 0.0,
+  "mention_agreement": {
+    "n": 64,
+    "agreement": 1.0,
+    "cohen_kappa": null,
+    "precision_vs_ai": 1.0,
+    "recall_vs_ai": 1.0,
+    "tp": 64,
+    "tn": 0,
+    "fp": 0,
+    "fn": 0
+  },
+  "citations_new": {
+    "answers": 26,
+    "answers_with_citation": 1.0,
+    "grounded_share": 1.0,
+    "cited_per_answer": 9.576923076923077
+  },
+  "cycles_parallel": [
+    {
+      "speedup": 0.8,
+      "answers": 26,
+      "wall_s": 1340
+    }
+  ]
+}
