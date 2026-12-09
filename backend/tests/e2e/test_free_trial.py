@@ -14,7 +14,7 @@ from app.config import resolve_llm
 from app.services.llm import PromptResult
 from app.trial import Credentials, TrialNotConfigured
 
-CHEAP = "OR: nvidia/nemotron-3.5-super-vl:free"
+CHEAP = "OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
 CHEAP_GROQ = "GM: gemini-flash-lite-latest"
 OWN_KEYS = {"X-OpenRouter-Key": "sk-or-user", "X-Gemini-Key": "gm-user", "X-Groq-Key": "gsk-user", "X-Tavily-Key": "tvly-user"}
 
@@ -196,7 +196,7 @@ class TestTrialUsesOnlyTrialKeys:
         monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-MAIN")
         client, model = resolve_llm(CHEAP, user_keys=Credentials(trial=True))
         assert client.api_key == "sk-or-TRIAL"
-        assert model == "nvidia/nemotron-3.5-super-vl:free"
+        assert model == "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
 
         server_client, _ = resolve_llm(CHEAP, user_keys=Credentials())
         assert server_client.api_key == "sk-or-MAIN"

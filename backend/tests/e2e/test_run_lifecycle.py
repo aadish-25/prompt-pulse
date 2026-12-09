@@ -7,7 +7,7 @@ import datetime as dt
 from app import models
 from app.services import run_lifecycle
 
-CHEAP = "OR: nvidia/nemotron-3.5-super-vl:free"
+CHEAP = "OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
 
 
 def _ago(minutes):

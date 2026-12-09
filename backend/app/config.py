@@ -45,16 +45,16 @@ GEMINI_BASE_URL = os.environ.get("GEMINI_BASE_URL", "https://generativelanguage.
 # credit runs out. Gemini uses Google's own free API key. Swap a model id here for
 # the real paid model once a funded key is set; the name and the data stay.
 ENGINES = [
-    {"model": "OR: nvidia/nemotron-3.5-super-vl:free", "name": "ChatGPT", "maker": "OpenAI"},
+    {"model": "OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", "name": "ChatGPT", "maker": "OpenAI"},
     {"model": "GM: gemini-flash-lite-latest", "name": "Perplexity", "maker": "Perplexity"},
     {"model": "GM: gemini-3-flash-preview", "name": "Gemini", "maker": "Google"},
-    {"model": "OR: nvidia/nemotron-3-ultra-550b-a55b:free", "name": "Claude", "maker": "Anthropic"},
+    {"model": "OR: recursive/flint-v1.1:free", "name": "Claude", "maker": "Anthropic"},
     {"model": "GM: gemini-3.5-flash-lite", "name": "AI Mode", "maker": "Google"},
-    {"model": "OR: nvidia/nemotron-3.5-lightning:free", "name": "DeepSeek", "maker": "DeepSeek"},
+    {"model": "OR: liquid/lfm-3-1.7b:free", "name": "DeepSeek", "maker": "DeepSeek"},
 ]
 SUPPORTED_MODELS = [e["model"] for e in ENGINES]
 
-DEFAULT_MODEL = "OR: nvidia/nemotron-3.5-super-vl:free"
+DEFAULT_MODEL = "OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
 MODEL = DEFAULT_MODEL
 
 # Provider Configuration mapping
@@ -132,6 +132,11 @@ RETIRED_MODELS = {
     "GROQ: llama-3.3-70b-versatile": CHATGPT,
     "GROQ: llama-3.1-8b-instant": CHATGPT,
     "GROQ: mixtral-8x7b-32768": CHATGPT,
+    # Free NVIDIA models replaced on 2026-12-09: they often returned empty answers
+    # (nemotron-3.5-lightning, nemotron-3.5-super-vl) or a provider 400 (ultra).
+    "OR: nvidia/nemotron-3.5-super-vl:free": CHATGPT,
+    "OR: nvidia/nemotron-3-ultra-550b-a55b:free": CLAUDE,
+    "OR: nvidia/nemotron-3.5-lightning:free": DEEPSEEK,
 }
 
 

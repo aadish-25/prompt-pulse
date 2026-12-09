@@ -108,7 +108,7 @@ class TestProjectsAndTenantIsolation:
                 "audience": "CTOs, VPs of Eng",
                 "topics": ["developer tools", "cloud observability"]
             },
-            "models": ["OR: nvidia/nemotron-3.5-super-vl:free", "OR: anthropic/claude-3.5-sonnet"],
+            "models": ["OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", "OR: anthropic/claude-3.5-sonnet"],
             "schedule": {"frequency": "daily", "autoRun": True, "time": "08:00"}
         }, headers=headers)
         assert put_s.status_code == 200

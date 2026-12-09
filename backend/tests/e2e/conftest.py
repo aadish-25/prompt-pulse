@@ -213,7 +213,7 @@ def mock_external_ai(monkeypatch):
                     cited=True,
                 ),
             ],
-            model=model or "OR: nvidia/nemotron-3.5-super-vl:free",
+            model=model or "OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
             forced_min_searches=False,
         )
 
@@ -254,7 +254,7 @@ def mock_external_ai(monkeypatch):
             visibility_score_pct=75.0,
             evaluations=[
                 ModelEvaluationResult(
-                    model_id="OR: nvidia/nemotron-3.5-super-vl:free",
+                    model_id="OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
                     display_name="OpenAI GPT-4o Mini",
                     provider="OpenAI",
                     mentioned=True,

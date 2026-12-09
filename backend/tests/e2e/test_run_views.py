@@ -21,7 +21,7 @@ def _seed(db, project_id, *, prompts=2, per_prompt=3, mentioned_every=2):
             ex = models.PromptExecution(
                 prompt_id=prompt.id,
                 status="failed" if r == per_prompt - 1 and p == 0 else "done",
-                model="OR: nvidia/nemotron-3.5-super-vl:free" if r % 2 == 0 else "GROQ: openai/gpt-oss-120b",
+                model="OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free" if r % 2 == 0 else "GROQ: openai/gpt-oss-120b",
                 created_at=DAY + dt.timedelta(days=r, minutes=p),
             )
             db.add(ex)
@@ -110,7 +110,7 @@ def test_stats_by_prompt_trend_and_sources(client, user_factory, project_factory
     stats = client.get(f"/api/projects/{pid}/runs/stats", headers=h).json()
     assert stats["total"] == 6
     assert stats["by_status"] == {"done": 5, "failed": 1}
-    assert stats["by_model"] == {"OR: nvidia/nemotron-3.5-super-vl:free": 4, "GROQ: openai/gpt-oss-120b": 2}
+    assert stats["by_model"] == {"OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": 4, "GROQ: openai/gpt-oss-120b": 2}
 
     by_prompt = client.get(f"/api/projects/{pid}/runs/by-prompt", headers=h).json()
     assert [p["text"] for p in by_prompt] == ["question number 1", "question number 0"]

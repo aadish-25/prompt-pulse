@@ -168,7 +168,7 @@ def test_project_settings_crud():
         assert client.put(f"/api/auth/keys/{provider}", json={"key": key}, headers=headers).status_code == 200
     put_s = client.put(f"/api/projects/{proj_id}/settings", json={
         "brand_context": {"industry": "Audio", "market": "Global"},
-        "models": ["OR: nvidia/nemotron-3.5-super-vl:free"],
+        "models": ["OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"],
         "schedule": {"frequency": "weekly", "autoRun": True}
     }, headers=headers)
     assert put_s.status_code == 200

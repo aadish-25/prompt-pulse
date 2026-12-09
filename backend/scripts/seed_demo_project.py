@@ -39,7 +39,7 @@ PROJECT_NAME = DEMO_PROJECT_NAME
 ALIASES = ["freeCodeCamp", "freeCodeCamp.org"]
 OWN_DOMAIN = "freecodecamp.org"
 COMPETITOR_DOMAINS = ["codecademy.com", "theodinproject.com", "w3schools.com", "coursera.org", "udemy.com"]
-FALLBACK_MODEL = "OR: nvidia/nemotron-3.5-lightning:free"
+FALLBACK_MODEL = "OR: liquid/lfm-3-1.7b:free"
 
 # name -> (domain, one-line description)
 BRANDS = {

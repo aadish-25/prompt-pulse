@@ -51,7 +51,7 @@ class TestCycleConcurrencyGuard:
 
         res = client.post(
             f"/api/projects/{project['id']}/runs/multi-model",
-            json={"models": ["OR: nvidia/nemotron-3.5-super-vl:free"], "rounds": 1},
+            json={"models": ["OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"], "rounds": 1},
             headers=user["headers"],
         )
         assert res.status_code == 409

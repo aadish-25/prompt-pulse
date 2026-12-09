@@ -100,7 +100,7 @@ class TestCooldowns:
 
         fake_openrouter.limited.add("openai/gpt-4o-mini")
         first = _chat_completion_with_retry(model="OR: openai/gpt-4o-mini", messages=[])
-        assert "nemotron" in first.choices[0].message.content
+        assert "lfm-3" in first.choices[0].message.content
         # A 429 with another key or model to try hands over at once, without retries.
         assert fake_openrouter.log.count("openai/gpt-4o-mini") == 1
 
@@ -109,7 +109,7 @@ class TestCooldowns:
         fake_openrouter.log.clear()
         second = _chat_completion_with_retry(model="OR: openai/gpt-4o-mini", messages=[])
         assert "openai/gpt-4o-mini" not in fake_openrouter.log
-        assert "nemotron" in second.choices[0].message.content
+        assert "lfm-3" in second.choices[0].message.content
 
     def test_cooldown_is_shared_through_the_database(self, fake_openrouter, test_db):
         until = time.time() + 3600
@@ -138,7 +138,7 @@ class TestCooldowns:
     def test_openrouter_and_gemini_engines_have_free_fallbacks(self):
         assert model_health.fallbacks_for("GM: gemini-flash-lite-latest")
         assert "GM: gemini-flash-lite-latest" not in model_health.fallbacks_for("GM: gemini-flash-lite-latest")
-        assert model_health.fallbacks_for("GM: gemini-3-flash-preview")[0] == "OR: nvidia/nemotron-3.5-lightning:free"
+        assert model_health.fallbacks_for("GM: gemini-3-flash-preview")[0] == "OR: liquid/lfm-3-1.7b:free"
         assert model_health.fallbacks_for("GROQ: openai/gpt-oss-20b") == []
 
 
@@ -243,7 +243,7 @@ def test_engine_performance_groups_by_engine_day_and_prompt(client, user_factory
         ("OR: openai/gpt-4o-mini", False, 0),
         ("GM: gemini-2.5-flash", True, 1),  # retired id, counted as Gemini
         ("OR: google/gemini-2.5-flash-lite", True, 1),
-        ("OR: perplexity/sonar", True, 0, "OR: nvidia/nemotron-3.5-super-vl:free"),  # written by a fallback
+        ("OR: perplexity/sonar", True, 0, "OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"),  # written by a fallback
     ]
     for model, mentioned, days_ago, *fallback in rows:
         ex = models.PromptExecution(
@@ -285,13 +285,13 @@ def test_answer_records_the_fallback_that_wrote_it(monkeypatch):
                     raise AssertionError("not reached")
 
     def fake_fallback(model, user_keys, call):
-        return _Resp("plain answer"), "OR: nvidia/nemotron-3.5-super-vl:free"
+        return _Resp("plain answer"), "OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
 
     monkeypatch.setattr(llm, "call_with_fallback", fake_fallback)
     monkeypatch.setattr(llm, "searches_itself", lambda m: False)
     result = llm.run_prompt("best crm", model="OR: openai/gpt-4o-mini", user_keys={"openrouter": "k", "tavily": "t"})
     assert result.model == "OR: openai/gpt-4o-mini"
-    assert result.answered_by == "OR: nvidia/nemotron-3.5-super-vl:free"
+    assert result.answered_by == "OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
 
 
 class _Resp:
@@ -341,14 +341,14 @@ def test_perplexity_fallback_searches_the_web_instead_of_answering_blind(monkeyp
 
     def fake_fallback(model, user_keys, call):
         calls.append(model)
-        return _Resp("an answer"), "OR: nvidia/nemotron-3.5-super-vl:free"
+        return _Resp("an answer"), "OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
 
     monkeypatch.setattr(llm, "call_with_fallback", fake_fallback)
     monkeypatch.setattr(llm, "_cooling", lambda m, k: False)
     result = llm.run_prompt("best crm", model="OR: perplexity/sonar", user_keys={"openrouter": "k", "tavily": "t"})
     # The blind self-search answer was dropped and the search pipeline ran instead.
     assert len(calls) >= 2
-    assert result.answered_by == "OR: nvidia/nemotron-3.5-super-vl:free"
+    assert result.answered_by == "OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
 
 
 def test_an_empty_answer_fails_instead_of_counting_as_done(monkeypatch):
@@ -377,9 +377,9 @@ def test_a_rate_limited_key_hands_over_to_the_next_key_in_the_pool(monkeypatch):
         return "ok"
 
     monkeypatch.setattr(mh, "cool_down", lambda *a, **k: None)
-    result, model = mh.call_with_fallback("OR: nvidia/nemotron-3.5-super-vl:free", {}, call)
-    assert (result, model) == ("ok", "OR: nvidia/nemotron-3.5-super-vl:free")
-    assert used == [("OR: nvidia/nemotron-3.5-super-vl:free", "key-a"), ("OR: nvidia/nemotron-3.5-super-vl:free", "key-b")]
+    result, model = mh.call_with_fallback("OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", {}, call)
+    assert (result, model) == ("ok", "OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free")
+    assert used == [("OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", "key-a"), ("OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", "key-b")]
 
 
 def test_a_dead_server_key_is_skipped_but_a_users_own_dead_key_fails(monkeypatch):
@@ -396,11 +396,11 @@ def test_a_dead_server_key_is_skipped_but_a_users_own_dead_key_fails(monkeypatch
             raise _api_error(openai.AuthenticationError, 401)
         return "ok"
 
-    result, _ = mh.call_with_fallback("OR: nvidia/nemotron-3.5-super-vl:free", {}, call)
+    result, _ = mh.call_with_fallback("OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", {}, call)
     assert result == "ok" and cooled == ["dead-key"]
 
     with pytest.raises(openai.AuthenticationError):
-        mh.call_with_fallback("OR: nvidia/nemotron-3.5-super-vl:free", {"openrouter": "users-dead-key"}, call)
+        mh.call_with_fallback("OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", {"openrouter": "users-dead-key"}, call)
 
 
 def test_an_upstream_provider_limit_cools_down_for_minutes_not_a_day():

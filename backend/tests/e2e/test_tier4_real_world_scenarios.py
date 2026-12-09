@@ -58,7 +58,7 @@ class TestTier4RealWorldApplicationScenarios:
                 "target_geography": "Global / Enterprise",
                 "value_proposition": "Real-time user journey analytics with sub-second queries"
             },
-            "models": ["OR: nvidia/nemotron-3.5-super-vl:free", "GROQ: openai/gpt-oss-120b"],
+            "models": ["OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", "GROQ: openai/gpt-oss-120b"],
             "schedule": {"frequency": "daily", "enabled": True, "time": "09:00"}
         }
         for provider, key in (("openrouter", "sk-or-test-1234"), ("groq", "gsk-test-1234"), ("tavily", "tvly-test-1234")):
@@ -102,7 +102,7 @@ class TestTier4RealWorldApplicationScenarios:
         # Step 7: Trigger Tracking Batch
         batch_res = client.post(f"/api/projects/{proj_id}/runs", json={
             "rounds": 1,
-            "model": "OR: nvidia/nemotron-3.5-super-vl:free"
+            "model": "OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
         }, headers=headers)
         assert batch_res.status_code == 200
         batch = batch_res.json()
@@ -217,7 +217,7 @@ class TestTier4RealWorldApplicationScenarios:
             prompt_id=prompt1["id"],
             status="done",
             raw_answer="Top container security platforms include DevSecOps Pro [1] and Snyk [2]. DevSecOps Pro provides instant scanning.",
-            model="OR: nvidia/nemotron-3.5-super-vl:free"
+            model="OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
         )
         test_db.add(ex1)
         test_db.commit()
@@ -240,7 +240,7 @@ class TestTier4RealWorldApplicationScenarios:
             prompt_id=prompt2["id"],
             status="done",
             raw_answer="For CNAPP, the top solutions are Snyk [1] and Prisma Cloud [2].",
-            model="OR: nvidia/nemotron-3.5-super-vl:free"
+            model="OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
         )
         test_db.add(ex2)
         test_db.commit()

@@ -26,7 +26,7 @@ from app.db import engine  # noqa: E402
 from app.services.extraction import find_target_mentions  # noqa: E402
 
 # Judges in order: when one runs out of free requests, the next takes over.
-JUDGES = ["GM: gemini-flash-lite-latest", "OR: nvidia/nemotron-3-ultra-550b-a55b:free", "GM: gemini-3.5-flash-lite"]
+JUDGES = ["GM: gemini-flash-lite-latest", "OR: recursive/flint-v1.1:free", "GM: gemini-3.5-flash-lite"]
 CACHE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "eval", "judge-cache.json")
 # Brand -> the aliases a user would enter for it.
 BRANDS = {

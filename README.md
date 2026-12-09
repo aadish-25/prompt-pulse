@@ -27,14 +27,14 @@ The app tracks six engines by their familiar names. Behind each name is a free m
 
 | Engine shown | Model used | Provider |
 |---|---|---|
-| ChatGPT | `nvidia/nemotron-3.5-super-vl:free` | OpenRouter (`OR:`) |
+| ChatGPT | `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free` | OpenRouter (`OR:`) |
 | Gemini | `gemini-3-flash-preview` | Google AI Studio (`GM:`) |
 | Perplexity | `gemini-flash-lite-latest` | Google AI Studio (`GM:`) |
-| Claude | `nvidia/nemotron-3-ultra-550b-a55b:free` | OpenRouter (`OR:`) |
+| Claude | `recursive/flint-v1.1:free` | OpenRouter (`OR:`) |
 | AI Mode | `gemini-3.5-flash-lite` | Google AI Studio (`GM:`) |
-| DeepSeek | `nvidia/nemotron-3.5-lightning:free` | OpenRouter (`OR:`) |
+| DeepSeek | `liquid/lfm-3-1.7b:free` | OpenRouter (`OR:`) |
 
-The list lives in `backend/app/config.py` (`ENGINES`) and `frontend/src/constants/providers.js`. Saved settings that still name an older paid model (GPT-4o mini, Claude, Llama and so on) are mapped to the engine above on load (`RETIRED_MODELS`). Groq (`GROQ:`) and DeepSeek (`DS:`) stay available for users' own keys.
+The list lives in `backend/app/config.py` (`ENGINES`) and `frontend/src/constants/providers.js`. Saved settings that still name an older paid model (GPT-4o mini, Claude, Llama and so on) are mapped to the engine above on load (`RETIRED_MODELS`). The three OpenRouter models were changed on 2026-12-09 because the NVIDIA Nemotron free models before them often returned empty answers or provider errors; answers saved under those old ids still count for the same engine. Groq (`GROQ:`) and DeepSeek (`DS:`) stay available for users' own keys.
 
 **Rate limits and fallbacks** (`backend/app/core/model_health.py`):
 
