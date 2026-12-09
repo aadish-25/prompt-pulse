@@ -1,0 +1,42 @@
+name: Evaluation harness
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - "backend/**"
+      - "eval/**"
+      - "requirements.txt"
+      - ".github/workflows/eval.yml"
+  workflow_dispatch:
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+          cache: pip
+      - run: pip install -r requirements.txt
+
+      - name: Harness tests
+        run: python -m pytest -q backend/tests/test_eval_harness.py
+
+      - name: Harness runs on the made-up sample rows
+        working-directory: backend
+        run: python -m evals.labelled ../eval/labelled/samples.csv --include-samples
+
+      # Scores the real hand-labelled sheet once it exists; prints "No labelled file" until then.
+      # No --min floors yet: add them once there are real numbers to hold.
+      - name: Score the hand-labelled set
+        working-directory: backend
+        run: python -m evals.labelled --json ../eval-report.json
+
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('eval-report.json') != ''
+        with:
+          name: eval-report
+          path: eval-report.json

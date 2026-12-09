@@ -1,0 +1,10 @@
+﻿id,sample,execution_id,project_id,engine,prompt,target_brand,aliases,answer,pred_competitors,pred_sentiment,gold_target_mentioned,gold_competitors,gold_sentiment,gold_intent,notes
+SAMPLE-1,yes,,,(example),best note taking app for students,Acme Notes,AcmeNotes,"Here are popular picks:
+
+1. **Acme Notes** - fast sync and a generous free tier; students like it.
+2. **Notion** - flexible pages and databases.
+3. **Obsidian** - local Markdown files.",Notion; Obsidian,positive,yes,Notion; Obsidian,positive,criteria,MADE-UP EXAMPLE of the format. Not real data; skipped unless --include-samples.
+SAMPLE-2,yes,,,(example),Acme Notes vs Notion,Acme Notes,AcmeNotes,"Notion is more flexible for teams. AcmeNotes is simpler but its search is slow on large vaults, and several users report sync conflicts.",Notion,negative,yes,Notion,negative,competitor,MADE-UP EXAMPLE of the format. Not real data; skipped unless --include-samples.
+SAMPLE-3,yes,,,(example),how to organise lecture notes,Acme Notes,AcmeNotes,"Use one notebook per course, write a summary after each lecture, and review weekly. Apps such as Evernote or Microsoft OneNote both support tags.",Evernote; Microsoft OneNote; Google Keep,not_mentioned,no,Evernote; OneNote | Microsoft OneNote,not_mentioned,core_need,MADE-UP EXAMPLE of the format. Not real data; skipped unless --include-samples. Shows a false-positive competitor (Google Keep) and an alias group with |.
+SAMPLE-4,yes,,,(example),note app pricing for small teams,Acme Notes,AcmeNotes,Acme Notes costs $4 per user per month. Notion's Plus plan is $10. Both offer a free trial.,Notion,neutral,yes,Notion,neutral,transaction,MADE-UP EXAMPLE of the format. Not real data; skipped unless --include-samples.
+SAMPLE-5,yes,,,(example),note apps for solo founders,Acme Notes,AcmeNotes,Solo founders often pick Obsidian for privacy or Notion for planning. No other tool stands out.,-,neutral,no,Obsidian; Notion,not_mentioned,persona,MADE-UP EXAMPLE of the format. Not real data; skipped unless --include-samples. Shows missed competitors and a sentiment error.
