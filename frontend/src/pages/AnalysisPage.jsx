@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { BrainCircuit, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { Button, EmptyState, PageHeader, SearchField, Spinner, StatusPill } from '../components/common/ui';
-import { apiGetExecution, apiGetRunsByPrompt, apiListRuns } from '../services/api';
+import { apiGetExecution, apiGetRunsByPrompt, apiGetVisibilityScore, apiListRuns } from '../services/api';
 import { useProjectQuery } from '../hooks/useProjectQuery';
 import { RunEvidence } from '../components/RunEvidence';
+import { ScoreBreakdown } from '../components/common/VisibilityScore';
 import { shortModel } from '../constants/providers';
 import { cx, dateTime, includesText, seconds, shortDate } from '../utils/formatters';
 
@@ -17,6 +18,7 @@ export function AnalysisPage({ project, dataVersion, activeRunId, setActiveRunId
   const [railOpen, setRailOpen] = useState(true);
 
   const byPrompt = useProjectQuery(() => apiGetRunsByPrompt(project.id), [project.id, dataVersion]);
+  const score = useProjectQuery(() => apiGetVisibilityScore(project.id), [project.id, dataVersion]);
   const groups = byPrompt.data || [];
   const visible = groups.filter((g) => includesText(g.text, query));
   const totalRuns = groups.reduce((n, g) => n + g.runs, 0);
@@ -72,6 +74,8 @@ export function AnalysisPage({ project, dataVersion, activeRunId, setActiveRunId
           </Button>
         }
       />
+
+      <ScoreBreakdown report={score.data} />
 
       <div className={cx('split split-panes', !railOpen && 'is-rail-hidden')}>
         <aside className="split-rail card" aria-label="Prompts with runs" hidden={!railOpen}>

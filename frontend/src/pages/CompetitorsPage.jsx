@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Layers3 } from 'lucide-react';
 import { Badge, Card, EmptyState, PageHeader, Pagination, SearchField, paginate } from '../components/common/ui';
+import { WeeklyRivals } from '../components/common/VisibilityScore';
+import { apiGetVisibilityScore } from '../services/api';
+import { useProjectQuery } from '../hooks/useProjectQuery';
 import { includesText, number, pct } from '../utils/formatters';
 
 const PAGE_SIZE = 10;
@@ -8,8 +11,9 @@ const PAGE_SIZE = 10;
 // "codecademy.com" and "Codecademy" are the same tracked competitor.
 const root = (s = '') => s.toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').split(/[./]/)[0].replace(/[^a-z0-9]/g, '');
 
-export function CompetitorsPage({ summary, project, search, setSearch }) {
+export function CompetitorsPage({ summary, project, search, setSearch, dataVersion }) {
   const [page, setPage] = useState(1);
+  const week = useProjectQuery(() => apiGetVisibilityScore(project.id), [project?.id, dataVersion], { enabled: Boolean(project?.id) });
   useEffect(() => setPage(1), [search]);
 
   const all = summary?.top_competitors || [];
@@ -63,21 +67,24 @@ export function CompetitorsPage({ summary, project, search, setSearch }) {
       </div>
 
       <div className="grid grid-side">
-        <Card title="Share of voice" description="You and the most-named brands, as a share of their mentions together.">
-          <ul className="voice-list">
-            {voices.map((v) => (
-              <li key={v.brand} className={v.you ? 'is-own' : undefined}>
-                <span className="voice-name truncate">
-                  {v.brand} {v.you && <Badge tone="brand">You</Badge>}
-                </span>
-                <span className="voice-track">
-                  <span className="voice-fill" style={{ width: `${v.share}%` }} />
-                </span>
-                <span className="num">{pct(v.share)}</span>
-              </li>
-            ))}
-          </ul>
-        </Card>
+        <div className="stack">
+          <Card title="Share of voice" description="You and the most-named brands, as a share of their mentions together.">
+            <ul className="voice-list">
+              {voices.map((v) => (
+                <li key={v.brand} className={v.you ? 'is-own' : undefined}>
+                  <span className="voice-name truncate">
+                    {v.brand} {v.you && <Badge tone="brand">You</Badge>}
+                  </span>
+                  <span className="voice-track">
+                    <span className="voice-fill" style={{ width: `${v.share}%` }} />
+                  </span>
+                  <span className="num">{pct(v.share)}</span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+          <WeeklyRivals report={week.data} brand={project.brand_name} />
+        </div>
 
         <Card flush title="All brands named" description="Every brand the answers named, most often first.">
           <div className="toolbar">
