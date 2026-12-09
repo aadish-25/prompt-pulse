@@ -69,3 +69,19 @@ def test_gap_analysis_schema_allows_string_competitor_names():
     )
     assert len(report.top_displacing_competitors) == 2
     assert report.top_displacing_competitors[0]["brand"] == "Dell"
+
+
+def test_competitor_owns_cited_site_conservatively():
+    from app.api.results import _competitor_owns
+    # Name given: the site's name part must equal the name with spaces removed.
+    assert _competitor_owns("snyk.io", "Snyk")
+    assert _competitor_owns("docs.snyk.io", "Snyk")
+    assert _competitor_owns("www.khanacademy.org", "Khan Academy")
+    assert _competitor_owns("bbc.co.uk", "BBC")
+    assert not _competitor_owns("stackshare.io", "Snyk")  # a page about Snyk on another site
+    assert not _competitor_owns("snykfan.com", "Snyk")
+    assert not _competitor_owns("snyk.example.com", "Snyk")  # subdomain of someone else's site
+    assert not _competitor_owns("hp.com", "HP")  # names under 3 characters never match
+    # Domain given: that domain and its subdomains only.
+    assert _competitor_owns("blog.codecademy.com", "codecademy.com")
+    assert not _competitor_owns("codecademy.io", "codecademy.com")
