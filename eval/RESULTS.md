@@ -8,6 +8,8 @@ python scripts/evaluate.py          # pipeline metrics
 python scripts/eval_mentions.py 15  # mention detector against an AI judge
 ```
 
+A hand-labelled, held-out evaluation (mention detection, competitors, sentiment and intent) lives in [`labelled/`](labelled/README.md). It has no results yet: they appear once `labelled/answers.csv` is labelled.
+
 Raw outputs are in this folder: `eval-2026-12-09.json`, `mentions-2026-12-09.json` (before the fix) and `mentions-after-fix.raw` (after the fix).
 
 ## Recommended for the resume
