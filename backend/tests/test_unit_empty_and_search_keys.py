@@ -126,3 +126,15 @@ def test_brand_analysis_moves_to_the_next_key_on_a_rate_limit(monkeypatch):
     result = extraction.analyze_answer("Nike and Puma are good.", "Nike", model="OR: engine:free")
     assert result.target_sentiment == "positive"
     assert tried[-1] == "fresh"
+
+
+def test_raw_errors_are_hidden_from_normal_users_only():
+    from types import SimpleNamespace
+    from app.api.public_errors import public_error, GENERIC
+
+    raw = "Error code: 429 - Rate limit exceeded: free-models-per-day. Add 10 credits"
+    assert public_error(raw, SimpleNamespace(is_admin=True)) == raw
+    shown = public_error(raw, SimpleNamespace(is_admin=False))
+    assert "429" not in shown and "usage limit" in shown
+    assert public_error("3 validation errors for ExtractionResult", None) == GENERIC
+    assert public_error(None, None) is None

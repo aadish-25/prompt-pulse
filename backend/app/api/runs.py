@@ -16,6 +16,7 @@ from app.services import keystore
 from app.services import run_lifecycle
 from app.logger import logger
 from app.core.cache import app_cache
+from app.api.public_errors import execution_out
 from app.api.projects import get_project_or_404
 
 router = APIRouter()
@@ -57,7 +58,7 @@ def run_once(
     if trial.is_trial(user_keys) and getattr(res, "status", None) == "failed":
         trial.refund_run(db, user.user_id)
     app_cache.invalidate_prefix(f"project:{prompt.project_id}")
-    return res
+    return execution_out(res, user)
 
 
 @router.post("/projects/{project_id}/runs", response_model=schemas.TrackingBatchOut)

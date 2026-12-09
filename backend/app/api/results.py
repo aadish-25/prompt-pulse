@@ -17,6 +17,7 @@ from app.auth import (
 from app import trial
 from app.services import keystore
 from app.api.projects import get_project_or_404
+from app.api.public_errors import execution_out, public_error
 from app.services.gap_analysis import generate_gap_analysis
 from app.services.multi_llm import COMPARISON_PRESETS, compare_prompt_across_models
 from app.services.intent import classify_prompt_intent
@@ -81,7 +82,7 @@ def list_batch_runs(batch_id: int, db: Session = Depends(get_db), user: UserCont
     if not batch:
         raise HTTPException(404, "Batch not found")
     get_project_or_404(db, batch.project_id, user)
-    return (
+    rows = (
         db.query(models.PromptExecution)
         .options(
             selectinload(models.PromptExecution.brand_mentions),
@@ -93,6 +94,7 @@ def list_batch_runs(batch_id: int, db: Session = Depends(get_db), user: UserCont
         .filter_by(batch_id=batch_id)
         .all()
     )
+    return [execution_out(ex, user) for ex in rows]
 
 
 # ── Run listings ──────────────────────────────────────────────────────────────
@@ -189,7 +191,7 @@ def list_runs(
             created_at=ex.created_at,
             round=ex.round,
             status=ex.status,
-            error=ex.error,
+            error=public_error(ex.error, user),
             model=ex.model,
             answered_by=ex.answered_by,
             duration_ms=ex.duration_ms,
@@ -462,7 +464,7 @@ def get_execution(execution_id: int, db: Session = Depends(get_db), user: UserCo
     get_project_or_404(db, execution.prompt.project_id, user)
     # Lets a run link open in the right project.
     execution.project_id = execution.prompt.project_id
-    return execution
+    return execution_out(execution, user)
 
 
 @router.delete("/executions/{execution_id}", status_code=200)
