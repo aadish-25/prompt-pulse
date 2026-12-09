@@ -6,49 +6,56 @@ import { Button, Field, PasswordInput } from '../components/common/ui';
 import { ThemeToggle } from '../components/common/ThemeToggle';
 import { apiRequestPasswordReset } from '../services/api';
 
-// What each engine did with the example question, shown on the rings.
-const RING_ENGINES = [
-  { id: 'openai', status: 'Named you #2', tone: 'ok' },
-  { id: 'perplexity', status: 'Cited your site', tone: 'brand' },
-  { id: 'gemini', status: 'Named you #1', tone: 'ok' },
-  { id: 'claude', status: "Didn't mention you", tone: 'muted' },
-  { id: 'aimode', status: 'Named you #4', tone: 'ok' },
-  { id: 'deepseek', status: 'Named a rival', tone: 'warn' },
+const preset = (id) => PROVIDER_PRESETS.find((p) => p.id === id);
+
+// Which engines named the example brand, for the strip under the hero card.
+const HERO_ENGINES = [
+  ['openai', true],
+  ['perplexity', true],
+  ['gemini', true],
+  ['claude', false],
+  ['aimode', true],
+  ['deepseek', true],
 ];
 
-function EngineRings() {
-  const engines = RING_ENGINES.map((e) => ({ ...e, preset: PROVIDER_PRESETS.find((p) => p.id === e.id) })).filter((e) => e.preset);
+function HeroVisual() {
+  const engines = HERO_ENGINES.map(([id, named]) => ({ p: preset(id), named })).filter((e) => e.p);
   return (
-    <div className="rings" role="img" aria-label="Six AI engines answering the same question about your brand">
-      <span className="ring ring-1" aria-hidden />
-      <span className="ring ring-2" aria-hidden />
-      <span className="ring ring-3" aria-hidden />
-      <span className="rings-core" aria-hidden>
-        <BrandMark size="lg" />
-      </span>
-      <div className="rings-orbit" aria-hidden>
-        {engines.map((e, i) => (
-          <span key={e.id} className="ring-slot" style={{ '--angle': `${(360 / engines.length) * i - 90}deg` }}>
-            <span className="ring-chip">
-              <ProviderMark provider={e.preset} />
-              <span className="ring-chip-text">
-                <strong>{e.preset.name}</strong>
-                <span className={`ring-status is-${e.tone}`}>{e.status}</span>
-              </span>
+    <div className="hero-visual">
+      <div className="preview-ghost" aria-hidden>
+        <span className="ghost-line" style={{ width: '38%' }} />
+        <span className="ghost-line" style={{ width: '82%' }} />
+        <span className="ghost-line" style={{ width: '64%' }} />
+      </div>
+      <AnswerPreview />
+      <div className="hero-engines">
+        <span className="hero-engines-marks" aria-hidden>
+          {engines.map(({ p, named }) => (
+            <span key={p.id} className={named ? 'is-named' : 'is-missed'} title={p.name}>
+              <ProviderMark provider={p} />
             </span>
-          </span>
-        ))}
+          ))}
+        </span>
+        <span>
+          <strong>Named by 5 of 6 engines</strong>
+          <span className="muted">same question, asked today</span>
+        </span>
       </div>
     </div>
   );
 }
 
 function AnswerPreview() {
+  const chatgpt = preset('openai');
   return (
     <figure className="preview" aria-label="Example of a tracked answer">
       <div className="preview-head">
-        <span className="preview-q">“best noise-cancelling headphones for travel”</span>
-        <span className="badge badge-ok">ChatGPT</span>
+        {chatgpt && <ProviderMark provider={chatgpt} />}
+        <span className="preview-who">
+          <strong>ChatGPT</strong>
+          <span className="preview-q">“best noise-cancelling headphones for travel”</span>
+        </span>
+        <span className="preview-live">Live search</span>
       </div>
       <div className="preview-body">
         <p>
@@ -328,10 +335,10 @@ export function PublicLandingPage({ view, setView, onSignIn, onRegister, onReset
               </div>
               {error && <p className="error-text" role="alert">{error}</p>}
             </div>
-            <EngineRings />
+            <HeroVisual />
           </section>
 
-          <section className="land-section land-sample">
+          <section className="land-section land-sample land-split">
             <div className="land-intro">
               <h2>Every answer, with its sources</h2>
               <p>
@@ -339,10 +346,7 @@ export function PublicLandingPage({ view, setView, onSignIn, onRegister, onReset
                 you can see which ones it trusted.
               </p>
             </div>
-            <div className="land-sample-grid">
-              <AnswerPreview />
-              <RatePanel />
-            </div>
+            <RatePanel />
           </section>
 
           <section className="land-section land-steps">
