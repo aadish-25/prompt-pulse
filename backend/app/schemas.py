@@ -148,6 +148,7 @@ class RunRowOut(BaseModel):
     prompt_id: int
     prompt_text: str | None = None
     batch_id: int | None = None
+    cycle_id: int | None = None
     created_at: datetime | None = None
     round: int
     status: str

@@ -1,8 +1,9 @@
 import base64
+import os
 import binascii
 from datetime import date, datetime, time, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from sqlalchemy import and_, case, exists, func, or_
+from sqlalchemy import and_, case, exists, func, or_, text
 from sqlalchemy.orm import Session, selectinload
 from app.config import MODEL, SUPPORTED_MODELS, current_model
 from app.db import get_db
@@ -171,12 +172,20 @@ def list_runs(
     rows = query.order_by(_ORDER_TS.desc(), models.PromptExecution.id.desc()).limit(limit + 1).all()
     has_more = len(rows) > limit
     rows = rows[:limit]
+    # The run (cycle) each answer belongs to: one click on Run, all engines together.
+    batch_ids = {ex.batch_id for ex, _, _ in rows if ex.batch_id}
+    cycle_of = (
+        dict(db.query(models.TrackingBatch.id, models.TrackingBatch.cycle_id).filter(models.TrackingBatch.id.in_(batch_ids)).all())
+        if batch_ids
+        else {}
+    )
     items = [
         schemas.RunRowOut(
             id=ex.id,
             prompt_id=ex.prompt_id,
             prompt_text=text,
             batch_id=ex.batch_id,
+            cycle_id=cycle_of.get(ex.batch_id),
             created_at=ex.created_at,
             round=ex.round,
             status=ex.status,
@@ -239,6 +248,18 @@ def runs_by_prompt(project_id: int, db: Session = Depends(get_db), user: UserCon
     ]
 
 
+# Days on charts are the user's days in India (IST, UTC+5:30), not UTC days:
+# a run at 1:25 AM IST on Dec 10 is 7:55 PM UTC on Dec 9.
+LOCAL_DAY_OFFSET_MINUTES = int(os.environ.get("LOCAL_DAY_OFFSET_MINUTES", "330"))
+
+
+def _local_day(db: Session, column):
+    """The calendar day of a UTC timestamp column, in IST."""
+    if db.bind.dialect.name == "sqlite":
+        return func.date(column, f"{LOCAL_DAY_OFFSET_MINUTES:+d} minutes")
+    return func.date(column + text(f"interval '{LOCAL_DAY_OFFSET_MINUTES} minutes'"))
+
+
 @router.get("/projects/{project_id}/visibility-trend", response_model=list[schemas.TrendPointOut])
 def visibility_trend(
     project_id: int,
@@ -249,7 +270,7 @@ def visibility_trend(
     """Brand-mention rate per day over completed answers: the last `days` days that have data."""
     get_project_or_404(db, project_id, user)
     has_mention = exists().where(models.BrandMention.execution_id == models.PromptExecution.id).correlate(models.PromptExecution)
-    day = func.date(models.PromptExecution.created_at)
+    day = _local_day(db, models.PromptExecution.created_at)
     rows = (
         _project_executions(db, project_id)
         .filter(models.PromptExecution.status == "done", models.PromptExecution.created_at.isnot(None))
@@ -319,7 +340,7 @@ def engine_performance(
         E.answered_by,
         E.model,
         E.prompt_id,
-        func.date(E.created_at),
+        _local_day(db, E.created_at),
         case((has_mention, 1), else_=0),
         models.ExecutionAnalysis.target_sentiment,
     ]
@@ -477,12 +498,28 @@ def delete_execution(execution_id: int, db: Session = Depends(get_db), user: Use
 def clear_project_results(project_id: int, db: Session = Depends(get_db), user: UserContext = Depends(get_current_user_optional)):
     """Deletes all executions (and cascaded search queries, results, mentions, analyses) for a project."""
     get_project_or_404(db, project_id, user)
-    executions = (
-        db.query(models.PromptExecution)
+    # Only past results: a run still in progress keeps all of its batches and
+    # answers, the engines that already finished included, until the whole run ends.
+    live_cycles = {
+        c.id
+        for c in db.query(models.TrackingCycle).filter(
+            models.TrackingCycle.project_id == project_id,
+            models.TrackingCycle.status.in_(("queued", "running")),
+        )
+    }
+    live_batches = {
+        b.id
+        for b in db.query(models.TrackingBatch).filter(models.TrackingBatch.project_id == project_id)
+        if b.status in ("queued", "running") or (b.cycle_id and b.cycle_id in live_cycles)
+    }
+    executions = [
+        ex
+        for ex in db.query(models.PromptExecution)
         .join(models.Prompt)
         .filter(models.Prompt.project_id == project_id)
         .all()
-    )
+        if ex.batch_id not in live_batches and ex.status not in ("queued", "running")
+    ]
     for ex in executions:
         db.query(models.SearchQuery).filter_by(execution_id=ex.id).delete()
         db.query(models.WebSearchResult).filter_by(execution_id=ex.id).delete()
@@ -490,7 +527,9 @@ def clear_project_results(project_id: int, db: Session = Depends(get_db), user: 
         db.query(models.ExecutionAnalysis).filter_by(execution_id=ex.id).delete()
         db.delete(ex)
 
-    db.query(models.TrackingBatch).filter_by(project_id=project_id).delete()
+    db.query(models.TrackingBatch).filter(
+        models.TrackingBatch.project_id == project_id, models.TrackingBatch.id.notin_(live_batches or {-1})
+    ).delete(synchronize_session=False)
     db.commit()
     app_cache.invalidate_prefix(f"project:{project_id}")
     return {"message": "All execution results cleared successfully", "cleared_count": len(executions)}
