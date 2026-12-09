@@ -87,7 +87,7 @@ PromptPulse makes LLM calls in three distinct stages:
 * **Model**: Dynamically selected in Header (`selectedModel`).
 * **Frequency**: Runs for **every prompt in the project** $\times$ number of rounds configured.
   - *Example*: 5 active prompts $\times$ 1 round = 5 prompt executions.
-* **Execution Pattern**: Sequential execution (`CONCURRENT_WORKERS = 1` in `config.py`).
+* **Execution Pattern**: Sequential execution (`CONCURRENT_WORKERS = 1` in `config.py`) while `PARALLEL_ENGINES=OFF` (default); with `ON`, engines run side by side, one answer per engine at a time (see `services/parallelism.py`).
 
 #### The Multi-Turn ReAct Loop Mechanics
 The agent loop runs up to `MAX_STEPS + 1` iterations (max 6 turns). Because `FORCE_MIN_SEARCHES = True` and `MIN_SEARCHES = 3`, the agent is enforced to call `web_search` at least 3 times before generating the final answer.

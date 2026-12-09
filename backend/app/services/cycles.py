@@ -31,7 +31,7 @@ def start_cycle(
     db.add(cycle)
     db.flush()
 
-    batches, execution_ids = [], []
+    batches, execution_ids, lanes = [], [], []
     for engine in engines:
         batch = models.TrackingBatch(
             project_id=project.id,
@@ -44,13 +44,15 @@ def start_cycle(
         db.add(batch)
         db.flush()
         batches.append(batch)
-        execution_ids += runner.plan_batch(db, batch, prompt_ids, rounds)
+        batch_ids = runner.plan_batch(db, batch, prompt_ids, rounds)
+        execution_ids += batch_ids
+        lanes.append(batch_ids)  # one lane per engine, for PARALLEL_ENGINES=ON
     db.commit()
     db.refresh(cycle)
     for b in batches:
         db.refresh(b)
 
-    used = queue.dispatch(execution_ids, keys, background_tasks, group=f"cycle-{cycle.id}")
+    used = queue.dispatch(execution_ids, keys, background_tasks, group=f"cycle-{cycle.id}", lanes=lanes)
     logger.info(
         f"[START CYCLE] Cycle #{cycle.id} for project #{project.id}: {len(execution_ids)} answers on "
         f"{engines} via {used} | free trial: {trial.is_trial(keys)}"
