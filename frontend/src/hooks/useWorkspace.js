@@ -231,6 +231,18 @@ export function useWorkspace() {
     };
   }, [activeCycle?.id, projectId, hasAccount, loadProjectData, loadNotifications, notify, addLocalNotification, setActiveCycle]);
 
+  // Scheduled runs are started by the server, so no cycle is active in the page.
+  // Reload the project's numbers now and then, so counts and charts show them.
+  useEffect(() => {
+    if (!projectId || activeCycle?.id) return undefined;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      clearApiCache();
+      loadProjectData(projectId, { quiet: true });
+    }, 60000);
+    return () => window.clearInterval(timer);
+  }, [projectId, activeCycle?.id, loadProjectData]);
+
   // ── Projects ────────────────────────────────────────────────────────────────
 
   const handleCreateProject = ({ form, config }) =>
