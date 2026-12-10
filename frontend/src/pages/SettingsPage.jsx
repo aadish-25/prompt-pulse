@@ -24,6 +24,12 @@ export function scheduleBlocker({ isAdmin, keyStorage, byokKeys }) {
   return '';
 }
 
+// The quarter-hour minute ("00", "15", "30" or "45") for a saved "HH:MM" time. Older times snap down.
+function quarterMinute(time) {
+  const minutes = Number((time || '09:00').split(':')[1]) || 0;
+  return String(Math.floor(minutes / 15) * 15).padStart(2, '0');
+}
+
 export function ScheduleFields({ draft, setDraft, blocker, schedulesRunning, onNavigate }) {
   const on = draft.frequency && draft.frequency !== 'manual';
   const setSchedule = (patch) => setDraft((d) => ({ ...d, ...patch, timezone: browserTimeZone() }));
@@ -41,7 +47,33 @@ export function ScheduleFields({ draft, setDraft, blocker, schedulesRunning, onN
         </Field>
         {on && (
           <Field label="At" hint={draft.timezone || browserTimeZone()}>
-            <input className="input" type="time" value={draft.scheduleTime || '09:00'} onChange={(e) => setSchedule({ scheduleTime: e.target.value })} required />
+            {/* Runs start on the 15-minute scheduler tick, so only quarter-hour minutes are offered. */}
+            <div className="form-grid form-grid-tight">
+              <select
+                className="input"
+                aria-label="Hour"
+                value={(draft.scheduleTime || '09:00').split(':')[0]}
+                onChange={(e) => setSchedule({ scheduleTime: `${e.target.value}:${quarterMinute(draft.scheduleTime)}` })}
+              >
+                {Array.from({ length: 24 }, (_, h) => String(h).padStart(2, '0')).map((h) => (
+                  <option key={h} value={h}>
+                    {h}
+                  </option>
+                ))}
+              </select>
+              <select
+                className="input"
+                aria-label="Minute"
+                value={quarterMinute(draft.scheduleTime)}
+                onChange={(e) => setSchedule({ scheduleTime: `${(draft.scheduleTime || '09:00').split(':')[0]}:${e.target.value}` })}
+              >
+                {['00', '15', '30', '45'].map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+            </div>
           </Field>
         )}
       </div>
