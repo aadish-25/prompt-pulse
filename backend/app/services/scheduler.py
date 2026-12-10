@@ -85,8 +85,9 @@ def due_slot(schedule: dict, last_run: datetime | None, now: datetime) -> dateti
     if last_run is None:
         return slot
     # At most one run per interval: the last one must be before this slot minus (interval - 1) days.
+    # A schedule saved just before its slot still runs, since the save only sets the baseline.
     gap = timedelta(days=FREQUENCIES[schedule["frequency"]] - 1)
-    return slot if last_run < slot - gap - timedelta(minutes=1) else None
+    return slot if last_run < slot - gap else None
 
 
 # ── The tick ───────────────────────────────────────────────────────────────────

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Copy, RefreshCw, ShieldAlert } from 'lucide-react';
-import { Badge, Button, Card, EmptyState, PageHeader, Spinner, Tabs } from '../components/common/ui';
+import { RefreshCw, ShieldAlert } from 'lucide-react';
+import { Button, Card, EmptyState, PageHeader, Spinner, Tabs } from '../components/common/ui';
 import { apiGetObservability } from '../services/api';
 import { engineFor } from '../constants/providers';
 
@@ -22,72 +22,6 @@ export function formatMs(ms) {
   return `${(ms / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })} s`;
 }
 
-
-// Below this many answers a number is too thin to put on a resume.
-export const MIN_SAMPLE = 100;
-const fmt = (v) => v.toLocaleString(undefined, { maximumFractionDigits: 1 });
-
-/** Ready-to-paste resume bullets built from the measured numbers, each with its sample size. */
-export function resumeLines(data) {
-  const t = data?.totals;
-  if (!t || !t.answers) return [];
-  const engines = (data.by_engine || []).filter((e) => e.answers > 0).length;
-  const lines = [];
-  if (t.latency_ms.samples) {
-    lines.push({
-      id: 'reliability',
-      text: `Ran ${t.answers.toLocaleString()} AI-engine answers across ${engines} LLM engine${engines === 1 ? "" : "s"} at ${fmt(t.success_rate_pct)}% success, with p50 ${formatMs(t.latency_ms.p50)} / p95 ${formatMs(t.latency_ms.p95)} end-to-end latency (web search, answer and analysis).`,
-      sample: t.answers,
-    });
-  }
-  if (t.rate_limited) {
-    lines.push({
-      id: 'failover',
-      text: `Built automatic rate-limit failover to free fallback models that still delivered ${fmt(t.failover_recovery_pct)}% of ${t.rate_limited.toLocaleString()} rate-limited answers (${fmt(t.rate_limited_pct)}% of all answers hit a 429/402).`,
-      sample: t.rate_limited,
-    });
-  }
-  const c = data.cache;
-  const lookups = c ? (c.hits || 0) + (c.misses || 0) : 0;
-  if (lookups) {
-    lines.push({
-      id: 'cache',
-      text: `Added a Redis-backed cache with in-memory fallback serving ${fmt(c.hit_ratio_pct)}% of dashboard reads from cache (${lookups.toLocaleString()} lookups).`,
-      sample: lookups,
-    });
-  }
-  return lines;
-}
-
-function ResumeCard({ data }) {
-  const lines = resumeLines(data);
-  const [copied, setCopied] = useState('');
-  const copy = (line) => {
-    navigator.clipboard?.writeText(line.text);
-    setCopied(line.id);
-  };
-  return (
-    <Card title="Resume lines" description="Built from the numbers below for this range. Lines on fewer than 100 data points are marked; let more real runs build up before using them.">
-      {lines.length ? (
-        <ul className="resume-lines">
-          {lines.map((line) => (
-            <li key={line.id}>
-              <p>{line.text}</p>
-              <div className="toolbar">
-                {line.sample < MIN_SAMPLE ? <Badge tone="bad">Small sample ({line.sample.toLocaleString()})</Badge> : <Badge tone="ok">{line.sample.toLocaleString()} data points</Badge>}
-                <Button variant="secondary" size="sm" icon={Copy} onClick={() => copy(line)}>
-                  {copied === line.id ? 'Copied' : 'Copy'}
-                </Button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="muted">No real answers in this range yet.</p>
-      )}
-    </Card>
-  );
-}
 
 function engineName(model = '') {
   return engineFor(model)?.name || model;
@@ -193,7 +127,6 @@ export function ObservabilityPage({ profile }) {
 
       {t && (
         <>
-          <ResumeCard data={data} />
 
           <div className="stats">
             <Stat label="Answer latency, p50" value={formatMs(t.latency_ms.p50)} detail={`p95 ${formatMs(t.latency_ms.p95)} · ${n(t.latency_ms.samples)} answers`} />

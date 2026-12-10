@@ -4671,26 +4671,6 @@ select.input {
   text-align: right;
 }
 
-/* Observability: resume lines */
-
-.resume-lines {
-  display: grid;
-  gap: 14px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.resume-lines li + li {
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
-}
-
-.resume-lines p {
-  margin: 0 0 8px;
-  line-height: 1.5;
-}
-
 /* ── Visibility score ─────────────────────────────────────────────────────── */
 
 .score-panel {
