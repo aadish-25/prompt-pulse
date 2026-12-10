@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { ObservabilityPage, formatMs, resumeLines } from '../pages/ObservabilityPage';
+import { ObservabilityPage, formatMs } from '../pages/ObservabilityPage';
 
 const summary = (over = {}) => ({
   answers: 10,
@@ -37,18 +37,6 @@ function mockFetch() {
 
 describe('ObservabilityPage', () => {
   afterEach(() => vi.restoreAllMocks());
-
-  it('builds resume lines only from numbers that exist', () => {
-    expect(resumeLines(null)).toEqual([]);
-    expect(resumeLines({ totals: summary({ answers: 0 }) })).toEqual([]);
-    const none = resumeLines({ totals: summary({ rate_limited: 0 }), by_engine: [{ answers: 10 }, { answers: 0 }], cache: { hits: 0, misses: 0 } });
-    expect(none.map((l) => l.id)).toEqual(['reliability']);
-    expect(none[0].text).toContain('across 1 LLM engine');
-    const all = resumeLines({ totals: summary(), by_engine: [{ answers: 10 }], cache: { hits: 450, misses: 50, hit_ratio_pct: 90 } });
-    expect(all.map((l) => l.id)).toEqual(['reliability', 'failover', 'cache']);
-    expect(all[1].text).toContain('66.7% of 3 rate-limited answers');
-    expect(all[2].sample).toBe(500);
-  });
 
   it('formats latency', () => {
     expect(formatMs(850)).toBe('850 ms');
