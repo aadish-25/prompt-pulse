@@ -2,8 +2,9 @@
 
 When a model refuses a key with a rate limit (429) or out-of-credit (402) error,
 after its retries, that model is "cooling down" for that key until the limit
-resets. The reset time comes from the provider when it says (`Retry-After`, or
-OpenRouter's `X-RateLimit-Reset`), and is otherwise 24 hours. While a model
+resets. The reset time comes from the provider when it says (`Retry-After`,
+OpenRouter's `X-RateLimit-Reset`, or Gemini's quota details: retryDelay for a
+per-minute limit, midnight Pacific for a per-day one), and is otherwise 24 hours. While a model
 cools down, every call for it goes straight to its free fallback. The original
 is not tried again until the cooldown ends, so one rate limit does not cost a
 failed call on every later request.
@@ -16,8 +17,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from app.core.retry import retry_after
 from app.logger import logger
@@ -27,6 +29,14 @@ DEFAULT_COOLDOWN = 24 * 60 * 60
 # error"), not our key's allowance. It usually lifts within minutes.
 UPSTREAM_COOLDOWN = 5 * 60
 MIN_COOLDOWN = 60
+# Gemini's free daily allowance resets at midnight Pacific time.
+try:
+    from zoneinfo import ZoneInfo
+
+    GEMINI_DAY_TZ = ZoneInfo("America/Los_Angeles")
+except Exception:  # no tz database: Pacific standard time is close enough
+    GEMINI_DAY_TZ = timezone(timedelta(hours=-8))
+_RETRY_IN = re.compile(r"retry in ([0-9.]+)\s*s", re.I)
 LOCAL_TTL = 30.0
 
 # Free models that handle our web-search tool (each ran the full search-then-answer
@@ -104,6 +114,9 @@ def reset_at(exc: BaseException, now: float | None = None) -> float:
             body = json.loads(body)
         except ValueError:
             body = None
+    gemini = _gemini_reset(body, now)
+    if gemini:
+        candidates.append(gemini)
     upstream = False
     if isinstance(body, dict):
         err = body.get("error", body)
@@ -119,6 +132,42 @@ def reset_at(exc: BaseException, now: float | None = None) -> float:
     future = [c for c in candidates if c > now]
     until = max(future) if future else now + (UPSTREAM_COOLDOWN if upstream else DEFAULT_COOLDOWN)
     return max(until, now + MIN_COOLDOWN)
+
+
+def _next_pacific_midnight(now: float) -> float:
+    local = datetime.fromtimestamp(now, tz=GEMINI_DAY_TZ)
+    midnight = datetime.combine(local.date() + timedelta(days=1), datetime.min.time(), tzinfo=GEMINI_DAY_TZ)
+    return midnight.timestamp()
+
+
+def _gemini_reset(body, now: float) -> float | None:
+    """When a Gemini limit lifts. Google sends no Retry-After header: the body
+    names the quota (per minute or per day) and a retryDelay such as "37s".
+    Its OpenAI-compatible endpoint wraps the error in a list."""
+    if isinstance(body, list) and body:
+        body = body[0]
+    if not isinstance(body, dict):
+        return None
+    err = body.get("error", body)
+    if not isinstance(err, dict):
+        err = body
+    details = err.get("details") if isinstance(err.get("details"), list) else []
+    text = json.dumps(err)
+    if "PerDay" in text:
+        return _next_pacific_midnight(now)
+    for item in details:
+        delay = str(item.get("retryDelay") or "") if isinstance(item, dict) else ""
+        if delay.endswith("s"):
+            try:
+                return now + float(delay[:-1])
+            except ValueError:
+                pass
+    match = _RETRY_IN.search(str(err.get("message") or ""))
+    if match:
+        return now + float(match.group(1))
+    if "PerMinute" in text:
+        return now + MIN_COOLDOWN
+    return None
 
 
 def _session():
