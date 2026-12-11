@@ -4003,15 +4003,19 @@ select.input {
 }
 
 .engine-legend-item.is-all {
-  cursor: default;
   font-weight: 600;
 }
 
 .engine-legend-item.is-all i {
+  --series: var(--brand);
   width: 16px;
   height: 4px;
   border-radius: 2px;
   background: var(--brand);
+}
+
+.engine-legend-item.is-all.is-off i {
+  background: transparent;
 }
 
 .engine-legend-item.is-off {
@@ -4024,7 +4028,7 @@ select.input {
   box-shadow: inset 0 0 0 1.5px var(--series);
 }
 
-.engine-legend-item:not(.is-all):hover {
+.engine-legend-item:hover {
   border-color: var(--line-strong);
 }
 

@@ -20,10 +20,14 @@ const H = 250;
 // INSET keeps the first and last day off the axes so dates and the 0% label don't touch.
 const PAD = { left: 40, right: 16, top: 12, bottom: 28 };
 const INSET = 28;
+// Dots closer than this (in chart units) are treated as overlapping.
+const DOT_GAP = 9;
+// Legend key for the bold "All engines" line.
+const ALL = '__all__';
 
 /**
  * Mention rate per day: one bold line for all engines together and one thin line
- * per engine. Engines can be switched off from the legend.
+ * per engine. Any line, including "All engines", can be switched off from the legend.
  */
 export function EngineTrendChart({ trend = [], engines = [] }) {
   const [hidden, setHidden] = useState(() => new Set());
@@ -59,6 +63,27 @@ export function EngineTrendChart({ trend = [], engines = [] }) {
   }));
   const overall = days.map((d, i) => ({ x: x(i), y: y(rate(d.mentioned, d.answers)), day: d }));
 
+  // Engines with the same rate on a day would draw their dots on top of each other (and
+  // under the "All engines" ring), so dots that land within a few pixels are spread sideways.
+  const nudge = new Map();
+  days.forEach((d) => {
+    const here = [
+      ...series.filter((s) => !hidden.has(s.model)).flatMap((s) => s.points.filter((p) => p.day === d)),
+      ...(hidden.has(ALL) ? [] : overall.filter((p) => p.day === d)),
+    ].sort((a, b) => a.y - b.y);
+    let group = [];
+    const spread = () => {
+      group.forEach((p, k) => nudge.set(p, (k - (group.length - 1) / 2) * DOT_GAP));
+      group = [];
+    };
+    here.forEach((p) => {
+      if (group.length && p.y - group[group.length - 1].y > DOT_GAP) spread();
+      group.push(p);
+    });
+    spread();
+  });
+  const dx = (p) => p.x + (nudge.get(p) || 0);
+
   const toggle = (model) =>
     setHidden((old) => {
       const next = new Set(old);
@@ -70,9 +95,14 @@ export function EngineTrendChart({ trend = [], engines = [] }) {
     <div className="engine-trend">
       <ul className="engine-legend" aria-label="Show or hide engines">
         <li>
-          <span className="engine-legend-item is-all">
+          <button
+            type="button"
+            className={cx('engine-legend-item is-all', hidden.has(ALL) && 'is-off')}
+            aria-pressed={!hidden.has(ALL)}
+            onClick={() => toggle(ALL)}
+          >
             <i aria-hidden /> All engines
-          </span>
+          </button>
         </li>
         {engines.map((e) => (
           <li key={e.model}>
@@ -112,15 +142,15 @@ export function EngineTrendChart({ trend = [], engines = [] }) {
               <g key={s.model} style={{ '--series': engineColor(s.model) }}>
                 <path className="series-line" d={path(s.points)} />
                 {s.points.map((p) => (
-                  <circle key={p.day.date} className="series-dot" cx={p.x} cy={p.y} r="3">
+                  <circle key={p.day.date} className="series-dot" cx={dx(p)} cy={p.y} r="3">
                     <title>{`${shortModel(s.model)}, ${fmt(p.day.at)}: ${pct(rate(p.cell.mentioned, p.cell.answers))} (${p.cell.mentioned} of ${p.cell.answers})`}</title>
                   </circle>
                 ))}
               </g>
             ))}
-          <path className="chart-line chart-line-all" d={path(overall)} />
-          {overall.map((p) => (
-            <circle key={p.day.date} className="chart-dot" cx={p.x} cy={p.y} r="3.5">
+          {!hidden.has(ALL) && <path className="chart-line chart-line-all" d={path(overall)} />}
+          {!hidden.has(ALL) && overall.map((p) => (
+            <circle key={p.day.date} className="chart-dot" cx={dx(p)} cy={p.y} r="3.5">
               <title>{`All engines, ${fmt(p.day.at)}: ${pct(rate(p.day.mentioned, p.day.answers))} (${p.day.mentioned} of ${p.day.answers})`}</title>
             </circle>
           ))}
