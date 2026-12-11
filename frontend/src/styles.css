@@ -4078,6 +4078,18 @@ select.input {
   background: var(--series);
 }
 
+.fallback-dot {
+  display: inline-block;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-left: 4px;
+  border-radius: 50%;
+  background: var(--warn);
+  vertical-align: middle;
+  cursor: help;
+}
+
 .engine-rows .bar {
   height: 10px;
   border-radius: 5px;

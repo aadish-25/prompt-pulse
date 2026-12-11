@@ -7,6 +7,14 @@ export const engineColor = (model) => `var(--eng-${engineFor(model)?.id || 'othe
 
 const rate = (part, whole) => (whole ? (part / whole) * 100 : 0);
 
+/** Small amber dot: some of this engine's answers were written by a backup model. */
+function FallbackDot({ count, models = [] }) {
+  if (!count) return null;
+  const who = models.length ? models.map(shortModel).join(', ') : 'a backup model';
+  const label = `${count} ${count === 1 ? 'answer was' : 'answers were'} written by a fallback (${who}) when this engine failed`;
+  return <span className="fallback-dot" title={label} aria-label={label} role="img" />;
+}
+
 const W = 1100;
 const H = 250;
 // INSET keeps the first and last day off the axes so dates and the 0% label don't touch.
@@ -136,6 +144,7 @@ export function EngineBreakdown({ engines = [] }) {
             <span className="engine-rows-name">
               <i aria-hidden />
               {shortModel(e.model)}
+              <FallbackDot count={e.fallback} models={e.fallback_models} />
             </span>
             <span className="bar" title={`${e.mentioned} of ${e.answers} answers mention you`}>
               <span className="bar-series" style={{ width: `${r}%` }} />
@@ -200,6 +209,7 @@ export function PromptEngineGrid({ prompts = [], engines = [], onOpenPrompt }) {
                 return (
                   <td key={e.model} className={cx('heat-cell', r >= 60 && 'is-hot')} style={{ '--heat': r / 100 }} title={`${c.mentioned} of ${c.answers} answers mention you`}>
                     {pct(r)}
+                    {c.fallback > 0 && <FallbackDot count={c.fallback} models={e.fallback_models} />}
                   </td>
                 );
               })}

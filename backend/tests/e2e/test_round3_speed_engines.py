@@ -267,9 +267,13 @@ def test_engine_performance_groups_by_engine_day_and_prompt(client, user_factory
     assert engines[GEMINI]["own_cited"] == 2
     assert len(data["trend"]) == 2
     assert data["prompts"][0]["engines"][CHATGPT] == {"answers": 2, "mentioned": 1}
-    # The fallback's answer says nothing about Perplexity: counted, not scored.
-    assert PERPLEXITY not in engines
-    assert data["answers"] == 4 and data["fallback_answers"] == 1
+    # A fallback's answer stays under the engine it was asked for, marked as a fallback.
+    nemotron = "OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
+    assert engines[PERPLEXITY]["answers"] == 1 and engines[PERPLEXITY]["fallback"] == 1
+    assert engines[PERPLEXITY]["fallback_models"] == [nemotron]
+    assert engines[CHATGPT]["fallback"] == 0 and engines[CHATGPT]["fallback_models"] == []
+    assert data["prompts"][0]["engines"][PERPLEXITY]["fallback"] == 1
+    assert data["answers"] == 5 and data["fallback_answers"] == 1
 
 
 def test_answer_records_the_fallback_that_wrote_it(monkeypatch):

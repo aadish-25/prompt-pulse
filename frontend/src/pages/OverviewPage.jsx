@@ -84,8 +84,9 @@ export function OverviewPage({ project, summary, prompts = [], dataVersion, cita
           <EngineBreakdown engines={engines} />
           {data.fallback_answers > 0 && (
             <p className="legend-line muted">
-              {number(data.fallback_answers)} {data.fallback_answers === 1 ? 'answer was' : 'answers were'} written by a free
-              fallback model while an engine was rate-limited, so {data.fallback_answers === 1 ? 'it is' : 'they are'} not counted here.
+              <span className="fallback-dot" aria-hidden /> {number(data.fallback_answers)}{' '}
+              {data.fallback_answers === 1 ? 'answer was' : 'answers were'} written by a fallback model when the engine failed. They
+              count under the original engine; hover the dot to see which model wrote them.
             </p>
           )}
           {engines.length > 0 && (

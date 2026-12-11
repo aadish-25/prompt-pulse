@@ -316,8 +316,9 @@ def engine_performance(
     """How each AI engine treats the brand: mention rate per engine, per day and per prompt.
 
     Engines saved under a retired model id are counted under the model that replaced it.
-    Answers a free fallback wrote while an engine was rate-limited say nothing about
-    that engine, so they are left out and only counted.
+    Answers a backup model wrote while an engine failed stay under that engine, so every
+    configured engine shows up; each engine says how many of its answers came from a
+    backup ("fallback") and which backups wrote them ("fallback_models").
     """
     project = get_project_or_404(db, project_id, user)
     cache_key = f"project:{project_id}:engine-performance:{days}"
@@ -357,21 +358,26 @@ def engine_performance(
     )
 
     def blank():
-        return {"answers": 0, "mentioned": 0, "own_cited": 0, "positive": 0, "neutral": 0, "negative": 0}
+        return {
+            "answers": 0, "mentioned": 0, "own_cited": 0, "positive": 0, "neutral": 0, "negative": 0,
+            "fallback": 0, "fallback_models": [],
+        }
 
     engines: dict[str, dict] = {}
     by_day: dict[str, dict] = {}
     by_prompt: dict[int, dict] = {}
     fallback_answers = 0
     for answered_by, *row in rows:
-        if answered_by:
-            fallback_answers += 1
-            continue
         model = current_model(row[0] or MODEL)
         prompt_id, day, mentioned, sentiment = row[1], str(row[2])[:10], int(row[3] or 0), row[4]
         cited = int(row[5] or 0) if own_cited is not None else 0
         e = engines.setdefault(model, blank())
         e["answers"] += 1
+        if answered_by:
+            fallback_answers += 1
+            e["fallback"] += 1
+            if answered_by not in e["fallback_models"]:
+                e["fallback_models"].append(answered_by)
         e["mentioned"] += mentioned
         e["own_cited"] += cited
         if sentiment in ("positive", "neutral", "negative"):
@@ -388,6 +394,8 @@ def engine_performance(
         pe = pr["engines"].setdefault(model, {"answers": 0, "mentioned": 0})
         pe["answers"] += 1
         pe["mentioned"] += mentioned
+        if answered_by:
+            pe["fallback"] = pe.get("fallback", 0) + 1
 
     texts = dict(db.query(models.Prompt.id, models.Prompt.text).filter(models.Prompt.id.in_(list(by_prompt) or [0])).all())
     for pid, pr in by_prompt.items():
@@ -396,7 +404,7 @@ def engine_performance(
     order = {m: i for i, m in enumerate(SUPPORTED_MODELS)}
     result = {
         "days": days,
-        "answers": len(rows) - fallback_answers,
+        "answers": len(rows),
         "fallback_answers": fallback_answers,
         "mentioned": sum(e["mentioned"] for e in engines.values()),
         "engines": [
