@@ -412,3 +412,41 @@ def test_an_upstream_provider_limit_cools_down_for_minutes_not_a_day():
     body = {"error": {"code": 429, "message": "Provider returned error", "metadata": {"provider_name": "Google AI Studio", "raw": "rate-limited upstream"}}}
     exc = _api_error(openai.RateLimitError, 429, body=body)
     assert model_health.reset_at(exc, now=now) == pytest.approx(now + model_health.UPSTREAM_COOLDOWN)
+
+
+# ── Gemini limits: per-minute vs per-day cooldowns ───────────────────────────────
+
+def _gemini_body(quota_id, delay="37s"):
+    return [{"error": {
+        "code": 429,
+        "message": f"You exceeded your current quota. Please retry in {delay[:-1]}.2s.",
+        "status": "RESOURCE_EXHAUSTED",
+        "details": [
+            {"@type": "type.googleapis.com/google.rpc.QuotaFailure",
+             "violations": [{"quotaId": quota_id}]},
+            {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": delay},
+        ],
+    }}]
+
+
+class TestGeminiCooldown:
+    def test_per_minute_limit_cools_down_for_the_retry_delay_not_a_day(self):
+        now = time.time()
+        exc = _api_error(openai.RateLimitError, 429, body=_gemini_body("GenerateRequestsPerMinutePerProjectPerModel-FreeTier"))
+        assert model_health.reset_at(exc, now=now) == pytest.approx(now + 60, abs=1)  # 37s, floored to MIN_COOLDOWN
+
+    def test_long_retry_delay_is_used(self):
+        now = time.time()
+        exc = _api_error(openai.RateLimitError, 429, body=_gemini_body("GenerateRequestsPerMinutePerProjectPerModel-FreeTier", "90s"))
+        assert model_health.reset_at(exc, now=now) == pytest.approx(now + 90, abs=1)
+
+    def test_per_day_limit_cools_down_until_pacific_midnight(self):
+        now = dt.datetime(2026, 12, 11, 4, 0, tzinfo=dt.timezone.utc).timestamp()  # 8 PM Pacific, Dec 10
+        exc = _api_error(openai.RateLimitError, 429, body=_gemini_body("GenerateRequestsPerDayPerProjectPerModel-FreeTier"))
+        assert model_health.reset_at(exc, now=now) == dt.datetime(2026, 12, 11, 8, 0, tzinfo=dt.timezone.utc).timestamp()
+
+    def test_retry_in_message_is_read_without_details(self):
+        now = time.time()
+        body = {"error": {"code": 429, "message": "Quota exceeded. Please retry in 120.5s."}}
+        exc = _api_error(openai.RateLimitError, 429, body=body)
+        assert model_health.reset_at(exc, now=now) == pytest.approx(now + 120.5, abs=1)
