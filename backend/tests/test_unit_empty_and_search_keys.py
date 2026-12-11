@@ -138,3 +138,48 @@ def test_raw_errors_are_hidden_from_normal_users_only():
     assert "429" not in shown and "usage limit" in shown
     assert public_error("3 validation errors for ExtractionResult", None) == GENERIC
     assert public_error(None, None) is None
+
+
+def test_provider_error_is_asked_again_then_hands_over_to_the_next_model(monkeypatch):
+    import httpx
+    import openai
+    from app import config
+    from app.core import model_health
+
+    def provider_error():
+        req = httpx.Request("POST", "https://x")
+        return openai.BadRequestError("Error code: 400 - Provider returned error", response=httpx.Response(400, request=req), body=None)
+
+    tried = []
+
+    class Client:
+        api_key = "k1"
+
+        def with_options(self, api_key):
+            return self
+
+    def call(candidate, client, clean):
+        tried.append(candidate)
+        if candidate != "OR: backup:free":
+            raise provider_error()
+        return "ok"
+
+    monkeypatch.setattr(config, "resolve_llm", lambda m, user_keys=None: (Client(), m))
+    monkeypatch.setattr(config, "server_key_pool", lambda m: ["k1", "k2"])
+    monkeypatch.setattr(model_health, "fallbacks_for", lambda m: ["OR: backup:free"])
+    monkeypatch.setattr(model_health, "_session", lambda: None)
+    monkeypatch.setattr(model_health, "_local", {})
+
+    result, used = model_health.call_with_fallback("OR: engine:free", None, call)
+    assert (result, used) == ("ok", "OR: backup:free")
+    # Asked twice on the engine (same key), then handed over; no other key, no cooldown.
+    assert tried == ["OR: engine:free", "OR: engine:free", "OR: backup:free"]
+    assert all(until is None for _, until in model_health._local.values())
+
+    # A real bad request still fails at once.
+    def bad_request(candidate, client, clean):
+        req = httpx.Request("POST", "https://x")
+        raise openai.BadRequestError("Error code: 400 - invalid parameter", response=httpx.Response(400, request=req), body=None)
+
+    with pytest.raises(openai.BadRequestError):
+        model_health.call_with_fallback("OR: engine:free", None, bad_request)

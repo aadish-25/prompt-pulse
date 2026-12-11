@@ -82,6 +82,15 @@ def is_dead_key_error(exc: BaseException) -> bool:
     return code in (401, 403)
 
 
+def is_provider_glitch(exc: BaseException) -> bool:
+    """OpenRouter's "Provider returned error" 400: the model's host failed the call,
+    not our request being wrong. Asking again, or another model, can answer it."""
+    code = getattr(exc, "status_code", None)
+    if code is None:
+        code = getattr(getattr(exc, "response", None), "status_code", None)
+    return code == 400 and "provider returned error" in str(exc).lower()
+
+
 def reset_at(exc: BaseException, now: float | None = None) -> float:
     """When the limit behind `exc` lifts, as a Unix time."""
     now = now or time.time()
@@ -174,7 +183,8 @@ def call_with_fallback(model: str, user_keys, call):
     fallbacks while `model` cools down. Returns (result, model_used).
 
     A rate limit (after retries) puts the model in cooldown and moves on to the
-    next fallback in the same request.
+    next fallback in the same request. A "Provider returned error" 400 is asked
+    once more, then hands over to the next fallback without a cooldown.
     """
     from app.config import resolve_llm
 
@@ -187,8 +197,21 @@ def call_with_fallback(model: str, user_keys, call):
                 continue
             keyed = client if key == client.api_key else client.with_options(api_key=key)
             try:
-                return call(candidate, keyed, clean), candidate
+                try:
+                    return call(candidate, keyed, clean), candidate
+                except Exception as exc:
+                    if not is_provider_glitch(exc):
+                        raise
+                    # The model's host failed once: ask it again before moving on.
+                    logger.warning(f"[MODEL HEALTH] {candidate}: provider error; asking it once more")
+                    return call(candidate, keyed, clean), candidate
             except Exception as exc:
+                if is_provider_glitch(exc):
+                    # Failed twice at the model's host: the key is fine, so skip
+                    # this model's other keys and hand over to the next fallback.
+                    logger.warning(f"[MODEL HEALTH] {candidate}: provider error again; trying the next model")
+                    last_exc = exc
+                    break
                 own_key = key in set((user_keys or {}).values())
                 if is_dead_key_error(exc) and not own_key:
                     # A revoked or unpaid server key: set it aside and use the next one.
