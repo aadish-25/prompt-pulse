@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from app import models, trial
 from app.config import MODEL
 from app.core.cache import app_cache
+from app.core.model_health import excluding
 from app.db import SessionLocal
 from app.logger import log_span, logger
 from app.services.extraction import ExtractionResult, analyze_answer, find_target_mentions
@@ -34,13 +35,31 @@ def _utcnow() -> datetime:
 
 # ── One answer ─────────────────────────────────────────────────────────────────
 
+def _other_engines(db: Session, execution: models.PromptExecution) -> list[str]:
+    """The other engines in this answer's tracking cycle. A backup model must not be
+    one of them, so two engines in one run are never the same model."""
+    from app.config import current_model
+
+    try:
+        batch = db.get(models.TrackingBatch, execution.batch_id) if execution.batch_id else None
+        cycle = db.get(models.TrackingCycle, batch.cycle_id) if batch is not None and batch.cycle_id else None
+    except Exception as exc:  # noqa: BLE001 - never fail an answer over this
+        logger.warning(f"[RUNNER] Couldn't read the cycle of answer #{execution.id}: {exc}")
+        return []
+    if cycle is None:
+        return []
+    own = current_model(execution.model or "")
+    return [e for e in (cycle.engines or []) if current_model(e) != own]
+
+
 def perform(db: Session, execution: models.PromptExecution, prompt: models.Prompt, project: models.Project, user_keys=None) -> models.PromptExecution:
     """Asks the engine, analyses the answer and stores everything on `execution`."""
     model = execution.model
     start = time.time()
     with log_span("single_execution", execution_id=execution.id, prompt=prompt.text[:40]):
         try:
-            result = run_prompt(prompt.text, model=model, user_keys=user_keys)
+            with excluding(_other_engines(db, execution)):
+                result = run_prompt(prompt.text, model=model, user_keys=user_keys)
             mentions = find_target_mentions(result.answer, project.brand_name, project.aliases)
             try:
                 analysis = analyze_answer(result.answer, project.brand_name, model=model, user_keys=user_keys)

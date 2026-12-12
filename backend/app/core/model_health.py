@@ -19,6 +19,8 @@ import hashlib
 import json
 import re
 import time
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 
 from app.core.retry import retry_after
@@ -52,6 +54,24 @@ FALLBACKS: dict[str, list[str]] = {}
 _local: dict[str, tuple[float, float | None]] = {}
 
 
+# Engines a backup must not be, set per answer by excluding(): the other engines
+# in the same tracking cycle. Otherwise a rate-limited ChatGPT could be answered by
+# Perplexity's own model, and the two engines would be the same model in one run.
+_excluded: ContextVar[frozenset[str]] = ContextVar("excluded_fallbacks", default=frozenset())
+
+
+@contextmanager
+def excluding(engines):
+    """Within this block, fallbacks_for() never returns any of `engines`."""
+    from app.config import current_model
+
+    token = _excluded.set(frozenset(current_model(e) for e in engines if e))
+    try:
+        yield
+    finally:
+        _excluded.reset(token)
+
+
 def fallbacks_for(model: str) -> list[str]:
     """Free models to use, in order, while `model` is rate-limited on every key.
     For OpenRouter and Gemini models, and for tracked engines on other providers
@@ -61,7 +81,8 @@ def fallbacks_for(model: str) -> list[str]:
     if model.split(":", 1)[0].strip().upper() not in ("OR", "GM") and model not in SUPPORTED_MODELS:
         return []
     chain = FALLBACKS.get(model, []) + FREE_POOL
-    return list(dict.fromkeys(m for m in chain if m != model))
+    excluded = _excluded.get()
+    return list(dict.fromkeys(m for m in chain if m != model and m not in excluded))
 
 
 def _keys_for(candidate: str, client, user_keys) -> list[str]:
