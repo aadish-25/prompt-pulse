@@ -155,6 +155,8 @@ def qstash(monkeypatch):
     monkeypatch.setenv("QSTASH_TOKEN", "qstash-test-token")
     monkeypatch.setenv("QSTASH_CURRENT_SIGNING_KEY", "sig_test_current_signing_key_0123456789abcdef")
     monkeypatch.setenv("PUBLIC_API_URL", "https://pp.example.com")
+    # Groq (ChatGPT) answers get a paced queue of their own; TestPacedProviders covers that.
+    monkeypatch.setattr(queue, "PACED_PROVIDERS", {})
     sent = []
     monkeypatch.setattr(queue, "_publish_batch", lambda messages: sent.extend(messages))
     return sent
@@ -220,6 +222,42 @@ class TestQStash:
         monkeypatch.setenv("PARALLEL_MAX_WORKERS", "2")
         _start_cycle(client, user_factory, project_factory, ENGINES)
         assert {m["headers"]["Upstash-Flow-Control-Value"] for m in qstash} == {"parallelism=2"}
+
+
+class TestPacedProviders:
+    def test_paced_engine_gets_its_own_queue_others_keep_the_cycle(
+        self, client, user_factory, project_factory, test_db, qstash, parallel_on, monkeypatch
+    ):
+        prefix = CHATGPT.split(":", 1)[0].strip().upper()
+        assert all(e.split(":", 1)[0].strip().upper() != prefix for e in ENGINES if e != CHATGPT)
+        monkeypatch.setattr(queue, "PACED_PROVIDERS", {prefix: ("paced-test", "parallelism=1, rate=1, period=60s")})
+        _, cycle_id = _start_cycle(client, user_factory, project_factory, ENGINES)
+        assert len(qstash) == 6
+        for m in qstash:
+            pair = (m["headers"]["Upstash-Flow-Control-Key"], m["headers"]["Upstash-Flow-Control-Value"])
+            if _engine_of(test_db, m["body"]) == CHATGPT:
+                assert pair == ("paced-test", "parallelism=1, rate=1, period=60s")
+            else:
+                assert pair == (f"cycle-{cycle_id}", "parallelism=3")
+
+    def test_unreadable_models_queue_everything_unpaced(
+        self, client, user_factory, project_factory, qstash, parallel_on, monkeypatch
+    ):
+        prefix = CHATGPT.split(":", 1)[0].strip().upper()
+        monkeypatch.setattr(queue, "PACED_PROVIDERS", {prefix: ("paced-test", "parallelism=1, rate=1, period=60s")})
+        _, cycle_id = _start_cycle(client, user_factory, project_factory, ENGINES)
+        import json
+
+        ids = [json.loads(m["body"])["execution_id"] for m in qstash]
+        qstash.clear()
+
+        def broken():
+            raise RuntimeError("db down")
+
+        monkeypatch.setattr("app.db.SessionLocal", broken)
+        queue.dispatch(ids, {}, SimpleNamespace(add_task=lambda *a, **k: None), f"cycle-{cycle_id}")
+        assert len(qstash) == 6
+        assert {m["headers"]["Upstash-Flow-Control-Key"] for m in qstash} == {f"cycle-{cycle_id}"}
 
 
 class TestInline:

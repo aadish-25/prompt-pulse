@@ -54,6 +54,8 @@ def qstash(monkeypatch):
     monkeypatch.setenv("QSTASH_TOKEN", "qstash-test-token")
     monkeypatch.setenv("QSTASH_CURRENT_SIGNING_KEY", SIGNING_KEY)
     monkeypatch.setenv("PUBLIC_API_URL", "https://pp.example.com")
+    # Groq (ChatGPT) answers get a paced queue of their own; TestPacedProviders covers that.
+    monkeypatch.setattr(queue, "PACED_PROVIDERS", {})
     sent = []
     monkeypatch.setattr(queue, "_publish_batch", lambda messages: sent.extend(messages))
     return sent
