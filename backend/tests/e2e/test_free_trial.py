@@ -14,7 +14,7 @@ from app.config import resolve_llm
 from app.services.llm import PromptResult
 from app.trial import Credentials, TrialNotConfigured
 
-CHEAP = "OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
+CHEAP = "OR: meta/muse-ember-1.1:free"
 CHEAP_GROQ = "GM: gemini-flash-lite-latest"
 OWN_KEYS = {"X-OpenRouter-Key": "sk-or-user", "X-Gemini-Key": "gm-user", "X-Groq-Key": "gsk-user", "X-Tavily-Key": "tvly-user"}
 
@@ -196,7 +196,7 @@ class TestTrialUsesOnlyTrialKeys:
         monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-MAIN")
         client, model = resolve_llm(CHEAP, user_keys=Credentials(trial=True))
         assert client.api_key == "sk-or-TRIAL"
-        assert model == "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
+        assert model == "meta/muse-ember-1.1:free"
 
         server_client, _ = resolve_llm(CHEAP, user_keys=Credentials())
         assert server_client.api_key == "sk-or-MAIN"
@@ -370,5 +370,5 @@ class TestGeminiDirect:
         monkeypatch.setattr(config, "DEMO_OPENROUTER_API_KEY", "")
         monkeypatch.setattr(config, "DEMO_GROQ_API_KEY", "gsk-trial")
         monkeypatch.setattr(config, "DEMO_GEMINI_API_KEY", "")
-        # Every trial engine is on OpenRouter, so without its trial key none is offered.
-        assert _trial(client, member["headers"])["trial_models"] == []
+        # With only the Groq trial key, only ChatGPT (on Groq) is offered.
+        assert _trial(client, member["headers"])["trial_models"] == ["GROQ: openai/gpt-oss-120b"]

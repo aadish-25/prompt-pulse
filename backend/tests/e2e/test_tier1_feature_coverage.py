@@ -273,7 +273,7 @@ class TestFeature4ProjectLifecycle:
         # Update settings
         settings_update = {
             "brand_context": {"industry": "audio", "target_region": "IN"},
-            "models": ["OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", "GROQ: openai/gpt-oss-120b"],
+            "models": ["OR: meta/muse-ember-1.1:free", "GROQ: openai/gpt-oss-120b"],
             "schedule": {"frequency": "weekly", "enabled": True, "time": "08:00"}
         }
         # Scheduled runs use the owner's saved keys, so they're refused until keys are saved.
@@ -480,9 +480,9 @@ class TestFeature7AIProviderAndModelListing:
         assert res.status_code == 200
         models = res.json()["supported_models"]
         # Assert presence of key providers
-        # Free OpenRouter models, plus Gemini on Google's own API.
+        # Free OpenRouter models, Gemini on Google's own API, and ChatGPT on Groq.
         assert len(models) == 6
-        assert all(m.startswith(("OR: ", "GM: ")) for m in models)
+        assert all(m.startswith(("OR: ", "GM: ", "GROQ: ")) for m in models)
 
     def test_f7_02_default_model_is_configured_and_valid(self, client):
         res = client.get("/api/models")

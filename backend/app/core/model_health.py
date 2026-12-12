@@ -44,7 +44,6 @@ LOCAL_TTL = 30.0
 # Gemini comes last, on Google's keys, so a spent OpenRouter allowance still gets an answer.
 FREE_POOL = [
     "OR: meta/muse-ember-1.1:free",
-    "OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
     "OR: liquid/lfm-3-1.7b:free",
     "GM: gemini-flash-lite-latest",
 ]
@@ -55,8 +54,11 @@ _local: dict[str, tuple[float, float | None]] = {}
 
 def fallbacks_for(model: str) -> list[str]:
     """Free models to use, in order, while `model` is rate-limited on every key.
-    Only for OpenRouter and Gemini engines."""
-    if model.split(":", 1)[0].strip().upper() not in ("OR", "GM"):
+    For OpenRouter and Gemini models, and for tracked engines on other providers
+    (ChatGPT runs on Groq), so a spent Groq allowance still gets an answer."""
+    from app.config import SUPPORTED_MODELS
+
+    if model.split(":", 1)[0].strip().upper() not in ("OR", "GM") and model not in SUPPORTED_MODELS:
         return []
     chain = FALLBACKS.get(model, []) + FREE_POOL
     return list(dict.fromkeys(m for m in chain if m != model))

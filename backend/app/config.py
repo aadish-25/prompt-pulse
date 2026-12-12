@@ -45,7 +45,7 @@ GEMINI_BASE_URL = os.environ.get("GEMINI_BASE_URL", "https://generativelanguage.
 # credit runs out. Gemini uses Google's own free API key. Swap a model id here for
 # the real paid model once a funded key is set; the name and the data stay.
 ENGINES = [
-    {"model": "OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", "name": "ChatGPT", "maker": "OpenAI"},
+    {"model": "GROQ: openai/gpt-oss-120b", "name": "ChatGPT", "maker": "OpenAI"},
     {"model": "GM: gemini-flash-lite-latest", "name": "Perplexity", "maker": "Perplexity"},
     {"model": "GM: gemini-3-flash-preview", "name": "Gemini", "maker": "Google"},
     {"model": "OR: meta/muse-ember-1.1:free", "name": "Claude", "maker": "Anthropic"},
@@ -54,7 +54,7 @@ ENGINES = [
 ]
 SUPPORTED_MODELS = [e["model"] for e in ENGINES]
 
-DEFAULT_MODEL = "OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
+DEFAULT_MODEL = "GROQ: openai/gpt-oss-120b"
 MODEL = DEFAULT_MODEL
 
 # Provider Configuration mapping
@@ -139,6 +139,8 @@ RETIRED_MODELS = {
     "OR: nvidia/nemotron-3.5-lightning:free": DEEPSEEK,
     # flint-v1.1 spent its whole reply budget thinking and wrote nothing (2026-12-09).
     "OR: recursive/flint-v1.1:free": CLAUDE,
+    # Replaced on 2026-12-12: it used up OpenRouter's free daily allowance and some answers hung for ~20 min.
+    "OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": CHATGPT,
 }
 
 

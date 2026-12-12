@@ -168,7 +168,7 @@ def test_project_settings_crud():
         assert client.put(f"/api/auth/keys/{provider}", json={"key": key}, headers=headers).status_code == 200
     put_s = client.put(f"/api/projects/{proj_id}/settings", json={
         "brand_context": {"industry": "Audio", "market": "Global"},
-        "models": ["OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"],
+        "models": ["OR: meta/muse-ember-1.1:free"],
         "schedule": {"frequency": "weekly", "autoRun": True}
     }, headers=headers)
     assert put_s.status_code == 200
@@ -209,6 +209,7 @@ def test_free_tier_quota_enforcement_and_byok_bypass():
     assert exhausted_res.json()["detail"]["code"] == "TRIAL_EXHAUSTED"
 
     # Own AI + Tavily keys lift the limit (does not return 402)
-    byok_headers = {**headers, "X-OpenRouter-Key": "sk-test-byok-key", "X-Tavily-Key": "tvly-test-key"}
+    # The default engine (ChatGPT) runs on Groq, so the Groq key covers it.
+    byok_headers = {**headers, "X-OpenRouter-Key": "sk-test-byok-key", "X-Groq-Key": "gsk-test-byok-key", "X-Tavily-Key": "tvly-test-key"}
     bypass_res = client.post(f"/api/prompts/{prompt_id}/run-once", headers=byok_headers)
     assert bypass_res.status_code != 402

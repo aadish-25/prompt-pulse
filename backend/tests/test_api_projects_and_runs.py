@@ -108,7 +108,7 @@ class TestProjectsAndTenantIsolation:
                 "audience": "CTOs, VPs of Eng",
                 "topics": ["developer tools", "cloud observability"]
             },
-            "models": ["OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", "OR: anthropic/claude-3.5-sonnet"],
+            "models": ["OR: liquid/lfm-3-1.7b:free", "OR: anthropic/claude-3.5-sonnet"],
             "schedule": {"frequency": "daily", "autoRun": True, "time": "08:00"}
         }, headers=headers)
         assert put_s.status_code == 200
@@ -200,7 +200,7 @@ class TestQuotaGuardAndExecutionSecurity:
         assert res.json()["detail"]["code"] == "TRIAL_EXHAUSTED"
 
         # Own AI + Tavily keys -> limit lifted (does not return 402)
-        byok_headers = {**headers, "X-OpenRouter-Key": "sk-or-v1-custom-byok-key", "X-Tavily-Key": "tvly-custom-key"}
+        byok_headers = {**headers, "X-OpenRouter-Key": "sk-or-v1-custom-byok-key", "X-Groq-Key": "gsk-custom-byok-key", "X-Tavily-Key": "tvly-custom-key"}
         byok_res = client.post(f"/api/prompts/{prompt_id}/run-once", headers=byok_headers)
         assert byok_res.status_code != 402
 

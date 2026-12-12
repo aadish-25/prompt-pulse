@@ -14,10 +14,11 @@ describe('engines with your own keys', () => {
     expect(usesOwnKeys({ groq: true, tavily: true })).toBe(true);
   });
 
-  it('an OpenRouter key covers the OpenRouter engines; the Google ones need a Gemini key', () => {
+  it('an OpenRouter key covers the OpenRouter engines; the others need their own key', () => {
     const keys = { openrouter: true, tavily: true };
     for (const p of PROVIDER_PRESETS) {
-      const expected = p.keyProvider === 'gemini' ? { available: false, locked: true } : { available: true, reason: 'Your key' };
+      // Gemini engines need a Gemini key, and ChatGPT (on Groq) a Groq key.
+      const expected = p.keyProvider !== 'openrouter' ? { available: false, locked: true } : { available: true, reason: 'Your key' };
       expect(engineAvailability(p, [], keys, TRIAL)).toMatchObject(expected);
     }
     expect(engineAvailability(preset('gemini'), [], { gemini: true, tavily: true }, TRIAL)).toMatchObject({ available: true });

@@ -213,7 +213,8 @@ class TestEngines:
         names = [e["name"] for e in ENGINES]
         assert names == ["ChatGPT", "Perplexity", "Gemini", "Claude", "AI Mode", "DeepSeek"]
         for e in ENGINES:
-            assert e["model"].endswith(":free") or e["model"].startswith("GM: "), e
+            # ChatGPT runs on Groq's free tier.
+            assert e["model"].endswith(":free") or e["model"].startswith(("GM: ", "GROQ: ")), e
 
     def test_retired_models_map_to_current_ones(self):
         from app.config import SUPPORTED_MODELS, current_model
@@ -381,9 +382,9 @@ def test_a_rate_limited_key_hands_over_to_the_next_key_in_the_pool(monkeypatch):
         return "ok"
 
     monkeypatch.setattr(mh, "cool_down", lambda *a, **k: None)
-    result, model = mh.call_with_fallback("OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", {}, call)
-    assert (result, model) == ("ok", "OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free")
-    assert used == [("OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", "key-a"), ("OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", "key-b")]
+    result, model = mh.call_with_fallback("OR: meta/muse-ember-1.1:free", {}, call)
+    assert (result, model) == ("ok", "OR: meta/muse-ember-1.1:free")
+    assert used == [("OR: meta/muse-ember-1.1:free", "key-a"), ("OR: meta/muse-ember-1.1:free", "key-b")]
 
 
 def test_a_dead_server_key_is_skipped_but_a_users_own_dead_key_fails(monkeypatch):
@@ -400,11 +401,11 @@ def test_a_dead_server_key_is_skipped_but_a_users_own_dead_key_fails(monkeypatch
             raise _api_error(openai.AuthenticationError, 401)
         return "ok"
 
-    result, _ = mh.call_with_fallback("OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", {}, call)
+    result, _ = mh.call_with_fallback("OR: meta/muse-ember-1.1:free", {}, call)
     assert result == "ok" and cooled == ["dead-key"]
 
     with pytest.raises(openai.AuthenticationError):
-        mh.call_with_fallback("OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", {"openrouter": "users-dead-key"}, call)
+        mh.call_with_fallback("OR: meta/muse-ember-1.1:free", {"openrouter": "users-dead-key"}, call)
 
 
 def test_an_upstream_provider_limit_cools_down_for_minutes_not_a_day():
