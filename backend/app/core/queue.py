@@ -77,6 +77,40 @@ def open_credentials(blob: str | None) -> Credentials:
 
 # ── Dispatch ───────────────────────────────────────────────────────────────────
 
+# Providers whose free plan takes very little per minute get one QStash queue of
+# their own, shared by every cycle. Groq's free gpt-oss-120b allows 8,000 tokens a
+# minute, about one search answer, so a brand's 5 ChatGPT answers at once sent most
+# to the fallback (Dec 12, 2026).
+PACED_PROVIDERS = {"GROQ": ("paced-groq", "parallelism=1, rate=1, period=60s")}
+
+
+def _paced(execution_ids) -> dict[int, tuple[str, str]]:
+    """Flow-control key and value for each answer whose provider is paced."""
+    try:
+        from app import db
+        from app.config import current_model
+        from app.models import PromptExecution
+
+        session = db.SessionLocal()
+        try:
+            rows = (
+                session.query(PromptExecution.id, PromptExecution.model)
+                .filter(PromptExecution.id.in_(list(execution_ids)))
+                .all()
+            )
+        finally:
+            session.close()
+    except Exception as exc:
+        logger.warning(f"[QUEUE] Couldn't read answer models for pacing ({exc}); queuing unpaced")
+        return {}
+    paced = {}
+    for eid, model in rows:
+        prefix = current_model(model or "").split(":", 1)[0].strip().upper()
+        if prefix in PACED_PROVIDERS:
+            paced[eid] = PACED_PROVIDERS[prefix]
+    return paced
+
+
 def _publish_batch(messages: list[dict]) -> None:
     base = _env("QSTASH_URL", "https://qstash.upstash.io").rstrip("/")
     response = httpx.post(
@@ -110,14 +144,15 @@ def dispatch(execution_ids: list[int], keys, background_tasks, group: str, lanes
             # OFF: QStash's own setting, as before. ON: one slot per engine lane, capped by PARALLEL_MAX_WORKERS.
             limit = str(schedule.workers) if schedule.parallel else _env("QSTASH_PARALLELISM", "3")
             destination = public_url(ANSWER_TASK_PATH)
+            paced = _paced(execution_ids)
             messages = [
                 {
                     "destination": destination,
                     "headers": {
                         "Content-Type": "application/json",
                         "Upstash-Retries": "2",
-                        "Upstash-Flow-Control-Key": group,
-                        "Upstash-Flow-Control-Value": f"parallelism={limit}",
+                        "Upstash-Flow-Control-Key": paced.get(eid, (group, ""))[0],
+                        "Upstash-Flow-Control-Value": paced.get(eid, ("", f"parallelism={limit}"))[1],
                     },
                     "body": json.dumps({"execution_id": eid, "credentials": sealed}),
                 }
