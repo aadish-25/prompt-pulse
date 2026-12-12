@@ -235,7 +235,7 @@ class TestTrialUsesOnlyTrialKeys:
         assert calls == {"key": "tvly-TRIAL", "depth": "basic"}
 
         search_module.search("q")
-        assert calls == {"key": "tvly-MAIN", "depth": "advanced"}
+        assert calls == {"key": "tvly-MAIN", "depth": "basic"}
 
     def test_trial_search_without_trial_key_is_refused(self, monkeypatch):
         monkeypatch.setenv("TAVILY_API_KEY", "tvly-MAIN")

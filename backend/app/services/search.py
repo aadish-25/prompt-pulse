@@ -43,9 +43,10 @@ def _out_of_credits(exc: BaseException) -> bool:
 
 
 def _search_once(client: TavilyClient, query: str, max_results: int, trial: bool) -> dict:
-    # "basic" costs 1 Tavily credit instead of 2; the trial runs on a small budget.
+    # "basic" costs 1 Tavily credit, "advanced" costs 2. Every search uses basic:
+    # advanced used up all the free server keys in two days (Dec 2026).
     return with_retries(
-        lambda: client.search(query=query, max_results=max_results, search_depth="basic" if trial else "advanced", timeout=30),
+        lambda: client.search(query=query, max_results=max_results, search_depth="basic", timeout=30),
         label=f"search {query[:40]!r}",
     )
 
