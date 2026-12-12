@@ -12,7 +12,7 @@ const TRIAL = {
   engines_per_run: 2,
   suggestions_used: 0,
   suggestions_limit: 3,
-  trial_models: ['OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', 'GM: gemini-2.5-flash', 'GROQ: openai/gpt-oss-120b'],
+  trial_models: ['GROQ: openai/gpt-oss-120b', 'GM: gemini-2.5-flash'],
 };
 const preset = (id) => PROVIDER_PRESETS.find((p) => p.id === id);
 const prompts = (n) => Array.from({ length: n }, (_, i) => ({ id: i + 1, text: `Prompt ${i + 1}`, active: true }));
@@ -22,7 +22,7 @@ function renderModal(props = {}) {
   render(
     <RunCycleModal
       prompts={prompts(3)}
-      defaultModels={['OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free']}
+      defaultModels={['GROQ: openai/gpt-oss-120b']}
       supportedModels={[]}
       byokKeys={{}}
       trial={TRIAL}
@@ -43,14 +43,14 @@ describe('engine availability on the free trial', () => {
   });
 
   it('needs a Tavily key as well as AI keys to leave the trial', () => {
-    expect(ownKeysCoverRun(['OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free'], { openrouter: 'k' })).toBe(false);
-    expect(ownKeysCoverRun(['OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free'], { openrouter: 'k', tavily: 't' })).toBe(true);
-    expect(ownKeysCoverRun(['OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', 'AR: some-model'], { openrouter: 'k', tavily: 't' })).toBe(false);
+    expect(ownKeysCoverRun(['OR: meta/muse-ember-1.1:free'], { openrouter: 'k' })).toBe(false);
+    expect(ownKeysCoverRun(['OR: meta/muse-ember-1.1:free'], { openrouter: 'k', tavily: 't' })).toBe(true);
+    expect(ownKeysCoverRun(['OR: meta/muse-ember-1.1:free', 'AR: some-model'], { openrouter: 'k', tavily: 't' })).toBe(false);
   });
 
   it('picks a model the user can actually run', () => {
     expect(pickUsableModel(['OR: anthropic/claude-3.5-sonnet', 'GROQ: openai/gpt-oss-120b'], TRIAL, {})).toBe('GROQ: openai/gpt-oss-120b');
-    expect(pickUsableModel(['OR: anthropic/claude-3.5-sonnet'], TRIAL, {})).toBe('OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free');
+    expect(pickUsableModel(['OR: anthropic/claude-3.5-sonnet'], TRIAL, {})).toBe('GROQ: openai/gpt-oss-120b');
     expect(pickUsableModel(['OR: anthropic/claude-3.5-sonnet'], TRIAL, { openrouter: 'k' })).toBe('OR: anthropic/claude-3.5-sonnet');
   });
 });
@@ -79,7 +79,7 @@ describe('Run tracking dialog on the free trial', () => {
   });
 
   it('stops a third engine from being picked', () => {
-    renderModal({ defaultModels: ['OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', 'GROQ: openai/gpt-oss-120b'] });
+    renderModal({ defaultModels: ['OR: meta/muse-ember-1.1:free', 'GROQ: openai/gpt-oss-120b'] });
     expect(screen.getByRole('button', { name: /gemini/i })).toBeDisabled();
   });
 
@@ -90,7 +90,7 @@ describe('Run tracking dialog on the free trial', () => {
   });
 
   it('drops the limits with own AI and Tavily keys', () => {
-    renderModal({ prompts: prompts(7), byokKeys: { openrouter: 'k', tavily: 't' } });
+    renderModal({ prompts: prompts(7), byokKeys: { groq: 'k', tavily: 't' } });
     expect(screen.queryByText(/each run tracks up to/i)).not.toBeInTheDocument();
     expect(screen.getByLabelText(/rounds per prompt/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /start 7 runs/i })).toBeEnabled();

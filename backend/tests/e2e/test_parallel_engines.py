@@ -286,7 +286,7 @@ def _rate_limited():
 
 class TestRateLimitsInParallel:
     def test_each_engine_rotates_keys_and_falls_back_on_its_own(self, parallel_on, monkeypatch):
-        limited = {("nemotron-3-nano-omni-30b-a3b-reasoning:free", "key-a")}  # ChatGPT's first key is rate-limited
+        limited = {("gpt-oss-120b", "key-a")}  # ChatGPT's first key is rate-limited
         log, lock = [], threading.Lock()
 
         def make_client(key):
@@ -320,7 +320,7 @@ class TestRateLimitsInParallel:
         parallelism.run(parallelism.plan([0, 1, 2], lanes), run_one)
 
         # ChatGPT moved to its second key; the other engines were untouched by its 429.
-        assert results[CHATGPT] == ("nemotron-3-nano-omni-30b-a3b-reasoning:free via key-b", CHATGPT)
+        assert results[CHATGPT] == ("gpt-oss-120b via key-b", CHATGPT)
         assert results[GEMINI][0].endswith("via key-a")
         assert results[PERPLEXITY][0].endswith("via key-a")
         assert model_health.cooling_until(CHATGPT, "key-a") is not None

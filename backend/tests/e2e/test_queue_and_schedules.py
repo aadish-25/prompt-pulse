@@ -14,7 +14,7 @@ from app import models
 from app.core import queue
 from app.services import runner, scheduler
 
-CHEAP = "OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
+CHEAP = "OR: meta/muse-ember-1.1:free"
 GROQ = "GM: gemini-flash-lite-latest"
 SIGNING_KEY = "sig_test_current_signing_key_0123456789abcdef"
 

@@ -35,7 +35,7 @@ TRIAL_PROMPT_SUGGESTIONS = _int_env("TRIAL_PROMPT_SUGGESTIONS", 3)
 
 # Cheap models only: GPT-4o, Claude and Perplexity cost many times more per answer.
 _DEFAULT_TRIAL_MODELS = [
-    "OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+    "GROQ: openai/gpt-oss-120b",
     "GM: gemini-flash-lite-latest",
     "GM: gemini-3-flash-preview",
     "OR: meta/muse-ember-1.1:free",

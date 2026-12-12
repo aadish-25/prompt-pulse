@@ -3,7 +3,7 @@
 // The name is what people see; the model is what answers. Most engines run on free
 // OpenRouter models (":free"); Gemini uses Google's free API.
 // Keep in step with ENGINES and RETIRED_MODELS in backend/app/config.py.
-const CHATGPT = 'OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free';
+const CHATGPT = 'GROQ: openai/gpt-oss-120b';
 const PERPLEXITY = 'GM: gemini-flash-lite-latest';
 const GEMINI = 'GM: gemini-3-flash-preview';
 const CLAUDE = 'OR: meta/muse-ember-1.1:free';
@@ -11,7 +11,7 @@ const AI_MODE = 'GM: gemini-3.5-flash-lite';
 const DEEPSEEK = 'OR: liquid/lfm-3-1.7b:free';
 
 export const PROVIDER_PRESETS = [
-  { id: 'openai', name: 'ChatGPT', model: CHATGPT, route: 'OpenRouter', keyProvider: 'openrouter', mark: 'O', icon: null } /* simpleicons no longer serves the OpenAI logo */,
+  { id: 'openai', name: 'ChatGPT', model: CHATGPT, route: 'Groq', keyProvider: 'groq', mark: 'O', icon: null } /* simpleicons no longer serves the OpenAI logo */,
   { id: 'perplexity', name: 'Perplexity', model: PERPLEXITY, route: 'Google', keyProvider: 'gemini', mark: 'P', icon: 'perplexity' },
   { id: 'gemini', name: 'Gemini', model: GEMINI, route: 'Google', keyProvider: 'gemini', mark: 'G', icon: 'googlegemini' },
   { id: 'claude', name: 'Claude', model: CLAUDE, route: 'OpenRouter', keyProvider: 'openrouter', mark: 'C', icon: 'claude' },
@@ -41,6 +41,7 @@ export const RETIRED_MODELS = {
   'OR: nvidia/nemotron-3.5-super-vl:free': CHATGPT,
   'OR: nvidia/nemotron-3-ultra-550b-a55b:free': CLAUDE,
   'OR: nvidia/nemotron-3.5-lightning:free': DEEPSEEK,
+  'OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free': CHATGPT,
 };
 
 /** The model to use for a saved engine id, following RETIRED_MODELS. */
