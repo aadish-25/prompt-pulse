@@ -21,7 +21,7 @@ from app import models
 from app.config import current_model
 from app.auth import ADMIN_USERNAME, provider_for_model
 from app.logger import logger
-from app.services import cycles, keystore, run_lifecycle
+from app.services import cycles, keystore, run_lifecycle, status_report
 from app.trial import Credentials
 
 FREQUENCIES = {"daily": 1, "weekly": 7, "monthly": 30}
@@ -191,6 +191,17 @@ def record_tick(db: Session, summary: dict) -> None:
 def tick(db: Session, background_tasks) -> dict:
     summary = {"stuck_closed": sweep_stuck(db)}
     summary.update(run_due_schedules(db, background_tasks))
+    # Side jobs must never stop the tick from being recorded.
+    try:
+        summary["auto_retry_cycles"] = status_report.auto_retry_failed(db, background_tasks)
+    except Exception as exc:
+        db.rollback()
+        logger.error(f"[AUTO-RETRY] failed: {exc}")
+    try:
+        summary["status_email_sent"] = status_report.maybe_send(db)
+    except Exception as exc:
+        db.rollback()
+        logger.error(f"[STATUS-EMAIL] failed: {exc}")
     record_tick(db, summary)
     logger.info(f"[CRON] {summary}")
     return summary

@@ -325,6 +325,7 @@ def retry_failed(
         trial_user_id=user.user_id,
         background_tasks=background_tasks,
         prompts_by_engine=plan,
+        options={"retry": "manual"},  # the owner's status email reports retries
     )
     app_cache.invalidate_prefix(f"project:{project_id}")
     return _cycle_out(cycle, batches, project_id, "Retrying failed runs")

@@ -22,17 +22,22 @@ def app_url(path: str = "") -> str:
     return base + path
 
 
-def send(to: str, subject: str, text: str, html_body: str | None = None) -> bool:
+def send(to: str, subject: str, text: str, html_body: str | None = None, sender: str | None = None) -> bool:
     """Sends one email. Returns False (and logs) instead of raising, so a mail outage
-    never breaks the request or run that triggered it."""
-    if not is_configured() or not to:
+    never breaks the request or run that triggered it.
+
+    `sender` lets the owner's own status email go out without EMAIL_FROM, which
+    would also switch on emails to other users (see services/status_report.py)."""
+    if not to or not os.environ.get("RESEND_API_KEY", "").strip():
+        return False
+    if sender is None and not is_configured():
         return False
     try:
         response = httpx.post(
             "https://api.resend.com/emails",
             headers={"Authorization": f"Bearer {os.environ['RESEND_API_KEY'].strip()}"},
             json={
-                "from": os.environ["EMAIL_FROM"].strip(),
+                "from": sender or os.environ["EMAIL_FROM"].strip(),
                 "to": [to],
                 "subject": subject,
                 "text": text,
