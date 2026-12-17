@@ -4618,11 +4618,6 @@ select.input {
   background: var(--brand);
 }
 
-.voice-fill.is-cite,
-.voice-list li.is-own .voice-fill.is-cite {
-  background: var(--info);
-}
-
 .voice-list .num {
   text-align: right;
   font-weight: 600;

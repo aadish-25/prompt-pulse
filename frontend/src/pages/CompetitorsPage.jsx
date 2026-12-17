@@ -59,12 +59,6 @@ export function CompetitorsPage({ summary, project, search, setSearch }) {
     .map((v) => ({ ...v, share: ((v[voiceKey] || 0) / voiceTotal) * 100 }))
     .sort((a, b) => b.share - a.share || Number(!!b.you) - Number(!!a.you));
 
-  // Cited when named: of the answers that name a brand, how many also cite its site.
-  const conversion = voiceRows
-    .filter((v) => v.count > 0)
-    .map((v) => ({ ...v, rate: ((v.cited || 0) / v.count) * 100 }))
-    .sort((a, b) => b.rate - a.rate || Number(!!b.you) - Number(!!a.you));
-
   if (!all.length) {
     return (
       <>
@@ -111,46 +105,26 @@ export function CompetitorsPage({ summary, project, search, setSearch }) {
       </div>
 
       <div className="grid grid-side">
-        <div className="stack">
-          <Card
-            className="card-voice"
-            title="Share of voice"
-            description={`You and the most-named brands, as a share of their ${voiceBasis === 'citations' ? 'citations' : 'mentions'} together.`}
-            actions={<Tabs tabs={VOICE_BASES} value={voiceBasis} onChange={setVoiceBasis} label="Share of voice basis" />}
-          >
-            <ul className="voice-list">
-              {voices.map((v) => (
-                <li key={v.brand} className={v.you ? 'is-own' : undefined}>
-                  <span className="voice-name truncate">
-                    {v.brand} {v.you && <Badge tone="brand">You</Badge>}
-                  </span>
-                  <span className="voice-track">
-                    <span className="voice-fill" style={{ width: `${v.share}%` }} />
-                  </span>
-                  <span className="num">{pct(Math.round(v.share))}</span>
-                </li>
-              ))}
-            </ul>
-          </Card>
-
-          <Card title="Cited when named" description="Of the answers that name each brand, the share that also cite its own website.">
-            <ul className="voice-list">
-              {conversion.map((v) => (
-                <li key={v.brand} className={v.you ? 'is-own' : undefined}>
-                  <span className="voice-name truncate">
-                    {v.brand} {v.you && <Badge tone="brand">You</Badge>}
-                  </span>
-                  <span className="voice-track">
-                    <span className="voice-fill is-cite" style={{ width: `${v.rate}%` }} />
-                  </span>
-                  <span className="num" title={`${number(v.cited || 0)} of ${number(v.count)} answers that name it`}>
-                    {pct(Math.round(v.rate))}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </Card>
-        </div>
+        <Card
+          className="card-voice"
+          title="Share of voice"
+          description={`You and the most-named brands, as a share of their ${voiceBasis === 'citations' ? 'citations' : 'mentions'} together.`}
+          actions={<Tabs tabs={VOICE_BASES} value={voiceBasis} onChange={setVoiceBasis} label="Share of voice basis" />}
+        >
+          <ul className="voice-list">
+            {voices.map((v) => (
+              <li key={v.brand} className={v.you ? 'is-own' : undefined}>
+                <span className="voice-name truncate">
+                  {v.brand} {v.you && <Badge tone="brand">You</Badge>}
+                </span>
+                <span className="voice-track">
+                  <span className="voice-fill" style={{ width: `${v.share}%` }} />
+                </span>
+                <span className="num">{pct(Math.round(v.share))}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
 
         <Card flush className="card-brands" title="All brands named" description="Most often named first. Your brand stays pinned on top for comparison.">
           <div className="toolbar toolbar-tight">
