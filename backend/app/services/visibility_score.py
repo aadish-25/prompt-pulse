@@ -261,7 +261,7 @@ def build_report(db: Session, project: models.Project, weeks: int = 8, now: date
     since = now - WEEK * weeks
     answers = load_answers(db, project, since)
     has_domain = any(d for d in (project.domain or []))
-    brand_keys = rivals.grouper_for(db, project)
+    brand_keys = rivals.for_project(db, project, [a.competitors for a in answers])
 
     windows: list[list[AnswerFacts]] = [[] for _ in range(weeks)]  # 0 = latest week
     for a in answers:

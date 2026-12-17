@@ -14,7 +14,7 @@ from app.config import resolve_llm
 from app.services.llm import PromptResult
 from app.trial import Credentials, TrialNotConfigured
 
-CHEAP = "OR: meta/muse-ember-1.1:free"
+CHEAP = "OR: z-ai/glm-5.3:free"
 CHEAP_GROQ = "GM: gemini-flash-lite-latest"
 OWN_KEYS = {"X-OpenRouter-Key": "sk-or-user", "X-Gemini-Key": "gm-user", "X-Groq-Key": "gsk-user", "X-Tavily-Key": "tvly-user"}
 
@@ -196,7 +196,7 @@ class TestTrialUsesOnlyTrialKeys:
         monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-MAIN")
         client, model = resolve_llm(CHEAP, user_keys=Credentials(trial=True))
         assert client.api_key == "sk-or-TRIAL"
-        assert model == "meta/muse-ember-1.1:free"
+        assert model == "z-ai/glm-5.3:free"
 
         server_client, _ = resolve_llm(CHEAP, user_keys=Credentials())
         assert server_client.api_key == "sk-or-MAIN"

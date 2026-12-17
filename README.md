@@ -100,7 +100,7 @@ Each engine name stands for a free model, so tracking costs nothing per answer:
 | ChatGPT | `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free` | OpenRouter |
 | Gemini | `gemini-3-flash-preview` | Google AI Studio |
 | Perplexity | `gemini-flash-lite-latest` | Google AI Studio |
-| Claude | `meta/muse-ember-1.1:free` | OpenRouter |
+| Claude | `z-ai/glm-5.3:free` | OpenRouter |
 | AI Mode | `gemini-3.5-flash-lite` | Google AI Studio |
 | DeepSeek | `liquid/lfm-3-1.7b:free` | OpenRouter |
 

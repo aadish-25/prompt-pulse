@@ -38,7 +38,7 @@ _DEFAULT_TRIAL_MODELS = [
     "GROQ: openai/gpt-oss-120b",
     "GM: gemini-flash-lite-latest",
     "GM: gemini-3-flash-preview",
-    "OR: meta/muse-ember-1.1:free",
+    "OR: z-ai/glm-5.3:free",
     "GM: gemini-3.5-flash-lite",
     "OR: liquid/lfm-3-1.7b:free",
 ]

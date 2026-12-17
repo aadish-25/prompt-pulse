@@ -589,7 +589,6 @@ def project_summary(project_id: int, db: Session = Depends(get_db), user: UserCo
     own_domain_cited = 0
     sentiments: dict[str, int] = {}
     # Rival spellings are grouped as the page loads; stored answers are unchanged.
-    grouper = rivals.grouper_for(db, project) if project else rivals.RivalGrouper()
     answer_rivals: list[list[str]] = []
 
     for e in executions:
@@ -612,6 +611,7 @@ def project_summary(project_id: int, db: Session = Depends(get_db), user: UserCo
             )
             answer_rivals.append([c for c in (e.analysis.other_brands or []) if isinstance(c, str)])
 
+    grouper = rivals.for_project(db, project, answer_rivals) if project else rivals.RivalGrouper()
     competitor_counts = rivals.count_answers(answer_rivals, grouper)
     shown = rivals.display_names(answer_rivals, grouper, project.competitors if project else ())
     top_competitors = sorted(competitor_counts.items(), key=lambda x: (-x[1], shown.get(x[0], x[0])))

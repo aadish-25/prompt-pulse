@@ -22,7 +22,7 @@ from app.db import SessionLocal
 from app.logger import log_span, logger
 from app.services.extraction import ExtractionResult, analyze_answer, find_target_mentions
 from app.services.llm import run_prompt
-from app.services import parallelism, visibility_score
+from app.services import parallelism, rivals, visibility_score
 
 IN_PROGRESS = ("queued", "running")
 # A "running" answer older than this was abandoned (its worker died) and may be retried.
@@ -278,6 +278,9 @@ def close_cycle_if_finished(db: Session, cycle_id: int) -> None:
     run_lifecycle.notify_cycle_finished(db, cycle, project.owner_id if project else None)
     db.commit()
     if project and cycle.completed_runs:
+        # New rival names get grouped once, after the run, not per answer.
+        if rivals.refresh_learned_groups(db, project):
+            app_cache.invalidate_prefix(f"project:{project.id}")
         visibility_score.notify_overtakes(db, project)
     if cycle.trial_user_id and completed == 0:
         trial.refund_run(db, cycle.trial_user_id)

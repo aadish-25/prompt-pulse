@@ -43,9 +43,9 @@ describe('engine availability on the free trial', () => {
   });
 
   it('needs a Tavily key as well as AI keys to leave the trial', () => {
-    expect(ownKeysCoverRun(['OR: meta/muse-ember-1.1:free'], { openrouter: 'k' })).toBe(false);
-    expect(ownKeysCoverRun(['OR: meta/muse-ember-1.1:free'], { openrouter: 'k', tavily: 't' })).toBe(true);
-    expect(ownKeysCoverRun(['OR: meta/muse-ember-1.1:free', 'AR: some-model'], { openrouter: 'k', tavily: 't' })).toBe(false);
+    expect(ownKeysCoverRun(['OR: z-ai/glm-5.3:free'], { openrouter: 'k' })).toBe(false);
+    expect(ownKeysCoverRun(['OR: z-ai/glm-5.3:free'], { openrouter: 'k', tavily: 't' })).toBe(true);
+    expect(ownKeysCoverRun(['OR: z-ai/glm-5.3:free', 'AR: some-model'], { openrouter: 'k', tavily: 't' })).toBe(false);
   });
 
   it('picks a model the user can actually run', () => {
@@ -79,7 +79,7 @@ describe('Run tracking dialog on the free trial', () => {
   });
 
   it('stops a third engine from being picked', () => {
-    renderModal({ defaultModels: ['OR: meta/muse-ember-1.1:free', 'GROQ: openai/gpt-oss-120b'] });
+    renderModal({ defaultModels: ['OR: z-ai/glm-5.3:free', 'GROQ: openai/gpt-oss-120b'] });
     expect(screen.getByRole('button', { name: /gemini/i })).toBeDisabled();
   });
 

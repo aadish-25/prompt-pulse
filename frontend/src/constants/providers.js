@@ -6,7 +6,7 @@
 const CHATGPT = 'GROQ: openai/gpt-oss-120b';
 const PERPLEXITY = 'GM: gemini-flash-lite-latest';
 const GEMINI = 'GM: gemini-3-flash-preview';
-const CLAUDE = 'OR: meta/muse-ember-1.1:free';
+const CLAUDE = 'OR: z-ai/glm-5.3:free';
 const AI_MODE = 'GM: gemini-3.5-flash-lite';
 const DEEPSEEK = 'OR: liquid/lfm-3-1.7b:free';
 

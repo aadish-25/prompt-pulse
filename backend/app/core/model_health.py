@@ -45,7 +45,7 @@ LOCAL_TTL = 30.0
 # loop with real calls on 2026-12-09), tried in order after the engine's own fallbacks.
 # Gemini comes last, on Google's keys, so a spent OpenRouter allowance still gets an answer.
 FREE_POOL = [
-    "OR: meta/muse-ember-1.1:free",
+    "OR: z-ai/glm-5.3:free",
     "OR: liquid/lfm-3-1.7b:free",
     "GM: gemini-flash-lite-latest",
 ]

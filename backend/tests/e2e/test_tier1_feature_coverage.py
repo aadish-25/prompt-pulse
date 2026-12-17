@@ -273,7 +273,7 @@ class TestFeature4ProjectLifecycle:
         # Update settings
         settings_update = {
             "brand_context": {"industry": "audio", "target_region": "IN"},
-            "models": ["OR: meta/muse-ember-1.1:free", "GROQ: openai/gpt-oss-120b"],
+            "models": ["OR: z-ai/glm-5.3:free", "GROQ: openai/gpt-oss-120b"],
             "schedule": {"frequency": "weekly", "enabled": True, "time": "08:00"}
         }
         # Scheduled runs use the owner's saved keys, so they're refused until keys are saved.

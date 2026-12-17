@@ -48,7 +48,7 @@ ENGINES = [
     {"model": "GROQ: openai/gpt-oss-120b", "name": "ChatGPT", "maker": "OpenAI"},
     {"model": "GM: gemini-flash-lite-latest", "name": "Perplexity", "maker": "Perplexity"},
     {"model": "GM: gemini-3-flash-preview", "name": "Gemini", "maker": "Google"},
-    {"model": "OR: meta/muse-ember-1.1:free", "name": "Claude", "maker": "Anthropic"},
+    {"model": "OR: z-ai/glm-5.3:free", "name": "Claude", "maker": "Anthropic"},
     {"model": "GM: gemini-3.5-flash-lite", "name": "AI Mode", "maker": "Google"},
     {"model": "OR: liquid/lfm-3-1.7b:free", "name": "DeepSeek", "maker": "DeepSeek"},
 ]
@@ -141,6 +141,8 @@ RETIRED_MODELS = {
     "OR: recursive/flint-v1.1:free": CLAUDE,
     # Replaced on 2026-12-12: it used up OpenRouter's free daily allowance and some answers hung for ~20 min.
     "OR: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": CHATGPT,
+    # OpenRouter stopped serving it for free on 2026-12-17 (404 "unavailable for free").
+    "OR: meta/muse-ember-1.1:free": CLAUDE,
 }
 
 

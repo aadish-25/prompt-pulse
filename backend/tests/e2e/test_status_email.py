@@ -11,7 +11,7 @@ from app import models
 from app.core import email
 from app.services import status_report
 
-ENGINE = "OR: meta/muse-ember-1.1:free"
+ENGINE = "OR: z-ai/glm-5.3:free"
 IST = ZoneInfo("Asia/Calcutta")
 
 
