@@ -21,7 +21,7 @@ from app.api.public_errors import execution_out, public_error
 from app.services.gap_analysis import generate_gap_analysis
 from app.services.multi_llm import COMPARISON_PRESETS, compare_prompt_across_models
 from app.services.intent import classify_prompt_intent
-from app.services import visibility_score
+from app.services import rivals, visibility_score
 
 router = APIRouter()
 
@@ -588,7 +588,9 @@ def project_summary(project_id: int, db: Session = Depends(get_db), user: UserCo
     own_domain_retrieved = 0
     own_domain_cited = 0
     sentiments: dict[str, int] = {}
-    competitor_counts: dict[str, int] = {}
+    # Rival spellings are grouped as the page loads; stored answers are unchanged.
+    grouper = rivals.grouper_for(db, project) if project else rivals.RivalGrouper()
+    answer_rivals: list[list[str]] = []
 
     for e in executions:
         has_retrieved = False
@@ -608,20 +610,29 @@ def project_summary(project_id: int, db: Session = Depends(get_db), user: UserCo
             sentiments[e.analysis.target_sentiment] = (
                 sentiments.get(e.analysis.target_sentiment, 0) + 1
             )
-            for c in e.analysis.other_brands:
-                competitor_counts[c] = competitor_counts.get(c, 0) + 1
+            answer_rivals.append([c for c in (e.analysis.other_brands or []) if isinstance(c, str)])
 
-    top_competitors = sorted(competitor_counts.items(), key=lambda x: -x[1])
+    competitor_counts = rivals.count_answers(answer_rivals, grouper)
+    shown = rivals.display_names(answer_rivals, grouper, project.competitors if project else ())
+    top_competitors = sorted(competitor_counts.items(), key=lambda x: (-x[1], shown.get(x[0], x[0])))
+
+    # Every spelling of a rival, so any of them can claim its own site.
+    spellings: dict[str, set[str]] = {g: {shown.get(g, g)} for g in competitor_counts}
+    for names in answer_rivals:
+        for n in names:
+            g = grouper.group(n)
+            if g in spellings:
+                spellings[g].add(n.strip())
 
     # Answers that cite at least one page from each competitor's own site.
-    competitor_cited: dict[str, int] = {b: 0 for b in competitor_counts}
+    competitor_cited: dict[str, int] = {g: 0 for g in competitor_counts}
     for e in executions:
         cited_domains = {s.domain for s in e.web_search_results if s.cited and s.domain}
         if not cited_domains:
             continue
-        for brand in competitor_cited:
-            if any(_competitor_owns(d, brand) for d in cited_domains):
-                competitor_cited[brand] += 1
+        for g in competitor_cited:
+            if any(_competitor_owns(d, n) for d in cited_domains for n in spellings[g]):
+                competitor_cited[g] += 1
 
     summary_result = schemas.SummaryOut(
         total_runs=total,
@@ -632,7 +643,7 @@ def project_summary(project_id: int, db: Session = Depends(get_db), user: UserCo
         own_domain_citation_percentage=round(own_domain_cited / total * 100, 1),
         sentiment_breakdown=sentiments,
         top_competitors=[
-            {"brand": b, "count": c, "cited": competitor_cited.get(b, 0)} for b, c in top_competitors
+            {"brand": shown.get(g, g), "count": c, "cited": competitor_cited.get(g, 0)} for g, c in top_competitors
         ],
     )
     app_cache.set(cache_key, summary_result, ttl_seconds=60.0)

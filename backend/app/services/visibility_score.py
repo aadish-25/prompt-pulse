@@ -51,6 +51,7 @@ from sqlalchemy.orm import Session
 from app import models
 from app.core import email
 from app.logger import logger
+from app.services import rivals
 from app.services.multi_llm import list_position
 
 WEIGHTS = {
@@ -92,15 +93,18 @@ def _brand_key(name: str) -> str:
     return re.sub(r"\s+", " ", (name or "").strip()).casefold()
 
 
-def competitor_counts(answers: list[AnswerFacts], brand_keys: set[str]) -> dict[str, int]:
-    """Answers mentioning each competitor, keyed by case-folded name. A name that is
-    the brand or one of its aliases is not a competitor."""
-    counts: dict[str, int] = {}
-    for a in answers:
-        for key in {_brand_key(c) for c in a.competitors if c and c.strip()}:
-            if key and key not in brand_keys:
-                counts[key] = counts.get(key, 0) + 1
-    return counts
+def _as_grouper(rivals_or_keys) -> rivals.RivalGrouper:
+    """A grouper, or one built from a set of the brand's own names."""
+    if isinstance(rivals_or_keys, rivals.RivalGrouper):
+        return rivals_or_keys
+    return rivals.RivalGrouper(sorted(rivals_or_keys or ()))
+
+
+def competitor_counts(answers: list[AnswerFacts], brand_keys) -> dict[str, int]:
+    """Answers mentioning each rival, keyed by rival group (see rivals.py). A name that
+    is the brand or one of its aliases is not a competitor. brand_keys is a
+    RivalGrouper, or a set of the brand's own names."""
+    return rivals.count_answers((a.competitors for a in answers), _as_grouper(brand_keys))
 
 
 def score_window(answers: list[AnswerFacts], *, has_domain: bool, brand_keys: set[str] | None = None) -> dict:
@@ -130,8 +134,8 @@ def score_window(answers: list[AnswerFacts], *, has_domain: bool, brand_keys: se
         else 0.0
     )
     c = sum(1 for a in answers if a.own_cited) / total
-    rivals = sum(competitor_counts(answers, brand_keys or set()).values())
-    v = len(mentioned) / (len(mentioned) + rivals) if (mentioned or rivals) else 0.0
+    rival_mentions = sum(competitor_counts(answers, brand_keys or set()).values())
+    v = len(mentioned) / (len(mentioned) + rival_mentions) if (mentioned or rival_mentions) else 0.0
 
     raw = {"mention_rate": m, "position": p, "sentiment": s, "citations": c, "share_of_voice": v}
     effective = {"mention_rate": m, "position": m * p, "sentiment": m * s, "citations": c, "share_of_voice": v}
@@ -245,20 +249,10 @@ def load_answers(db: Session, project: models.Project, since: datetime) -> list[
 
 # ── Report ───────────────────────────────────────────────────────────────────
 
-def _display_names(project: models.Project, answers: list[AnswerFacts]) -> dict[str, str]:
-    """Case-folded competitor name -> how to show it: the project's own spelling if it
-    lists that competitor, otherwise the spelling the answers used most."""
-    seen: dict[str, dict[str, int]] = {}
-    for a in answers:
-        for c in a.competitors:
-            if c and c.strip():
-                spellings = seen.setdefault(_brand_key(c), {})
-                spellings[c.strip()] = spellings.get(c.strip(), 0) + 1
-    names = {k: max(v.items(), key=lambda kv: kv[1])[0] for k, v in seen.items()}
-    for c in project.competitors or []:
-        if isinstance(c, str) and c.strip():
-            names[_brand_key(c)] = c.strip()
-    return names
+def _display_names(project: models.Project, answers: list[AnswerFacts], grouper: rivals.RivalGrouper) -> dict[str, str]:
+    """Rival group -> how to show it: a tracked project's brand name, the project's own
+    spelling if it lists that competitor, otherwise the spelling the answers used most."""
+    return rivals.display_names((a.competitors for a in answers), grouper, project.competitors or [])
 
 
 def build_report(db: Session, project: models.Project, weeks: int = 8, now: datetime | None = None) -> dict:
@@ -267,7 +261,7 @@ def build_report(db: Session, project: models.Project, weeks: int = 8, now: date
     since = now - WEEK * weeks
     answers = load_answers(db, project, since)
     has_domain = any(d for d in (project.domain or []))
-    brand_keys = {_brand_key(n) for n in brand_names(project)}
+    brand_keys = rivals.grouper_for(db, project)
 
     windows: list[list[AnswerFacts]] = [[] for _ in range(weeks)]  # 0 = latest week
     for a in answers:
@@ -297,7 +291,7 @@ def build_report(db: Session, project: models.Project, weeks: int = 8, now: date
         else None
     )
 
-    display = _display_names(project, answers)
+    display = _display_names(project, answers, brand_keys)
     now_counts = competitor_counts(windows[0], brand_keys)
     before_counts = competitor_counts(windows[1], brand_keys) if weeks > 1 else {}
     n_now, n_before = len(windows[0]), len(windows[1]) if weeks > 1 else 0

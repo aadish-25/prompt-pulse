@@ -24,7 +24,8 @@ class ExtractionResult(BaseModel):
 
 EXTRACTION_SYSTEM_PROMPT = (
     "Analyze this product answer for brand {target_brand}.\n"
-    "1. List all OTHER competitor brands mentioned (exclude {target_brand} and typos of it).\n"
+    "1. List all OTHER competitor brands mentioned (exclude {target_brand} and typos of it). "
+    "Write each name short, without Co., Company, Motor(s), Inc or Ltd.\n"
     "2. Judge sentiment toward {target_brand}: positive, neutral, negative, or not_mentioned.\n"
     "3. One concise sentence remark explaining the judgment."
 )
