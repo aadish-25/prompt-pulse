@@ -126,15 +126,15 @@ export function CompetitorsPage({ summary, project, search, setSearch }) {
           </ul>
         </Card>
 
-        <Card flush className="card-brands" title="All brands named" description="Most often named first. Your brand stays pinned on top for comparison.">
+        <Card
+          flush
+          className="card-brands"
+          title="All brands named"
+          description={`${number(all.length)} brands across ${number(answers)} answers, most named first.`}
+        >
           <div className="toolbar toolbar-tight">
-            <span className="muted num">
-              {all.length} brands across {number(answers)} answers
-            </span>
-            <span className="toolbar-end">
-              <SearchField value={search} onChange={setSearch} placeholder="Search brands" className="toolbar-search" />
-              <Pagination page={view.page} pages={view.pages} onChange={setPage} />
-            </span>
+            <SearchField value={search} onChange={setSearch} placeholder="Search brands" className="toolbar-search" />
+            <Pagination page={view.page} pages={view.pages} onChange={setPage} />
           </div>
           <div className="table-wrap">
             <table className="table table-competitors">
@@ -155,22 +155,9 @@ export function CompetitorsPage({ summary, project, search, setSearch }) {
                 </tr>
               </thead>
               <tbody>
-                <tr className="is-own">
-                  <td className="num muted">{yourRank}</td>
-                  <td className="cell-main truncate">
-                    <b>{project.brand_name}</b> <Badge tone="brand">You</Badge>
-                  </td>
-                  <td className="is-center muted">-</td>
-                  <td>
-                    <RateCell count={yours} total={answers} />
-                  </td>
-                  <td>
-                    <RateCell count={yourCited} total={answers} cite />
-                  </td>
-                </tr>
                 {view.rows.map((c) => (
                   <tr key={c.brand}>
-                    <td className="num muted">{all.indexOf(c) + 1 + (all.indexOf(c) + 1 >= yourRank ? 1 : 0)}</td>
+                    <td className="num muted">{all.indexOf(c) + 1}</td>
                     <td className="cell-main truncate">{c.brand}</td>
                     <td className="is-center">{isTracked(c.brand) ? <Badge tone="brand">Tracked</Badge> : <span className="muted">No</span>}</td>
                     <td>

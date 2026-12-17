@@ -4628,17 +4628,23 @@ select.input {
   margin-bottom: 8px;
 }
 
-/* Count, search and page buttons on one line; wraps on narrow screens. */
+/* Search on the left, page buttons on the right, one line. */
 .toolbar-tight {
   padding: 8px 16px;
 }
 
-.toolbar-end {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-left: auto;
+.toolbar-tight {
+  flex-wrap: nowrap;
+}
+
+.toolbar-tight .toolbar-search {
+  flex: 0 1 280px;
+}
+
+@media (max-width: 720px) {
+  .toolbar-tight {
+    flex-wrap: wrap;
+  }
 }
 
 .table-competitors {
@@ -4666,15 +4672,6 @@ select.input {
 .table-competitors th.is-center,
 .table-competitors td.is-center {
   text-align: center;
-}
-
-.table-competitors tr.is-own td {
-  background: color-mix(in srgb, var(--brand-soft) 60%, transparent);
-  border-bottom: 2px solid var(--brand-soft-2);
-}
-
-.table-competitors .cell-main .badge {
-  margin-left: 4px;
 }
 
 /* Bar and percent on one line, the raw count right under them. */
