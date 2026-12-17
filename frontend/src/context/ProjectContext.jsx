@@ -10,6 +10,7 @@ import {
   apiGetRunStats,
   apiGetSummary,
   apiUpdateProjectSettings,
+  CACHE_REFRESHED_EVENT,
 } from '../services/api';
 import { DEFAULT_ENGINE } from '../constants/providers';
 import { useAuth } from './AuthContext';
@@ -99,17 +100,20 @@ export function ProjectProvider({ children }) {
     }
   }, []);
 
+  // Every reading goes through the API cache, so opening a project seen before this
+  // session (or reloading after a change) only fetches what isn't cached. The free-trial
+  // allowance belongs to the account, not the project: it is read on sign-in and after
+  // anything that uses it (refreshTrial), not on every project switch.
   const loadProjectData = useCallback(async (id, { quiet = false } = {}) => {
     if (!id) return;
     const seq = ++requestSeq.current;
     if (!quiet) setPageLoading(true);
-    const [p, prompts, summary, citations, runStats, trial, settings] = await Promise.allSettled([
+    const [p, prompts, summary, citations, runStats, settings] = await Promise.allSettled([
       apiGetProject(id),
       apiGetPrompts(id),
       apiGetSummary(id),
       apiGetCitations(id),
       apiGetRunStats(id),
-      apiGetTrial(),
       apiGetProjectSettings(id),
     ]);
     if (seq !== requestSeq.current) return;
@@ -123,7 +127,7 @@ export function ProjectProvider({ children }) {
         summary: value(summary, same ? old.summary : null),
         citations: value(citations, same ? old.citations : []),
         runStats: value(runStats, same ? old.runStats : null),
-        trial: value(trial, old.trial),
+        trial: old.trial,
         // Bumped on every load so pages that fetch their own run data refetch too.
         version: old.version + 1,
       };
@@ -131,7 +135,7 @@ export function ProjectProvider({ children }) {
     if (settings.status === 'fulfilled') setProjectConfig(configFromSettings(settings.value));
     setDataProjectId(String(id));
 
-    const failed = [p, prompts, summary, citations, runStats, trial, settings].find((r) => r.status === 'rejected');
+    const failed = [p, prompts, summary, citations, runStats, settings].find((r) => r.status === 'rejected');
     setLoadError(failed && !failed.reason?.isAuthExpired ? failed.reason?.message || 'Some project data could not be loaded.' : '');
     if (!quiet) setPageLoading(false);
   }, []);
@@ -179,6 +183,28 @@ export function ProjectProvider({ children }) {
     if (!isAuthenticated || !projectId) return;
     setActiveCycle(null);
     loadProjectData(projectId);
+  }, [isAuthenticated, projectId, loadProjectData]);
+
+  // A cached reading was refreshed in the background and changed: redraw from the
+  // cache (no new request). Several refreshes close together cause one redraw.
+  useEffect(() => {
+    if (!isAuthenticated) return undefined;
+    let timer = 0;
+    const onRefreshed = (e) => {
+      const path = e.detail?.path || '';
+      if (path === '/projects') {
+        apiGetProjects().then(setProjects).catch(() => {});
+        return;
+      }
+      if (!projectId || !(path === `/projects/${projectId}` || path.startsWith(`/projects/${projectId}/`) || path.startsWith(`/projects/${projectId}?`))) return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => loadProjectData(projectId, { quiet: true }), 300);
+    };
+    window.addEventListener(CACHE_REFRESHED_EVENT, onRefreshed);
+    return () => {
+      window.removeEventListener(CACHE_REFRESHED_EVENT, onRefreshed);
+      window.clearTimeout(timer);
+    };
   }, [isAuthenticated, projectId, loadProjectData]);
 
   const selectProject = useCallback((id) => {

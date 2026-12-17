@@ -24,8 +24,9 @@ import {
   apiUpdateProjectSettings,
   apiUpdatePrompt,
   apiUpdatePromptContent,
+  apiGetRunStats,
   getByokKeys,
-  clearApiCache,
+  invalidateProjectCache,
 } from '../services/api';
 import { settingsPayload, useProject } from '../context/ProjectContext';
 import { useAuth } from '../context/AuthContext';
@@ -65,6 +66,7 @@ export function useWorkspace() {
     saveProjectConfig,
     trial,
     refreshTrial,
+    runStats,
   } = useProject();
 
   const [modal, setModal] = useState('');
@@ -209,7 +211,7 @@ export function useWorkspace() {
       const finished = TERMINAL.includes(cycle.status);
       if (progress !== lastProgress.current || finished) {
         lastProgress.current = progress;
-        clearApiCache(); // new answers: every cached reading is out of date
+        invalidateProjectCache(projectId); // new answers: this project's readings are out of date
         await loadProjectData(projectId, { quiet: true });
       }
       if (!finished || cancelled) return;
@@ -232,13 +234,22 @@ export function useWorkspace() {
   }, [activeCycle?.id, projectId, hasAccount, loadProjectData, loadNotifications, notify, addLocalNotification, setActiveCycle]);
 
   // Scheduled runs are started by the server, so no cycle is active in the page.
-  // Reload the project's numbers now and then, so counts and charts show them.
+  // Once a minute, read the project's run counts (one small call, never cached).
+  // Only when they changed are the project's cached readings dropped and read again.
+  const runStatsRef = useRef(runStats);
+  runStatsRef.current = runStats;
   useEffect(() => {
     if (!projectId || activeCycle?.id) return undefined;
-    const timer = window.setInterval(() => {
+    const timer = window.setInterval(async () => {
       if (document.visibilityState !== 'visible') return;
-      clearApiCache();
-      loadProjectData(projectId, { quiet: true });
+      try {
+        const latest = await apiGetRunStats(projectId, { fresh: true });
+        if (JSON.stringify(latest) === JSON.stringify(runStatsRef.current)) return;
+        invalidateProjectCache(projectId);
+        loadProjectData(projectId, { quiet: true });
+      } catch {
+        /* try again next minute */
+      }
     }, 60000);
     return () => window.clearInterval(timer);
   }, [projectId, activeCycle?.id, loadProjectData]);
@@ -290,6 +301,8 @@ export function useWorkspace() {
       });
       setProject(updated);
       await refreshProjects(projectId);
+      // Competitors and aliases change the numbers too; their cache was dropped.
+      loadProjectData(projectId, { quiet: true });
       setModal('');
       notify('Brand identity saved.');
     });
@@ -331,6 +344,7 @@ export function useWorkspace() {
   const handleRetryFailed = () =>
     attempt(async () => {
       const cycle = await apiRetryFailed(projectId);
+      refreshTrial();
       setActiveCycle({
         id: cycle.cycle_id || cycle.id,
         status: cycle.status || 'queued',
@@ -349,7 +363,8 @@ export function useWorkspace() {
       setRunningPromptIds((ids) => [...ids, prompt.id]);
       try {
         // The project's first engine may be outside the free trial; use one the user can run.
-        const result = await apiRunPromptOnce(prompt.id, model || pickUsableModel(projectConfig.models, trial, getByokKeys()));
+        const result = await apiRunPromptOnce(prompt.id, model || pickUsableModel(projectConfig.models, trial, getByokKeys()), projectId);
+        refreshTrial();
         await loadProjectData(projectId, { quiet: true });
         setSelectedRun(result);
         setModal('run-detail');
@@ -365,7 +380,7 @@ export function useWorkspace() {
       confirmLabel: 'Delete run',
       danger: true,
       onConfirm: async () => {
-        await apiDeleteExecution(id);
+        await apiDeleteExecution(id, projectId);
         await loadProjectData(projectId, { quiet: true });
         notify('Run deleted.');
       },
@@ -398,7 +413,7 @@ export function useWorkspace() {
     const next = !prompt.active;
     setPrompts((old) => old.map((p) => (p.id === prompt.id ? { ...p, active: next } : p)));
     try {
-      await apiUpdatePrompt(prompt.id, { active: next });
+      await apiUpdatePrompt(prompt.id, { active: next }, projectId);
     } catch (e) {
       setPrompts((old) => old.map((p) => (p.id === prompt.id ? { ...p, active: prompt.active } : p)));
       setError(e.message);
@@ -412,7 +427,7 @@ export function useWorkspace() {
       confirmLabel: 'Delete prompt',
       danger: true,
       onConfirm: async () => {
-        await apiDeletePrompt(prompt.id);
+        await apiDeletePrompt(prompt.id, projectId);
         await loadProjectData(projectId, { quiet: true });
         notify('Prompt deleted.');
       },
@@ -421,7 +436,7 @@ export function useWorkspace() {
   const handleSavePromptText = (text) =>
     attempt(async () => {
       if (!editingPrompt) return;
-      const updated = await apiUpdatePromptContent(editingPrompt.id, text);
+      const updated = await apiUpdatePromptContent(editingPrompt.id, text, projectId);
       setPrompts((old) => old.map((p) => (p.id === editingPrompt.id ? { ...p, ...updated } : p)));
       setEditingPrompt(null);
       notify('Prompt saved.');
