@@ -4556,6 +4556,21 @@ select.input {
 
 /* ── Competitors ──────────────────────────────────────────────────────────── */
 
+.stat-value small {
+  margin-left: 6px;
+  color: var(--text-3);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+/* The Mentions / Citations switch in the card head: a touch smaller than page tabs. */
+.card-voice .card-actions .tab {
+  height: 26px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+
 .voice-list {
   display: grid;
   gap: 12px;
@@ -4603,9 +4618,32 @@ select.input {
   background: var(--brand);
 }
 
+.voice-fill.is-cite,
+.voice-list li.is-own .voice-fill.is-cite {
+  background: var(--info);
+}
+
 .voice-list .num {
   text-align: right;
   font-weight: 600;
+}
+
+.card-brands > .card-head {
+  padding-top: 14px;
+  margin-bottom: 8px;
+}
+
+/* Count, search and page buttons on one line; wraps on narrow screens. */
+.toolbar-tight {
+  padding: 8px 16px;
+}
+
+.toolbar-end {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-left: auto;
 }
 
 .table-competitors {
@@ -4618,15 +4656,16 @@ select.input {
 }
 
 .table-competitors .col-tracked {
-  width: 100px;
+  width: 96px;
 }
 
-.table-competitors .col-answers {
-  width: 90px;
+.table-competitors .col-rate {
+  width: 26%;
 }
 
-.table-competitors .col-share {
-  width: 200px;
+.table-competitors td {
+  padding-top: 6px;
+  padding-bottom: 6px;
 }
 
 .table-competitors th.is-center,
@@ -4634,22 +4673,33 @@ select.input {
   text-align: center;
 }
 
-.share-cell {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+.table-competitors tr.is-own td {
+  background: color-mix(in srgb, var(--brand-soft) 60%, transparent);
+  border-bottom: 2px solid var(--brand-soft-2);
 }
 
-.share-track {
-  flex: 1;
-  height: 8px;
+.table-competitors .cell-main .badge {
+  margin-left: 4px;
+}
+
+/* Bar and percent on one line, the raw count right under them. */
+.rate {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px;
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 1px;
+}
+
+.rate-track {
+  height: 7px;
   border-radius: 4px;
   background: var(--surface-sunk);
   box-shadow: inset 0 0 0 1px var(--line);
   overflow: hidden;
 }
 
-.share-track > span {
+.rate-track > span {
   display: block;
   height: 100%;
   min-width: 2px;
@@ -4657,10 +4707,20 @@ select.input {
   background: var(--brand);
 }
 
-.share-value {
-  flex: none;
-  width: 48px;
+.rate-track.is-cite > span {
+  background: var(--info);
+}
+
+.rate-value {
   text-align: right;
+  font-weight: 600;
+}
+
+.rate-count {
+  grid-column: 1 / -1;
+  color: var(--text-3);
+  font-size: 11.5px;
+  line-height: 1.2;
 }
 
 /* ── Admin ────────────────────────────────────────────────────────────────── */
