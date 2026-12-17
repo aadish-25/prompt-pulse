@@ -4618,6 +4618,22 @@ select.input {
   background: var(--brand);
 }
 
+.voice-fill.is-mention {
+  background: color-mix(in srgb, var(--brand) 55%, transparent);
+}
+
+.voice-fill.is-cite {
+  background: color-mix(in srgb, var(--info) 55%, transparent);
+}
+
+.voice-list li.is-own .voice-fill.is-mention {
+  background: var(--brand);
+}
+
+.voice-list li.is-own .voice-fill.is-cite {
+  background: var(--info);
+}
+
 .voice-list .num {
   text-align: right;
   font-weight: 600;

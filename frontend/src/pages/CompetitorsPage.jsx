@@ -118,7 +118,7 @@ export function CompetitorsPage({ summary, project, search, setSearch }) {
                   {v.brand} {v.you && <Badge tone="brand">You</Badge>}
                 </span>
                 <span className="voice-track">
-                  <span className="voice-fill" style={{ width: `${v.share}%` }} />
+                  <span className={voiceBasis === 'citations' ? 'voice-fill is-cite' : 'voice-fill is-mention'} style={{ width: `${v.share}%` }} />
                 </span>
                 <span className="num">{pct(Math.round(v.share))}</span>
               </li>
