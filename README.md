@@ -9,7 +9,7 @@ It is a full-stack app: a React workspace, a FastAPI backend that runs on Vercel
 1. **Set up a brand:** its name, aliases, website domains, competitors and a short description.
 2. **Add prompts:** one at a time, in bulk, or from generated suggestions.
 3. **Run a tracking cycle** across the engines you pick, now or on a schedule.
-4. **Read the results:** a 0–100 visibility score with a weekly trend, every answer with its searches and sources, brand mentions and sentiment, competitor share of voice, and the domains the engines cite most.
+4. **Read the results:** a 0–100 visibility score with a weekly trend, every answer with its searches and sources, brand mentions and sentiment, each competitor's mention and citation rate, share of voice by mentions or citations, and the domains the engines cite most.
 5. **Get alerts** when a cycle finishes or a competitor overtakes you, in the app or by email.
 
 ## How one answer is made

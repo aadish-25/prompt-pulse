@@ -30,7 +30,7 @@ Vite proxies `/api` to `http://127.0.0.1:8000` by default. Set `VITE_API_PROXY_T
 5. Prompt Library: add one or multiple prompts, edit/activate/pause, search and paginate.
 6. Tracking: start cycles and filter executions by status, batch, round and date.
 7. Run Analysis: inspect a selected prompt's answer, target sentiment, brand remark, matched mentions, competitors and sources.
-8. Sources & citations and Competitors: project-wide source and competitor intelligence.
+8. Sources & citations and Competitors: project-wide source and competitor intelligence. Competitors shows your rank, mention rate and citation rate next to every brand named, with share of voice by mentions or citations.
 9. Project Settings: brand identity, context, engines, schedule preferences and project danger zone.
 
 ## Account vs project settings
@@ -47,6 +47,7 @@ Vite proxies `/api` to `http://127.0.0.1:8000` by default. Set `VITE_API_PROXY_T
 - Provider API keys stay in frontend memory for the current app session. They are not written to localStorage or the database and are cleared on logout or refresh.
 - Schedule preferences persist, but actual scheduled execution still requires a scheduler service. Password-reset email delivery requires an email provider and is not enabled.
 - Prompt Library search filters the already-loaded prompt list; it does not issue an API request for each keystroke.
+- API readings are cached in memory for the signed-in session (`services/api.js`), so switching projects or tabs reuses them instead of calling the API again. Signing in or out clears the cache. Each change drops only the lists it affects (editing one prompt drops that project's prompt list, refetched whole in one call), and readings older than 10 minutes are refreshed quietly in the background. While a project is open, its run counts are checked once a minute, and its data is refetched only if they changed.
 - The universal workspace search can route to matching prompts, tracking runs, sources, competitors and workspace sections.
 - Destructive actions use in-app confirmation dialogs rather than browser alerts.
 
