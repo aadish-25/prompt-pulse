@@ -172,12 +172,6 @@ export function CompetitorsPage({ summary, project, search, setSearch }) {
             </table>
           </div>
           {!view.rows.length && <EmptyState compact title="No brands match" />}
-          {view.pages > 1 && (
-            <div className="card-foot">
-              <span />
-              <Pagination page={view.page} pages={view.pages} onChange={setPage} />
-            </div>
-          )}
         </Card>
       </div>
 
