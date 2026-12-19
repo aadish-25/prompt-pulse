@@ -4842,7 +4842,7 @@ select.input {
   stroke-width: 3;
 }
 
-.score-alerts .alert:last-child {
+.score-alerts {
   margin-bottom: 16px;
 }
 

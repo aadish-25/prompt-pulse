@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowRight, ChevronDown, Info, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
+import { ArrowRight, ChevronDown, Info, TrendingDown, TrendingUp, TriangleAlert, X } from 'lucide-react';
 import { Badge, Card, IconButton } from './ui';
 import { number, pct, shortDate } from '../../utils/formatters';
 
@@ -72,28 +72,55 @@ function Delta({ delta }) {
   );
 }
 
-/** One line per competitor that passed you this week; the detail lives on the Competitors page. */
-export function OvertakeAlerts({ alerts = [], brand, onOpen }) {
-  if (!alerts.length) return null;
+const DISMISS_KEY = 'pp_overtake_dismissed';
+
+/** Names in a headline: "A", "A and B", or "A, B and N more". */
+function overtakeNames(names) {
+  if (names.length === 1) return names[0];
+  if (names.length === 2) return `${names[0]} and ${names[1]}`;
+  return `${names[0]}, ${names[1]} and ${names.length - 2} more`;
+}
+
+/** One alert for every competitor that passed you this week; the detail lives on the Competitors page.
+ *  Dismissing hides it until the week or the set of competitors changes. */
+export function OvertakeAlerts({ alerts = [], brand, projectId, weekEnd, onOpen }) {
+  const names = alerts.map((a) => a.competitor);
+  const signature = `${projectId}:${weekEnd}:${[...names].sort().join(',')}`;
+  const [dismissed, setDismissed] = useState(() => {
+    try {
+      return localStorage.getItem(DISMISS_KEY);
+    } catch {
+      return null;
+    }
+  });
+  if (!alerts.length || dismissed === signature) return null;
+
+  const dismiss = () => {
+    try {
+      localStorage.setItem(DISMISS_KEY, signature);
+    } catch {
+      /* storage unavailable: hide for this render only */
+    }
+    setDismissed(signature);
+  };
+  const only = alerts.length === 1 ? alerts[0] : null;
+
   return (
-    <div className="score-alerts">
-      {alerts.map((a) => (
-        <p key={a.competitor} className="alert alert-warn" role="status">
-          <TriangleAlert size={16} aria-hidden />
-          <span>
-            <strong>
-              {a.competitor} overtook {brand} this week
-            </strong>
-            : {ratePct(a.competitor_rate)} of answers against your {ratePct(a.brand_rate)}.
-          </span>
-          {onOpen && (
-            <button type="button" className="link" onClick={onOpen}>
-              Competitors <ArrowRight size={13} aria-hidden />
-            </button>
-          )}
-        </p>
-      ))}
-    </div>
+    <p className="alert alert-warn score-alerts" role="status">
+      <TriangleAlert size={16} aria-hidden />
+      <span>
+        <strong>
+          {overtakeNames(names)} overtook {brand} this week
+        </strong>
+        {only && <>: {ratePct(only.competitor_rate)} of answers against your {ratePct(only.brand_rate)}.</>}
+      </span>
+      {onOpen && (
+        <button type="button" className="link" onClick={onOpen}>
+          Competitors <ArrowRight size={13} aria-hidden />
+        </button>
+      )}
+      <IconButton icon={X} label="Dismiss" size={14} onClick={dismiss} />
+    </p>
   );
 }
 

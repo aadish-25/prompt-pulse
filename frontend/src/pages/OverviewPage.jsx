@@ -51,7 +51,12 @@ export function OverviewPage({ project, summary, prompts = [], dataVersion, cita
         }
       />
 
-      <OvertakeAlerts alerts={report?.alerts} brand={project.brand_name} onOpen={() => onNavigate('competitors')} />
+      <OvertakeAlerts
+        alerts={report?.alerts}
+        brand={project.brand_name}
+        projectId={project.id}
+        weekEnd={report?.trend?.at(-1)?.week_end}
+        onOpen={() => onNavigate('competitors')} />
 
       <div className="stats">
         <ScoreStat report={report} onOpen={() => onNavigate('analysis')} />

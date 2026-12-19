@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { ScoreBreakdown, ScoreStat } from '../components/common/VisibilityScore';
+import { OvertakeAlerts, ScoreBreakdown, ScoreStat } from '../components/common/VisibilityScore';
 import { OverviewPage } from '../pages/OverviewPage';
 
 const report = {
@@ -107,5 +107,27 @@ describe('Visibility score', () => {
     expect(global.fetch.mock.calls.some((c) => String(c[0]).includes('/projects/7/visibility-score?weeks=8'))).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: /breakdown/i }));
     expect(onNavigate).toHaveBeenCalledWith('analysis');
+  });
+});
+
+describe('OvertakeAlerts', () => {
+  const alerts = [
+    { competitor: 'Rival', competitor_rate: 0.6, brand_rate: 0.4 },
+    { competitor: 'Other', competitor_rate: 0.5, brand_rate: 0.4 },
+    { competitor: 'Third', competitor_rate: 0.45, brand_rate: 0.4 },
+  ];
+  afterEach(() => localStorage.clear());
+
+  it('folds several overtakes into one alert that stays dismissed for the week', () => {
+    const props = { alerts, brand: 'Acme', projectId: 7, weekEnd: '2026-12-09T12:00:00' };
+    const { unmount } = render(<OvertakeAlerts {...props} />);
+    expect(screen.getAllByRole('status')).toHaveLength(1);
+    expect(screen.getByText('Rival, Other and 1 more overtook Acme this week')).toBeInTheDocument();
+    expect(screen.queryByText(/of answers against your/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    unmount();
+    render(<OvertakeAlerts {...props} />);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });
