@@ -15,19 +15,17 @@ function renderPage(summary) {
 }
 
 describe('Competitors page', () => {
-  it('shows Mentioned and Cited counts for each brand', () => {
+  it('shows the mention rate and citation rate of each brand', () => {
     renderPage({ total_runs: 10, mentioned_count: 3, top_competitors: [{ brand: 'Snyk', count: 7, cited: 4 }, { brand: 'Rival', count: 2, cited: 0 }] });
     const table = screen.getByRole('table');
-    expect(within(table).getByRole('columnheader', { name: 'Mentioned' })).toBeInTheDocument();
-    expect(within(table).getByRole('columnheader', { name: 'Cited' })).toBeInTheDocument();
-    expect(within(table).queryByRole('columnheader', { name: 'Answers' })).not.toBeInTheDocument();
     expect(within(table).getByRole('columnheader', { name: 'Mention rate' })).toBeInTheDocument();
+    expect(within(table).getByRole('columnheader', { name: 'Citation rate' })).toBeInTheDocument();
     expect(screen.getByText('Most mentioned competitor')).toBeInTheDocument();
-    expect(screen.getByText('You were mentioned in')).toBeInTheDocument();
+    expect(screen.getByText('Your mention rate')).toBeInTheDocument();
     const snyk = within(table).getByText('Snyk').closest('tr');
     const cells = within(snyk).getAllByRole('cell').map((c) => c.textContent);
-    expect(cells).toContain('7');
-    expect(cells).toContain('4');
+    expect(cells).toContain('70%7/10');
+    expect(cells).toContain('40%4/10');
   });
 
   it('shows 10 brands per page', () => {

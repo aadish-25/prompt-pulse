@@ -58,8 +58,7 @@ describe('ObservabilityPage', () => {
     expect(screen.getByText(/^p95 18\.5 s ·/)).toBeInTheDocument();
     expect(screen.getByText('Success rate')).toBeInTheDocument();
     expect(screen.getByText(/failover saved 66\.7%/)).toBeInTheDocument();
-    expect(screen.getByText(/Ran 10 AI-engine answers across 1 LLM engine at 90% success, with p50 4\.2 s \/ p95 18\.5 s/)).toBeInTheDocument();
-    expect(screen.getAllByText(/Small sample/).length).toBe(3);
+    expect(screen.getByText('9 of 10 finished answers')).toBeInTheDocument();
     expect(screen.getByText(/45 hits, 5 misses/)).toBeInTheDocument();
     expect(String(global.fetch.mock.calls[0][0])).toContain('/admin/observability?range=all');
 
