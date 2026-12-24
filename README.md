@@ -26,13 +26,15 @@ flowchart LR
     A --> L["Small fast model reads<br/>sentiment and competitors"]
     M --> D[("Answer, sources,<br/>mentions, analysis")]
     L --> D
-    D --> V["Visibility score,<br/>trends, alerts"]
+    D --> G["After each cycle:<br/>group rival names by company"]
+    G --> V["Visibility score,<br/>trends, alerts"]
 ```
 
 - The engine can ask for one optional follow-up round of searches before it writes.
 - Brand mentions are found in code, not by a model, so they are repeatable. Exact matches of the name or an alias count, and so do close misspellings; a word that is only a piece of the brand name ("course" for Coursera) does not.
 - If the analysis step fails, the answer and its mentions are still kept.
-- Code: [`services/llm.py`](backend/app/services/llm.py), [`services/extraction.py`](backend/app/services/extraction.py), [`services/runner.py`](backend/app/services/runner.py).
+- When a cycle ends with rival names not seen before, one model call groups the spellings and products of the same company. If it fails, a code rule groups them instead.
+- Code: [`services/llm.py`](backend/app/services/llm.py), [`services/extraction.py`](backend/app/services/extraction.py), [`services/runner.py`](backend/app/services/runner.py), [`services/rivals.py`](backend/app/services/rivals.py).
 
 ## Architecture
 
@@ -42,8 +44,11 @@ flowchart TB
     F --> DB[("PostgreSQL")]
     F --> R[("Redis cache<br/>and rate limits")]
     F -->|"one message per answer"| Q["Upstash QStash"]
+    F -->|"Groq answers"| GQ["QStash queue for Groq<br/>(one answer a minute)"]
     Q -->|"signed, retried<br/>/internal/tasks/answer"| F
+    GQ -->|"signed, retried<br/>/internal/tasks/answer"| F
     C["Cron tick every 15 min"] -->|"/internal/cron/tick"| F
+    F --> J["On each tick: start due runs,<br/>close stuck cycles, auto-retry failed<br/>scheduled answers, status email"]
     F --> W["Tavily web search"]
     F --> E["Engines: OpenRouter, Google AI Studio,<br/>Groq, DeepSeek"]
     F --> M["Resend email"]
@@ -51,7 +56,7 @@ flowchart TB
 
 **Why a queue:** starting a cycle saves one queued row per answer and returns at once. Each answer then runs as its own short request, so a cycle of any length fits inside Vercel's function limits. Rows are claimed atomically, so an answer delivered twice runs once, and the last answer to finish closes the cycle and sends the alert. Without QStash (local development, or a long-running host), the same tasks run inside the API process.
 
-**Staying up on free models:** every call is tried on each server key in turn, and a key that hits a rate limit hands over to the next at once. A rate-limited model and key pair rests for 24 hours (5 minutes when the limit is upstream). When every key for an engine is spent, another free model writes the answer; it is labelled "via free fallback" and left out of that engine's statistics. Server errors and timeouts get two retries. See [`core/model_health.py`](backend/app/core/model_health.py) and [`core/retry.py`](backend/app/core/retry.py).
+**Staying up on free models:** every call is tried on each server key in turn, and a key that hits a rate limit hands over to the next at once. A rate-limited model and key pair rests until the reset time the provider gives, or for 24 hours if it gives none (5 minutes when the limit is upstream). When every key for an engine is spent, another free model writes the answer, never one that is another engine in the same cycle. The answer is labelled "via free fallback", counts under the original engine and is marked with a dot in the engine charts. Server errors and timeouts get two retries. See [`core/model_health.py`](backend/app/core/model_health.py) and [`core/retry.py`](backend/app/core/retry.py).
 
 **Parallel engines (optional):** with `PARALLEL_ENGINES=ON`, each engine in a cycle is a lane, lanes run side by side and each provider key has at most one call in flight. It is off by default, because engines that share one pool of free keys only produce more 429s in parallel. See [`services/parallelism.py`](backend/app/services/parallelism.py).
 
@@ -97,7 +102,7 @@ Each engine name stands for a free model, so tracking costs nothing per answer:
 
 | Engine | Model | Provider |
 |---|---|---|
-| ChatGPT | `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free` | OpenRouter |
+| ChatGPT | `openai/gpt-oss-120b` | Groq |
 | Gemini | `gemini-3-flash-preview` | Google AI Studio |
 | Perplexity | `gemini-flash-lite-latest` | Google AI Studio |
 | Claude | `z-ai/glm-5.3:free` | OpenRouter |
@@ -159,11 +164,12 @@ ADMIN_PASSWORD=use-a-unique-strong-password
 REDIS_URL=                                       # optional; cache and rate-limit counters
 
 TAVILY_API_KEY=tvly-...
+TAVILY_API_KEYS=tvly-...,tvly-...                # optional pool, used in turn as keys run out of credits
 OPENROUTER_API_KEY=sk-or-v1-...
 OPENROUTER_API_KEYS=sk-or-v1-...,sk-or-v1-...    # optional pool, tried in turn on rate limits
 GEMINI_API_KEY=...                               # Google AI Studio
 GEMINI_API_KEYS=...,...                          # optional pool for the Google engines
-GROQ_API_KEY=gsk_...                             # the fast model that reads answers
+GROQ_API_KEY=gsk_...                             # the ChatGPT engine, and the fast model that reads answers
 DEEPSEEK_API_KEY=...
 AGENTROUTER_API_KEY=...
 
@@ -213,6 +219,18 @@ EMAIL_FROM=PromptPulse <alerts@your-domain.com>
 APP_BASE_URL=https://your-app.vercel.app
 ADMIN_EMAIL=
 
+# Status email to the owner about scheduled runs, sent through Gmail,
+# or through Resend when the Gmail pair is not set
+GMAIL_ADDRESS=
+GMAIL_APP_PASSWORD=             # a Google App Password, not the normal password
+STATUS_EMAIL_TO=                # defaults to GMAIL_ADDRESS; needed for Resend
+STATUS_EMAIL_EVERY_MINUTES=60   # 0 = an email on every change
+STATUS_EMAIL_TIMEZONE=Asia/Calcutta
+
+# Automatic retry of failed scheduled answers (defaults shown)
+AUTO_RETRY_AFTER_MINUTES=30
+AUTO_RETRY_MAX_ATTEMPTS=2       # per brand per day; 0 turns it off
+
 ALLOWED_ORIGIN_REGEX=           # CORS; defaults to localhost only
 ```
 
@@ -222,7 +240,7 @@ ALLOWED_ORIGIN_REGEX=           # CORS; defaults to localhost only
 <summary><b>Free trial and own keys</b></summary>
 
 - **2 free runs** per account, paid by the `DEMO_*` keys. A run is one cycle of up to 5 prompts on up to 2 engines. Re-running one prompt also uses a run. A run where every answer failed is given back.
-- Only engines whose provider has a `DEMO_*` key are offered on the trial. Trial web searches use Tavily "basic" depth (1 credit instead of 2).
+- Only engines whose provider has a `DEMO_*` key are offered on the trial. Every web search, trial or not, uses Tavily "basic" depth (1 credit).
 - **3 free prompt-suggestion requests.** Model comparison needs the user's own keys.
 - **Own keys:** with a Tavily key and at least one model key, a user picks from the engines their keys cover, with no limits. Keys are saved encrypted (Fernet) and only the provider and last 4 characters are ever returned.
 - **Scheduling** is open to the administrator, and to users with a saved Tavily key and a key for at least one of the project's engines. Scheduled runs never use the trial; if keys go missing the run is skipped and the owner gets one alert.
@@ -237,7 +255,7 @@ ALLOWED_ORIGIN_REGEX=           # CORS; defaults to localhost only
 - Every project, prompt, run and result endpoint checks ownership. The administrator signs in with `ADMIN_USERNAME` / `ADMIN_PASSWORD` and can open every project.
 - Main tables: `users`, `projects`, `project_settings`, `prompts`, tracking cycles, batches and executions (answers), with their search queries, web results, brand mentions and analysis, plus `user_api_keys` and notifications.
 - New tables are created from the SQLAlchemy models on start-up; older databases get additive migrations.
-- The browser keeps GET responses for 60 seconds and clears them on any change ([`services/api.js`](frontend/src/services/api.js)).
+- The browser keeps most GET responses for the signed-in session. Most changes clear only the data they affect, and anything older than 10 minutes is refreshed in the background ([`services/api.js`](frontend/src/services/api.js)).
 
 </details>
 
